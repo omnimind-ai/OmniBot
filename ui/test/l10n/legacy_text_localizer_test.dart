@@ -73,4 +73,43 @@ void main() {
       'Terminal integrado inicializado, mas falhou ao instalar pacotes base de CLI: 403 Forbidden',
     );
   });
+
+  test('supports ar locale resolution, translations, and non-Chinese fallback', () {
+    final autoAr = resolveAppLocale(
+      mode: AppLanguageMode.system,
+      systemLocale: const Locale('ar', 'SA'),
+    );
+    expect(autoAr.locale, const Locale('ar'));
+    expect(autoAr.isArabic, isTrue);
+    expect(autoAr.isChinese, isFalse);
+    expect(autoAr.brandName, 'Omnibot');
+
+    final explicitAr = resolveAppLocale(
+      mode: AppLanguageMode.ar,
+      systemLocale: const Locale('zh', 'CN'),
+    );
+    expect(explicitAr.locale, const Locale('ar'));
+
+    expect(
+      LegacyTextLocalizer.localize(
+        '另一个终端环境准备任务正在运行，请稍后再试。',
+        locale: const Locale('ar'),
+      ),
+      'توجد مهمة أخرى لإعداد الطرفية قيد التشغيل بالفعل. حاول مرة أخرى بعد قليل.',
+    );
+    expect(
+      LegacyTextLocalizer.localize(
+        '小万正在思考...',
+        locale: const Locale('ar'),
+      ),
+      'Omnibot is thinking...',
+    );
+    expect(
+      LegacyTextLocalizer.localize(
+        '内嵌终端环境已初始化，但基础 Agent CLI 包安装失败：403 Forbidden',
+        locale: const Locale('ar'),
+      ),
+      'تمت تهيئة الطرفية المدمجة، لكن فشل تثبيت حزم CLI الأساسية: 403 Forbidden',
+    );
+  });
 }

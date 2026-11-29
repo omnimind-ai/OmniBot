@@ -10,7 +10,8 @@ enum class AppLanguageMode(val storageValue: String) {
     SYSTEM("system"),
     ZH_HANS("zhHans"),
     EN("en"),
-    PT_BR("ptBr");
+    PT_BR("ptBr"),
+    AR("ar");
 
     companion object {
         fun fromStorageValue(raw: String?): AppLanguageMode {
@@ -78,7 +79,7 @@ object AppLocaleManager {
     ): PromptLocale {
         return when (mode) {
             AppLanguageMode.ZH_HANS -> PromptLocale.ZH_CN
-            AppLanguageMode.EN, AppLanguageMode.PT_BR -> PromptLocale.EN_US
+            AppLanguageMode.EN, AppLanguageMode.PT_BR, AppLanguageMode.AR -> PromptLocale.EN_US
             AppLanguageMode.SYSTEM -> normalize(systemLocale)
         }
     }
@@ -90,9 +91,11 @@ object AppLocaleManager {
             AppLanguageMode.ZH_HANS -> Locale.SIMPLIFIED_CHINESE
             AppLanguageMode.EN -> Locale.US
             AppLanguageMode.PT_BR -> Locale.forLanguageTag("pt-BR")
+            AppLanguageMode.AR -> Locale.forLanguageTag("ar")
             AppLanguageMode.SYSTEM -> when (sysLocale.language.lowercase()) {
                 "zh" -> Locale.SIMPLIFIED_CHINESE
                 "pt" -> Locale.forLanguageTag("pt-BR")
+                "ar" -> Locale.forLanguageTag("ar")
                 else -> Locale.US
             }
         }
@@ -140,7 +143,7 @@ object AppLocaleManager {
         val configuration = Configuration(resources.configuration)
         configuration.setLocale(locale)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val locales = if (locale.language.lowercase() == "pt") {
+            val locales = if (locale.language.lowercase() in setOf("pt", "ar")) {
                 LocaleList(locale, Locale.US)
             } else {
                 LocaleList(locale)
@@ -157,7 +160,7 @@ object AppLocaleManager {
         val configuration = Configuration(context.resources.configuration)
         configuration.setLocale(locale)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val locales = if (locale.language.lowercase() == "pt") {
+            val locales = if (locale.language.lowercase() in setOf("pt", "ar")) {
                 LocaleList(locale, Locale.US)
             } else {
                 LocaleList(locale)
