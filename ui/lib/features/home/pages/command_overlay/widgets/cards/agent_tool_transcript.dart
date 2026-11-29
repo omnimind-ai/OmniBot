@@ -118,9 +118,12 @@ class AgentToolDetailBody extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           _AgentToolNeutralSurface(
-            child: SelectableText(
-              transcript.promptLine,
-              style: textStyle.copyWith(fontFamily: 'monospace', fontSize: 13),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: SelectableText(
+                transcript.promptLine,
+                style: textStyle.copyWith(fontFamily: 'monospace', fontSize: 13),
+              ),
             ),
           ),
           const SizedBox(height: 20),
@@ -146,7 +149,10 @@ class AgentToolDetailBody extends StatelessWidget {
                         ),
                       ),
                     )
-                  : SelectableText(outputText, style: textStyle),
+                  : Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: SelectableText(outputText, style: textStyle),
+                    ),
             ),
           if (showActions && actions.isNotEmpty) ...[
             const SizedBox(height: 20),

@@ -356,7 +356,6 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
   Future<void> _ensureActiveConversationReadyForStreaming() async {
     if (_currentConversationId == null) {
       await persistConversationSnapshot(
-        generateSummary: false,
         markComplete: false,
         rethrowOnFailure: true,
       );
@@ -707,6 +706,7 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
   Future<void> _sendMessage({
     String? text,
     bool waitForBootstrap = true,
+    int? expectedTarget,
   }) async {
     // A Harness switch changes both the native ACP adapter and the visible
     // conversation runtime. Let a user submit queue behind that atomic
@@ -727,6 +727,7 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
     // The target request id changes whenever the page moves to another
     // conversation, allowing independent ACP sessions to send concurrently.
     final sendTargetId = _conversationTargetRequestId;
+    if (expectedTarget != null && !_canSendSpeechDraft(expectedTarget)) return;
     if (!_sendMessageInFlightTargetIds.add(sendTargetId)) return;
     try {
       // The chat surface is rendered before the asynchronous conversation
@@ -753,6 +754,8 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
         }
       }
       if (!_isConversationTargetRequestCurrent(sendTargetId)) return;
+      // ACP owns admission for both new and existing conversations. Optional
+      // terminal capabilities prepare their environment when a tool uses them.
       final unavailableMessage = _activeAgentUnavailableMessage;
       if (unavailableMessage != null) {
         showToast(unavailableMessage, type: ToastType.error);
@@ -769,6 +772,9 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
       }
       if (!await _ensureNormalChatModelConfigurationForSend()) return;
       if (!_isConversationTargetRequestCurrent(sendTargetId)) return;
+      if (expectedTarget != null && !_canSendSpeechDraft(expectedTarget)) {
+        return;
+      }
 
       final attachments = inputAttachments.map((item) => item.toMap()).toList();
       await _dispatchUserMessage(
@@ -1229,6 +1235,12 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
         mode: dispatchModeKey,
         persistMessages: true,
       );
+      final wasPreparedForFirstPrompt =
+          _unboundConfigurationSessions[dispatchMode]?.sessionId ==
+              dispatchSessionId &&
+          _unboundConfigurationSessions[dispatchMode]?.agentId ==
+              _kXiaowanAcpAgentId &&
+          dispatchSessionId != null;
       final acpSessionId = await _prepareAcpSessionForTurn(
         runtimeCoordinator: _runtimeCoordinator,
         taskId: aiMessageId,
@@ -1236,12 +1248,7 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
         mode: dispatchModeKey,
         agentId: _kXiaowanAcpAgentId,
         existingSessionId: dispatchSessionId,
-        preparedForFirstPrompt:
-            _unboundConfigurationSessions[dispatchMode]?.sessionId ==
-                dispatchSessionId &&
-            _unboundConfigurationSessions[dispatchMode]?.agentId ==
-                _kXiaowanAcpAgentId &&
-            dispatchSessionId != null,
+        preparedForFirstPrompt: wasPreparedForFirstPrompt,
         isTargetCurrent: isDispatchTargetCurrent,
         model: dispatchSelection?.modelId,
         effort: dispatchReasoningEffort,
@@ -1258,6 +1265,9 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
       _unboundConfigurationSessions.remove(dispatchMode);
       _normalAcpSessionId = acpSessionId;
       _normalAcpSessionConversationId = resolvedConversationId;
+      if (!wasPreparedForFirstPrompt && isDispatchTargetCurrent()) {
+        unawaited(_refreshAgentRuntimeStatus());
+      }
       final response = await AgentRuntimeService.promptSession(
         conversationId: resolvedConversationId,
         sessionId: acpSessionId,
@@ -1439,6 +1449,7 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
       _unboundConfigurationSessions.remove(dispatchMode);
       _normalAcpSessionId = acpSessionId;
       _normalAcpSessionConversationId = resolvedConversationId;
+      if (isDispatchTargetCurrent()) unawaited(_refreshAgentRuntimeStatus());
       final response = await AgentRuntimeService.promptSession(
         conversationId: resolvedConversationId,
         sessionId: acpSessionId,

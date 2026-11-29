@@ -12,8 +12,11 @@ import cn.com.omnimind.baselib.llm.PlatformAiProvisioner
 import cn.com.omnimind.baselib.llm.ProviderModelOption
 import cn.com.omnimind.baselib.llm.SceneModelBindingEntry
 import cn.com.omnimind.baselib.llm.SceneModelBindingStore
+import cn.com.omnimind.baselib.i18n.AppLocaleManager
 import cn.com.omnimind.bot.BuildConfig
+import cn.com.omnimind.bot.R
 import cn.com.omnimind.bot.agent.AgentCallback
+import cn.com.omnimind.bot.agent.AgentPromptInbox
 import cn.com.omnimind.bot.agent.AgentConversationModePolicy
 import cn.com.omnimind.bot.agent.AgentModelOverride
 import cn.com.omnimind.bot.agent.AgentResult
@@ -31,6 +34,7 @@ import com.agentclientprotocol.client.ClientInfo
 import com.agentclientprotocol.common.Event
 import com.agentclientprotocol.common.SessionCreationParameters
 import com.agentclientprotocol.model.AgentCapabilities
+import com.agentclientprotocol.model.AcpMethod
 import com.agentclientprotocol.model.ContentBlock
 import com.agentclientprotocol.model.CloseSessionResponse
 import com.agentclientprotocol.model.DeleteSessionResponse
@@ -41,6 +45,7 @@ import com.agentclientprotocol.model.McpCapabilities
 import com.agentclientprotocol.model.ModelId
 import com.agentclientprotocol.model.ModelInfo
 import com.agentclientprotocol.model.PromptResponse
+import com.agentclientprotocol.model.PromptRequest
 import com.agentclientprotocol.model.PromptCapabilities
 import com.agentclientprotocol.model.SessionCapabilities
 import com.agentclientprotocol.model.SessionCloseCapabilities
@@ -85,6 +90,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.util.UUID
 import java.time.Instant
 import java.nio.charset.StandardCharsets
@@ -103,7 +110,7 @@ internal class XiaowanAcpConnection(
     private val scheduleToolBridge: AgentScheduleToolBridge,
     private val ensureSharedProviderBinding: suspend () -> Unit = {},
     private val conversationIdProvider: suspend (String) -> Long? = { null },
-    private val isXiaowanSession: suspend (String) -> Boolean = { true },
+    private val isXiaowanSession: suspend (String) -> Boolean = { false },
     private val deleteSession: suspend (String) -> Unit = {},
 ) : AcpRuntimeConnection {
     override val materializesPromptAttachments: Boolean = true
@@ -172,6 +179,17 @@ internal class XiaowanAcpConnection(
                 },
             )
         Agent(serverProtocol, agentSupport)
+        // A negotiated ACP extension shares the same SDK transport and
+        // session ownership as session/prompt. It never opens another turn.
+        serverProtocol.setRequestHandlerRaw(
+            AcpMethod.AcpRequestResponseMethod(
+                "_session/steering", PromptRequest.serializer(), PromptResponse.serializer(),
+            ),
+            kotlin.coroutines.EmptyCoroutineContext,
+        ) { request ->
+            agentSupport.steer(request.params as? JsonObject
+                ?: throw IllegalArgumentException("Steering params must be an object"))
+        }
         return clientTransport
     }
 
@@ -320,8 +338,18 @@ private class XiaowanAgentSupport(
                 version = BuildConfig.VERSION_NAME,
                 title = "小万",
             ),
-            _meta = JsonNull,
+            _meta = buildJsonObject {
+                put("steering", buildJsonObject { put("supported", true) })
+            },
         )
+    }
+
+    fun steer(params: JsonObject): JsonObject {
+        val id = params["sessionId"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalArgumentException("Steering sessionId is required")
+        val session = activeSessions[id]
+            ?: throw IllegalArgumentException("ACP session is not loaded: $id")
+        return session.steer(params)
     }
 
     override suspend fun createSession(
@@ -340,8 +368,10 @@ private class XiaowanAgentSupport(
         requirePersistedSession: Boolean = false,
     ): AgentSession {
         if (requirePersistedSession) {
-            val conversationId = conversationIdProvider(sessionId.value)
-            require(conversationId != null) {
+            // session/new persists the owner before the first prompt creates
+            // Conversation history. Provider reconnects must also restore those
+            // drafts through the same ACP session/resume boundary.
+            require(isXiaowanSession(sessionId.value)) {
                 "Xiaowan ACP session does not exist: ${sessionId.value}"
             }
         }
@@ -642,6 +672,16 @@ internal fun buildXiaowanModelsFromBinding(
 private fun ModelProviderProfile.toSessionSnapshot(): ModelProviderProfile =
     copy(customHeaders = customHeaders.toMap())
 
+internal fun xiaowanSteeringUserUpdate(entry: AgentPromptInbox.Entry): SessionUpdate.UserMessageChunk =
+    SessionUpdate.UserMessageChunk(
+        content = ContentBlock.Text(entry.text),
+        messageId = MessageId("${entry.requestId}-user"),
+        _meta = buildJsonObject {
+            put("steering", true)
+            put("requestId", entry.requestId)
+        },
+    )
+
 private class XiaowanAgentSession(
     private val context: Context,
     scope: CoroutineScope,
@@ -664,12 +704,18 @@ private class XiaowanAgentSession(
     private val promptMutex = Mutex()
     @Volatile
     private var activePromptJob: Job? = null
+    @Volatile
+    private var activePromptInbox: AgentPromptInbox? = null
     private val closed = AtomicBoolean(false)
     private val closeMutex = Mutex()
     // Guarded by closeMutex. Admission closes before cleanup starts; resource
     // completion is recorded only after every close operation has succeeded.
     private var cleanupComplete = false
-    private val sessionConfig = XiaowanSessionConfig(availableModels, configuredModelId)
+    private val sessionConfig = XiaowanSessionConfig(availableModels, configuredModelId, reasoningLevels = { model ->
+        if (providerProfile.protocolType == "gemini_interactions") {
+            cn.com.omnimind.baselib.llm.GeminiProvider.enrich(cn.com.omnimind.baselib.llm.ProviderModelOption(model)).supportedReasoningLevels
+        } else null
+    })
     private val selectedModelId: String get() = sessionConfig.model
     private val executor = OmniAgentExecutor(
         context = context,
@@ -718,6 +764,7 @@ private class XiaowanAgentSession(
     ): Flow<Event> = channelFlow {
         check(!closed.get()) { "Xiaowan ACP session is closed: ${sessionId.value}" }
         var promptJob: Job? = null
+        var promptInbox: AgentPromptInbox? = null
         try {
             promptMutex.withLock {
         // Admission may have waited behind another prompt/configuration. Close
@@ -758,6 +805,7 @@ private class XiaowanAgentSession(
         }
         val conversationId = conversationIdProvider(sessionId.value)
         val streamBridge = XiaowanAcpEventBridge(
+            context
         ) { update ->
             // AgentCallback can arrive from provider/tool worker coroutines.
             // `flow { emit(...) }` is not thread-safe and drops the whole turn
@@ -825,6 +873,15 @@ private class XiaowanAgentSession(
             send(Event.PromptResponseEvent(PromptResponse(stopReason = StopReason.END_TURN)))
             return@runXiaowanPromptWorker
         }
+        promptInbox = AgentPromptInbox(
+            (_meta as? JsonObject)?.get("hostTurnId")?.jsonPrimitive?.contentOrNull,
+            publishAccepted = { entry ->
+                // User input and PromptResponse share one ordered channel.
+                // An independently launched protocol notification could be
+                // overtaken by a fast final model response.
+                trySend(Event.SessionUpdateEvent(xiaowanSteeringUserUpdate(entry))).getOrThrow()
+            },
+        ).also { activePromptInbox = it }
         val result = executor.processUserMessage(
             userMessage = text,
             conversationHistory = emptyList(),
@@ -843,6 +900,7 @@ private class XiaowanAgentSession(
             },
             historyMessagesOverride = messages.toList().takeIf { conversationId == null },
             acpSessionId = sessionId.value,
+            promptInbox = promptInbox,
         )
         if (result is AgentResult.Error) {
             val error = result.exception
@@ -855,10 +913,15 @@ private class XiaowanAgentSession(
                     role = "user",
                     content = JsonPrimitive(text),
                 )
-                messages += ChatCompletionMessage(
-                    role = "assistant",
-                    content = JsonPrimitive(response),
-                )
+                messages += promptInbox?.acceptedEntries().orEmpty().map {
+                    ChatCompletionMessage(role = "user", content = JsonPrimitive(it.text))
+                }
+                if (providerProfile.protocolType == "gemini_interactions") {
+                    messages += streamBridge.modelReplayMessages()
+                    result.response.modelMessage?.let { messages += it }
+                } else {
+                    messages += ChatCompletionMessage(role = "assistant", content = JsonPrimitive(response))
+                }
                 response
             }
             // ACP serializes the exception message, not its Kotlin cause type.
@@ -891,6 +954,8 @@ private class XiaowanAgentSession(
             // the owning prompt fails. Throwing here cancels the buffer instead.
             close(error)
         } finally {
+            promptInbox?.close()
+            if (activePromptInbox === promptInbox) activePromptInbox = null
             if (activePromptJob === promptJob) {
                 activePromptJob = null
             }
@@ -904,7 +969,47 @@ private class XiaowanAgentSession(
         // projects the official cancel result through the existing lifecycle.
         // Propagating a CancellationException from this callback can abort the
         // Android process while the JSON-RPC request is being handled.
+        activePromptInbox?.close()
         activePromptJob?.cancelAndJoin()
+    }
+
+    fun steer(params: JsonObject): JsonObject {
+        val meta = params["_meta"] as? JsonObject
+        val steeringMeta = meta?.get("steering") as? JsonObject
+        val idleBehavior = steeringMeta?.get("idleBehavior")?.jsonPrimitive?.contentOrNull
+        require(idleBehavior == null || idleBehavior == "promptRequired") {
+            "Unsupported steering idleBehavior"
+        }
+        val content = params["prompt"] as? JsonArray
+            ?: throw IllegalArgumentException("Steering prompt must be a content-block list")
+        require(content.isNotEmpty()) { "Steering prompt is empty" }
+        val text = content.joinToString("\n") { block ->
+            val item = block as? JsonObject
+                ?: throw IllegalArgumentException("Malformed steering content block")
+            require(item["type"]?.jsonPrimitive?.contentOrNull == "text") {
+                "Steering accepts text; queue attachments through session/prompt"
+            }
+            item["text"]?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+                ?: throw IllegalArgumentException("Steering text is empty")
+        }
+        val requestId = meta?.get("requestId")?.jsonPrimitive?.contentOrNull
+            ?: UUID.randomUUID().toString()
+        val expectedTurnId = meta?.get("expectedTurnId")?.jsonPrimitive?.contentOrNull
+        val inbox = activePromptInbox
+        val admission = if (closed.get() || activePromptJob?.isActive != true || inbox == null) {
+            AgentPromptInbox.Admission.PROMPT_REQUIRED
+        } else {
+            inbox.offer(AgentPromptInbox.Entry(requestId, text), expectedTurnId)
+        }
+        return buildJsonObject {
+            put("outcome", if (admission == AgentPromptInbox.Admission.PROMPT_REQUIRED)
+                "promptRequired" else "injected")
+            if (admission == AgentPromptInbox.Admission.PROMPT_REQUIRED) put("reason", "noRunningTurn")
+            put("sessionId", sessionId.value)
+            inbox?.hostTurnId?.let { put("turnId", it) }
+            put("requestId", requestId)
+        }
     }
 
     override suspend fun close(_meta: JsonElement?): CloseSessionResponse =
@@ -980,7 +1085,11 @@ private class XiaowanAgentSession(
                     // session/load is history replay and is not a model refresh API.
                     refreshModels()
                 }
-                val updated = XiaowanSessionConfig(availableModels, selectedModelId)
+                val updated = XiaowanSessionConfig(availableModels, selectedModelId, reasoningLevels = { model ->
+                    if (providerProfile.protocolType == "gemini_interactions") {
+                        cn.com.omnimind.baselib.llm.GeminiProvider.enrich(cn.com.omnimind.baselib.llm.ProviderModelOption(model)).supportedReasoningLevels
+                    } else null
+                })
                 updated.set("reasoning_effort", com.agentclientprotocol.model.SessionConfigOptionValue.StringValue(sessionConfig.effort))
                 updated.set(configId.value, value)
                 AcpAgentProfileStore(context).saveSessionConfiguration(sessionId.value, mapOf(
@@ -1245,6 +1354,7 @@ internal fun xiaowanTerminalEnvironmentFromMeta(
 }
 
 internal class XiaowanAcpEventBridge(
+    private val context: Context,
     private val emitUpdate: suspend (SessionUpdate) -> Unit,
 ) : AgentCallback {
     private val callbackMutex = Mutex()
@@ -1263,6 +1373,10 @@ internal class XiaowanAcpEventBridge(
      * second `tool_call` for the same id creates duplicate cards and leaves
      * completion status split across two local items.
      */
+    private val replayMessages = mutableListOf<ChatCompletionMessage>()
+    private val replayToolIds = mutableSetOf<String>()
+    suspend fun modelReplayMessages(): List<ChatCompletionMessage> = callbackMutex.withLock { replayMessages.toList() }
+    private val replayMessageIds = java.util.IdentityHashMap<ChatCompletionMessage, String>()
     private val seenToolCallIds = mutableSetOf<String>()
     private val startedToolCallIds = mutableSetOf<String>()
 
@@ -1397,7 +1511,7 @@ internal class XiaowanAcpEventBridge(
                 toolTypesById[id] = toolType
                 emitUpdate(SessionUpdate.ToolCall(
                     toolCallId = ToolCallId(id),
-                    title = xiaowanToolTitle(name),
+                    title = xiaowanToolTitle(context, name),
                     kind = xiaowanToolKind(name, toolType),
                     status = ToolCallStatus.PENDING,
                     rawInput = input,
@@ -1405,7 +1519,7 @@ internal class XiaowanAcpEventBridge(
             } else {
                 emitUpdate(SessionUpdate.ToolCallUpdate(
                     toolCallId = ToolCallId(id),
-                    title = xiaowanToolTitle(name),
+                    title = xiaowanToolTitle(context, name),
                     kind = xiaowanToolKind(name, toolType),
                     rawInput = input,
                 ))
@@ -1470,7 +1584,7 @@ internal class XiaowanAcpEventBridge(
         if (!first) {
             emitUpdate(SessionUpdate.ToolCallUpdate(
                 toolCallId = ToolCallId(toolCallId),
-                title = xiaowanToolTitle(toolName),
+                title = xiaowanToolTitle(context, toolName),
                 kind = xiaowanToolKind(toolName, toolType),
                 status = ToolCallStatus.IN_PROGRESS,
                 rawInput = arguments,
@@ -1480,7 +1594,7 @@ internal class XiaowanAcpEventBridge(
         emitUpdate(
             SessionUpdate.ToolCall(
                 toolCallId = ToolCallId(toolCallId),
-                title = xiaowanToolTitle(toolName),
+                title = xiaowanToolTitle(context, toolName),
                 kind = xiaowanToolKind(toolName, toolType),
                 status = ToolCallStatus.IN_PROGRESS,
                 content = listOf(
@@ -1547,7 +1661,7 @@ internal class XiaowanAcpEventBridge(
         emitUpdate(
             SessionUpdate.ToolCallUpdate(
                 toolCallId = ToolCallId(toolCallId),
-                title = xiaowanToolTitle(toolName),
+                title = xiaowanToolTitle(context, toolName),
                 kind = xiaowanToolKind(
                     toolName,
                     toolTypesById[toolCallId],
@@ -1649,7 +1763,7 @@ internal class XiaowanAcpEventBridge(
         emitUpdate(
             SessionUpdate.ToolCallUpdate(
                 toolCallId = ToolCallId(resolvedToolCallId),
-                title = xiaowanToolTitle(toolName),
+                title = xiaowanToolTitle(context, toolName),
                 kind = xiaowanToolKind(toolName, toolTypesById[resolvedToolCallId]),
                 status = if (toolResultSucceeded(result)) {
                     ToolCallStatus.COMPLETED
@@ -1745,6 +1859,30 @@ internal class XiaowanAcpEventBridge(
             emitAssistantNotice(text = question)
         }
     }
+    override suspend fun onToolReplayReady(
+        toolCallId: String,
+        assistantMessage: ChatCompletionMessage,
+        toolResultMessage: ChatCompletionMessage,
+    ) {
+        if (assistantMessage.protocolState?.gemini == null) return
+        callbackMutex.withLock {
+            val messageId = replayMessageIds.getOrPut(assistantMessage) {
+                replayMessages += assistantMessage
+                UUID.randomUUID().toString()
+            }
+            if (replayToolIds.add(toolCallId)) replayMessages += toolResultMessage
+            emitUpdate(SessionUpdate.ToolCallUpdate(
+                toolCallId = ToolCallId(toolCallId),
+                _meta = acpPresentationMeta("modelReplay" to mapOf(
+                    "modelAssistantMessageId" to messageId,
+                    "modelToolCallId" to toolCallId,
+                    "modelAssistantMessageJson" to Json.encodeToString(assistantMessage),
+                    "modelToolResultMessageJson" to Json.encodeToString(toolResultMessage),
+                )),
+            ))
+        }
+    }
+
     override suspend fun onComplete(result: AgentResult) {
         val success = result as? AgentResult.Success ?: return
         callbackMutex.withLock {
@@ -1768,6 +1906,9 @@ internal class XiaowanAcpEventBridge(
                 responseText
             }
             val meta = acpPresentationMeta(
+                "modelReplay" to success.response.modelMessage?.takeIf { it.protocolState?.gemini != null }?.let {
+                    mapOf("modelAssistantMessageJson" to Json.encodeToString(it))
+                },
                 "completion" to mapOf(
                     "success" to true,
                     "outputKind" to outputKind,
@@ -2157,6 +2298,7 @@ private fun xiaowanToolKind(toolName: String, declaredToolType: String? = null):
     when (declaredToolType?.trim()?.lowercase()) {
         "terminal", "privileged" -> return ToolKind.EXECUTE
         "browser" -> return ToolKind.FETCH
+        "search" -> return ToolKind.SEARCH
     }
     return when {
         normalized.containsAny("delete", "remove", "unlink") -> ToolKind.DELETE
@@ -2172,21 +2314,26 @@ private fun xiaowanToolKind(toolName: String, declaredToolType: String? = null):
 }
 
 /** ACP title is user-facing; the function name remains in toolName/rawInput. */
-private fun xiaowanToolTitle(toolName: String): String = when (toolName.trim()) {
-    "android_privileged_action" -> "安卓高级动作"
-    "android_privileged_session_start" -> "启动高权限会话"
-    "android_privileged_session_exec" -> "执行高权限命令"
-    "android_privileged_session_read" -> "读取高权限输出"
-    "android_privileged_session_stop" -> "结束高权限会话"
-    "terminal_execute", "bash" -> "执行终端命令"
-    "file_read", "read" -> "读取文件"
-    "file_write", "write" -> "写入文件"
-    "file_edit", "edit" -> "编辑文件"
-    "file_list", "glob" -> "列出文件"
-    "file_search", "grep" -> "搜索文件"
-    "browser_use", "webfetch" -> "浏览器操作"
-    "vlm_task" -> "执行界面操作"
-    else -> toolName
+private fun xiaowanToolTitle(context: Context, toolName: String): String {
+    val localizedContext = AppLocaleManager.localizedContext(context)
+    return when (toolName.trim()) {
+        "android_privileged_action" -> localizedContext.getString(R.string.tool_privileged_action)
+        "android_privileged_session_start" -> localizedContext.getString(R.string.tool_privileged_session_start)
+        "android_privileged_session_exec" -> localizedContext.getString(R.string.tool_privileged_session_exec)
+        "android_privileged_session_read" -> localizedContext.getString(R.string.tool_privileged_session_read)
+        "android_privileged_session_stop" -> localizedContext.getString(R.string.tool_privileged_session_stop)
+        "terminal_execute", "bash" -> localizedContext.getString(R.string.tool_terminal_execute)
+        "file_read", "read" -> localizedContext.getString(R.string.tool_file_read)
+        "file_write", "write" -> localizedContext.getString(R.string.tool_file_write)
+        "file_edit", "edit" -> localizedContext.getString(R.string.tool_file_edit)
+        "file_list", "glob" -> localizedContext.getString(R.string.tool_file_list)
+        "file_search", "grep" -> localizedContext.getString(R.string.tool_file_search)
+        "web_search" -> localizedContext.getString(R.string.tool_web_search)
+        "web_fetch" -> localizedContext.getString(R.string.tool_web_fetch)
+        "browser_use", "webfetch" -> localizedContext.getString(R.string.tool_browser_use)
+        "vlm_task" -> localizedContext.getString(R.string.tool_vlm_task)
+        else -> toolName
+    }
 }
 
 /** Maps provider finish_reason values to the finite ACP stop-reason enum. */

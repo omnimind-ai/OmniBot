@@ -48,6 +48,7 @@ import 'package:ui/theme/theme_context.dart';
 import 'package:ui/utils/cache_util.dart';
 import 'package:ui/utils/ui.dart';
 import 'package:ui/widgets/agent_brand_icon.dart';
+import 'package:ui/widgets/installation_notification_permission_button.dart';
 import 'package:ui/widgets/app_update_dialog.dart';
 import 'package:ui/widgets/flclash/popup.dart';
 import 'package:ui/widgets/flclash/search_header.dart';
@@ -513,7 +514,7 @@ class HomeDrawerState extends ConsumerState<HomeDrawer>
   Future<void> _invokeWebQuickAction(OmniPluginActionItem action) async {
     if (_busyWebQuickActionKey != null) return;
     final key = '${action.pluginId}/${action.id}';
-    final english = Localizations.localeOf(context).languageCode == 'en';
+    final english = Localizations.localeOf(context).languageCode != 'zh';
     setState(() => _busyWebQuickActionKey = key);
     _maybeCloseDrawer();
     try {
@@ -529,7 +530,7 @@ class HomeDrawerState extends ConsumerState<HomeDrawer>
   Future<void> _stopWebQuickAction(OmniPluginActionItem action) async {
     if (_busyWebQuickActionKey != null) return;
     final key = '${action.pluginId}/${action.id}';
-    final english = Localizations.localeOf(context).languageCode == 'en';
+    final english = Localizations.localeOf(context).languageCode != 'zh';
     setState(() => _busyWebQuickActionKey = key);
     try {
       await AgentWebActionPresenter.stop(action, english: english);

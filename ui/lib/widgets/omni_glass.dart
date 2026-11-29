@@ -7,7 +7,7 @@ import 'package:ui/widgets/omni_glass_routes.dart';
 export 'package:ui/widgets/omni_glass_routes.dart';
 
 /// Standalone confirmations, forms and detail cards share one bottom sheet.
-/// Small cards occupy half the view; longer forms can use up to 92% of the
+/// Cards fit their content by default; longer forms can use up to 92% of the
 /// available height. The host alone owns keyboard insets and the glass pane.
 Future<T?> showOmniGlassCardSheet<T>({
   required BuildContext context,
@@ -22,7 +22,7 @@ Future<T?> showOmniGlassCardSheet<T>({
   bool? requestFocus,
   AnimationStyle? animationStyle,
   bool forceDark = false,
-  bool fitsContent = false,
+  bool fitsContent = true,
   bool showDragHandle = true,
 }) => showOmniGlassBottomSheet<T>(
   context: context,
@@ -348,6 +348,55 @@ class OmniGlassSheet extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: LiquidGlassSurfaceScope(enabled: true, child: child),
     );
+  }
+}
+
+/// Inline glass card for content inside a scrolling page (records, list
+/// rows, grouped blocks). Uses the shared regular glass pane and falls back
+/// to the plain settings surface when liquid glass is off.
+class OmniGlassCard extends StatelessWidget {
+  const OmniGlassCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.margin,
+    this.borderRadius = 22,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? margin;
+  final double borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(borderRadius);
+    final content = Material(
+      type: MaterialType.transparency,
+      child: SizedBox(
+        width: double.infinity,
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+    Widget card;
+    if (LiquidGlassScope.of(context)) {
+      card = LiquidGlass(
+        style: LiquidGlassStyle.regular(Theme.of(context).colorScheme),
+        borderRadius: radius,
+        child: ClipRRect(borderRadius: radius, child: content),
+      );
+    } else {
+      card = Material(
+        color: context.omniPalette.surfacePrimary,
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      );
+    }
+    if (margin != null) {
+      card = Padding(padding: margin!, child: card);
+    }
+    return card;
   }
 }
 

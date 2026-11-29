@@ -190,7 +190,7 @@ class AgentRuntimeManager private constructor(
     private val managedAgentUpdates = ManagedAgentUpdates(
         probe = { profiles, distributionId ->
             check(TerminalDistribution.selected().id == distributionId &&
-                EmbeddedRuntimeInstaller.isCurrentDistributionReady(appContext)) {
+                EmbeddedRuntimeInstaller.isDistributionReady(appContext, TerminalDistribution.selected())) {
                 "Prepare the terminal environment before checking installed Agent versions"
             }
             val result = TerminalManager.getInstance(appContext).executeHiddenCommand(
@@ -210,7 +210,7 @@ class AgentRuntimeManager private constructor(
         profiles = acpAgentProfileStore::list,
         currentDistribution = { TerminalDistribution.selected().id },
         disconnect = { profile ->
-            if (!EmbeddedRuntimeInstaller.isCurrentDistributionReady(appContext)) {
+            if (!EmbeddedRuntimeInstaller.isDistributionReady(appContext, TerminalDistribution.selected())) {
                 throw ManagedAgentUninstallException(
                     "agent_uninstall_terminal_unavailable", "The terminal environment is unavailable.",
                 )
@@ -626,6 +626,14 @@ class AgentRuntimeManager private constructor(
             // Resolve the operation before process admission. Unknown methods
             // cannot launch an Agent as a side effect of reporting an error.
             val operation = runtime.prepareRequest(method, ownedArgs)
+            if (method == "_session/steering") {
+                require(identity.explicitSessionMatchesConversation) {
+                    "agent_owner_conflict: The requested ACP session belongs to another conversation."
+                }
+                // Steering only addresses the existing prompt. Reconnecting
+                // here could move an old correction into a new transport.
+                return operation()
+            }
             ensureLocalAcpConnected(method, ownedArgs, identity)
             return operation()
         }
@@ -684,7 +692,7 @@ class AgentRuntimeManager private constructor(
                 if (method == "agent/checkUpdates") {
                     managedAgentUpdates.check(acpAgentProfileStore.list(), distributionId)
                 }
-                if (EmbeddedRuntimeInstaller.isCurrentDistributionReady(appContext)) {
+                if (EmbeddedRuntimeInstaller.isDistributionReady(appContext, TerminalDistribution.selected())) {
                     acpAgentProfileStore.list().filter { it.id != NA_AGENT_ID }.forEach { profile ->
                         localRuntimeFor(profile.id).refreshAvailability()
                     }
@@ -2229,7 +2237,7 @@ class AgentRuntimeManager private constructor(
                 "agent_uninstall_distribution_changed", "Terminal environment changed. Refresh Agent settings.",
             )
         }
-        if (!EmbeddedRuntimeInstaller.isCurrentDistributionReady(appContext)) {
+        if (!EmbeddedRuntimeInstaller.isDistributionReady(appContext, TerminalDistribution.selected())) {
             throw ManagedAgentUninstallException(
                 "agent_uninstall_terminal_unavailable", "The terminal environment is unavailable.",
             )

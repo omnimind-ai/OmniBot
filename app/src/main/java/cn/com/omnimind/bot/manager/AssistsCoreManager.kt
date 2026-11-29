@@ -43,6 +43,7 @@ import cn.com.omnimind.baselib.llm.SceneOperationConfig
 import cn.com.omnimind.baselib.llm.SceneOperationConfigStore
 import cn.com.omnimind.baselib.llm.SceneVoiceConfig
 import cn.com.omnimind.baselib.llm.SceneVoiceConfigStore
+import cn.com.omnimind.bot.voice.SpeechProviders
 import cn.com.omnimind.baselib.util.APPPackageUtil
 import cn.com.omnimind.baselib.util.OmniLog
 import cn.com.omnimind.baselib.util.RuntimeLogStore
@@ -65,6 +66,15 @@ import cn.com.omnimind.bot.agent.AgentConversationHistorySupport
 import cn.com.omnimind.bot.agent.AgentRuntimeContextRepository
 import cn.com.omnimind.bot.agent.AgentScheduleToolBridge
 import cn.com.omnimind.bot.agent.AgentWorkspaceManager
+import cn.com.omnimind.bot.agent.web.CustomWebFetchConfig
+import cn.com.omnimind.bot.agent.web.CustomWebSearchConfig
+import cn.com.omnimind.bot.agent.web.DeepSeekWebConfig
+import cn.com.omnimind.bot.agent.web.WebHttpMethod
+import cn.com.omnimind.bot.agent.web.WebToolBackend
+import cn.com.omnimind.bot.agent.web.WebToolsConfigStore
+import cn.com.omnimind.bot.agent.web.WebToolsCredentials
+import cn.com.omnimind.bot.agent.web.WebToolsSettings
+import cn.com.omnimind.bot.agent.web.WebToolsValidationException
 import cn.com.omnimind.bot.agent.runtime.AgentRuntimeManager
 import cn.com.omnimind.bot.agent.LiveAgentBrowserSessionManager
 import cn.com.omnimind.bot.agent.SkillIndexEntry
@@ -362,14 +372,16 @@ class AssistsCoreManager(private val context: Context) {
         )
     }
 
-    private fun ModelProviderProfile.toMap(): Map<String, Any?> {
+    private fun ModelProviderProfile.toMap(includeEditableHeaders: Boolean = false): Map<String, Any?> {
         val official = OmniOfficialProvider.isOfficialProfile(id)
         return mapOf(
             "id" to id,
             "name" to name,
             "baseUrl" to if (official) "" else baseUrl,
             "apiKey" to if (official) "" else apiKey,
-            "customHeaders" to emptyMap<String, String>(),
+            "customHeaders" to if (includeEditableHeaders && !official && !readOnly) {
+                customHeaders
+            } else emptyMap<String, String>(),
             "hasApiKey" to (!official && apiKey.isNotBlank()),
             "hasCustomHeaders" to (!official && customHeaders.isNotEmpty()),
             "sourceType" to sourceType,
@@ -461,6 +473,10 @@ class AssistsCoreManager(private val context: Context) {
             "stylePreset" to stylePreset,
             "customStyle" to customStyle,
             "ttsMode" to ttsMode,
+            "speechRecognitionProviderId" to speechRecognitionProviderId,
+            "speechSynthesisProviderId" to speechSynthesisProviderId,
+            "speechSynthesisVoiceId" to speechSynthesisVoiceId,
+            "speechProviders" to SpeechProviders.describe(),
             // Never expose the command itself over the Flutter bridge.
             "hasCustomCurlCommand" to customCurlCommand.isNotBlank(),
         )
@@ -500,6 +516,8 @@ class AssistsCoreManager(private val context: Context) {
         return when (toolName) {
             "context_apps_query" -> AgentToolMeta("builtin", t("查询已安装应用", "Query Installed Apps"))
             "context_time_now" -> AgentToolMeta("builtin", t("查询当前时间", "Query Current Time"))
+            "web_search" -> AgentToolMeta("search", t("搜索网页", "Web Search"))
+            "web_fetch" -> AgentToolMeta("browser", t("读取网页", "Fetch Web Page"))
             "browser_use" -> AgentToolMeta("browser", t("浏览器操作", "Browser Action"))
             "android_privileged_action" -> AgentToolMeta("privileged", t("安卓高级动作", "Android Privileged Action"))
             "android_privileged_session_start" -> AgentToolMeta("privileged", t("启动高权限会话", "Start Privileged Session"))
@@ -1535,7 +1553,7 @@ class AssistsCoreManager(private val context: Context) {
             try {
                 val selected = ModelProviderConfigStore.setEditingProfile(profileId)
                 withContext(Dispatchers.Main) {
-                    result.success(selected.toMap())
+                    result.success(selected.toMap(includeEditableHeaders = true))
                 }
             } catch (e: Exception) {
                 OmniLog.e(TAG, "setEditingModelProviderProfile error: ${e.message}")
@@ -1796,6 +1814,22 @@ class AssistsCoreManager(private val context: Context) {
         }
     }
 
+    fun getSceneTitleConfig(call: MethodCall, result: MethodChannel.Result) {
+        result.success(mapOf("enabled" to cn.com.omnimind.baselib.llm.SceneTitleConfigStore.isEnabled()))
+    }
+
+    fun saveSceneTitleConfig(call: MethodCall, result: MethodChannel.Result) {
+        val enabled = call.argument<Boolean>("enabled") ?: true
+        workJob.launch {
+            try {
+                val saved = cn.com.omnimind.baselib.llm.SceneTitleConfigStore.save(enabled)
+                withContext(Dispatchers.Main) { result.success(mapOf("enabled" to saved)) }
+            } catch (error: Exception) {
+                withContext(Dispatchers.Main) { result.error("SAVE_TITLE_CONFIG_ERROR", error.message, null) }
+            }
+        }
+    }
+
     fun getSceneModelCatalog(call: MethodCall, result: MethodChannel.Result) {
         workJob.launch {
             try {
@@ -1952,17 +1986,123 @@ class AssistsCoreManager(private val context: Context) {
                     customStyle = call.argument<String>("customStyle") ?: current.customStyle,
                     ttsMode = call.argument<String>("ttsMode") ?: current.ttsMode,
                     customCurlCommand = call.argument<String>("customCurlCommand") ?: current.customCurlCommand,
+                    speechRecognitionProviderId = call.argument<String>("speechRecognitionProviderId")
+                        ?: current.speechRecognitionProviderId,
+                    speechSynthesisProviderId = call.argument<String>("speechSynthesisProviderId")
+                        ?: current.speechSynthesisProviderId,
+                    speechSynthesisVoiceId = call.argument<String>("speechSynthesisVoiceId")
+                        ?: current.speechSynthesisVoiceId,
                 )
                 val saved = SceneVoiceConfigStore.saveConfig(
                     config = config,
                     replaceCustomCurlCommand = replaceCommand,
                     clearCustomCurlCommand = clearCommand,
                 )
-                withContext(Dispatchers.Main) { result.success(saved.toMap()) }
+                val payload = withContext(Dispatchers.IO) { saved.toMap() }
+                withContext(Dispatchers.Main) { result.success(payload) }
             } catch (e: Exception) {
                 OmniLog.e(TAG, "saveSceneVoiceConfig error: ${e.message}")
                 withContext(Dispatchers.Main) {
                     result.error("SAVE_SCENE_VOICE_CONFIG_ERROR", e.message, null)
+                }
+            }
+        }
+    }
+
+    fun getWebToolsConfig(call: MethodCall, result: MethodChannel.Result) {
+        workJob.launch {
+            try {
+                val payload = withContext(Dispatchers.IO) {
+                    WebToolsConfigStore.toChannelMap()
+                }
+                withContext(Dispatchers.Main) {
+                    result.success(payload)
+                }
+            } catch (e: Exception) {
+                OmniLog.e(TAG, "getWebToolsConfig error: ${e.javaClass.simpleName}")
+                withContext(Dispatchers.Main) {
+                    result.error("GET_WEB_TOOLS_CONFIG_ERROR", e.message, null)
+                }
+            }
+        }
+    }
+
+    fun saveWebToolsConfig(call: MethodCall, result: MethodChannel.Result) {
+        workJob.launch {
+            try {
+                val payload = withContext(Dispatchers.IO) {
+                    val customSearchMap = call.argument<Map<*, *>>("customSearch")
+                    val customFetchMap = call.argument<Map<*, *>>("customFetch")
+                    val current = WebToolsConfigStore.getSettings()
+                    val currentCreds = runCatching { WebToolsConfigStore.getCredentials() }
+                        .getOrDefault(WebToolsCredentials())
+
+                    val nextSettings = WebToolsSettings(
+                        searchBackend = WebToolBackend.fromWire(
+                            call.argument<String>("searchBackend") ?: current.searchBackend.wireName
+                        ),
+                        fetchBackend = WebToolBackend.fromWire(
+                            call.argument<String>("fetchBackend") ?: current.fetchBackend.wireName
+                        ),
+                        deepSeek = DeepSeekWebConfig(
+                            baseUrl = call.argument<String>("deepSeekBaseUrl")
+                                ?: current.deepSeek.baseUrl
+                        ),
+                        customSearch = CustomWebSearchConfig(
+                            method = WebHttpMethod.fromWire(
+                                customSearchMap?.get("method") as? String ?: current.customSearch.method.name
+                            ),
+                            url = (customSearchMap?.get("url") as? String) ?: current.customSearch.url,
+                            headersText = (customSearchMap?.get("headersText") as? String)
+                                ?: current.customSearch.headersText,
+                            bodyTemplate = (customSearchMap?.get("bodyTemplate") as? String)
+                                ?: current.customSearch.bodyTemplate,
+                            resultsPath = (customSearchMap?.get("resultsPath") as? String)
+                                ?: current.customSearch.resultsPath,
+                            titleField = (customSearchMap?.get("titleField") as? String)
+                                ?: current.customSearch.titleField,
+                            urlField = (customSearchMap?.get("urlField") as? String)
+                                ?: current.customSearch.urlField,
+                            snippetField = (customSearchMap?.get("snippetField") as? String)
+                                ?: current.customSearch.snippetField,
+                        ),
+                        customFetch = CustomWebFetchConfig(
+                            method = WebHttpMethod.fromWire(
+                                customFetchMap?.get("method") as? String ?: current.customFetch.method.name
+                            ),
+                            url = (customFetchMap?.get("url") as? String) ?: current.customFetch.url,
+                            headersText = (customFetchMap?.get("headersText") as? String)
+                                ?: current.customFetch.headersText,
+                            bodyTemplate = (customFetchMap?.get("bodyTemplate") as? String)
+                                ?: current.customFetch.bodyTemplate,
+                            contentField = (customFetchMap?.get("contentField") as? String)
+                                ?: current.customFetch.contentField,
+                            titleField = (customFetchMap?.get("titleField") as? String)
+                                ?: current.customFetch.titleField,
+                        ),
+                    )
+                    val nextCreds = WebToolsCredentials(
+                        deepSeekApiKey = call.argument<String>("deepSeekApiKey")
+                            ?: currentCreds.deepSeekApiKey,
+                        customSearchApiKey = (customSearchMap?.get("apiKey") as? String)
+                            ?: currentCreds.customSearchApiKey,
+                        customFetchApiKey = (customFetchMap?.get("apiKey") as? String)
+                            ?: currentCreds.customFetchApiKey,
+                    )
+                    val saved = WebToolsConfigStore.save(nextSettings, nextCreds)
+                    WebToolsConfigStore.toChannelMap(settings = saved, credentials = nextCreds)
+                }
+                withContext(Dispatchers.Main) {
+                    result.success(payload)
+                }
+            } catch (e: WebToolsValidationException) {
+                withContext(Dispatchers.Main) {
+                    result.error("WEB_TOOLS_VALIDATION_ERROR", e.message, null)
+                }
+            } catch (e: Exception) {
+                OmniLog.e(TAG, "saveWebToolsConfig error: ${e.javaClass.simpleName}")
+                withContext(Dispatchers.Main) {
+                    result.error("SAVE_WEB_TOOLS_CONFIG_ERROR", e.message, null)
                 }
             }
         }
@@ -3496,49 +3636,6 @@ class AssistsCoreManager(private val context: Context) {
                 OmniLog.e(TAG, "更新对话标题失败: ${e.message}")
                 withContext(Dispatchers.Main) {
                     result.error("UPDATE_CONVERSATION_TITLE_ERROR", e.message, null)
-                }
-            }
-        }
-    }
-
-    /**
-     * 生成对话摘要
-     * 使用云端 qwen-flash 模型生成 10 字左右的摘要
-     */
-    fun generateConversationSummary(call: MethodCall, result: MethodChannel.Result) {
-        val conversationHistory = call.argument<String>("conversationHistory") ?: ""
-
-        workJob.launch {
-            try {
-                // 构建提示词，要求生成10字左右的摘要
-                val prompt = """
-                    你是一个聊天总结助手，请根据以下用户发送的对话内容，生成一个简洁的摘要标题，要求：
-                    1. 摘要标题长度控制在10个字左右
-                    2. 摘要标题应该体现对话的主要内容
-                    3. 不要包含特殊字符和表情符号
-                    4. 不要包含任何的人称用词
-
-                    对话内容：
-                    $conversationHistory
-
-                    请直接返回摘要标题，不要包含其他内容。
-                """.trimIndent()
-
-                // 调用 LLM 生成摘要
-                val llmResult = HttpController.postLLMRequest("scene.compactor.context.chat", prompt)
-                val summary = llmResult.message
-                    .trim()
-                    .take(10)
-                    .takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException("Conversation summary is empty")
-
-                withContext(Dispatchers.Main) {
-                    result.success(summary)
-                }
-            } catch (e: Exception) {
-                OmniLog.e(TAG, "生成对话摘要失败: ${e.message}")
-                withContext(Dispatchers.Main) {
-                    result.error("GENERATE_SUMMARY_ERROR", e.message, null)
                 }
             }
         }

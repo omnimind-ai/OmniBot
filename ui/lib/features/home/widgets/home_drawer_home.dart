@@ -43,14 +43,14 @@ extension _HomeDrawerHome on HomeDrawerState {
       setState(() {
         _homeAgentCatalog = catalog;
         final filters = _homeFilters;
-        // Refresh the name as well as availability without resetting a valid
-        // selection. An unavailable Agent falls back to the first usable one.
+        // Preserve the explicit filter owner across catalog refreshes. A stale
+        // selection returns to Xiaowan, never whichever Agent probes first.
         _homeFilter =
             filters
                 .where((filter) => filter.id == _homeFilter.id)
                 .firstOrNull ??
             filters.firstWhere(
-              (filter) => filter.agentId != null,
+              (filter) => filter.id == _HomeConversationFilter.xiaowan.id,
               orElse: () => _HomeConversationFilter.chat,
             );
       });
@@ -67,8 +67,9 @@ extension _HomeDrawerHome on HomeDrawerState {
         .where(
           (profile) =>
               profile.enabled &&
-              profile.installed == true &&
-              profile.status.trim().toLowerCase() != 'missing',
+              (profile.id == _HomeConversationFilter.xiaowan.id ||
+                  (profile.installed == true &&
+                      profile.status.trim().toLowerCase() != 'missing')),
         )
         .toList(growable: false);
     return [
@@ -123,6 +124,9 @@ extension _HomeDrawerHome on HomeDrawerState {
             : palette.pageBackground,
         resizeToAvoidBottomInset: true,
         body: SafeArea(
+          // The home dock overlays scrolling content. Reserve its inset at
+          // the end of the list instead of clipping the whole viewport.
+          bottom: widget.conversationSidebar || _isSelectingConversations,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -225,7 +229,7 @@ extension _HomeDrawerHome on HomeDrawerState {
 
   bool _homeUpdateBelongsInMenu(double toolbarWidth) {
     final textScaler = MediaQuery.textScalerOf(context);
-    final english = Localizations.localeOf(context).languageCode == 'en';
+    final english = Localizations.localeOf(context).languageCode != 'zh';
     final switchLabel = TextPainter(
       text: TextSpan(
         text: english ? 'Switch' : '切换',
@@ -260,7 +264,7 @@ extension _HomeDrawerHome on HomeDrawerState {
           return const SizedBox.shrink();
         }
         final updateStatus = status!;
-        final english = Localizations.localeOf(context).languageCode == 'en';
+        final english = Localizations.localeOf(context).languageCode != 'zh';
         return Padding(
           padding: const EdgeInsets.only(right: 4),
           child: IconButton(
@@ -293,7 +297,7 @@ extension _HomeDrawerHome on HomeDrawerState {
   }
 
   String _homeFilterLabel(_HomeConversationFilter filter) {
-    final english = Localizations.localeOf(context).languageCode == 'en';
+    final english = Localizations.localeOf(context).languageCode != 'zh';
     return switch (filter.id) {
       'all' => english ? 'All' : '全部',
       'chat' => english ? 'Chat' : '纯聊天',
@@ -321,7 +325,7 @@ extension _HomeDrawerHome on HomeDrawerState {
 
   Widget _buildHomeAgentSwitcher({bool compact = false}) {
     final palette = context.omniPalette;
-    final english = Localizations.localeOf(context).languageCode == 'en';
+    final english = Localizations.localeOf(context).languageCode != 'zh';
     final menuWidth = (MediaQuery.sizeOf(context).width - 32).clamp(0.0, 340.0);
     return Align(
       alignment: AlignmentDirectional.centerStart,
@@ -527,7 +531,7 @@ extension _HomeDrawerHome on HomeDrawerState {
           final updateStatus = AppUpdateService.statusNotifier.value;
           final showUpdate =
               updateInMenu && AppUpdateService.shouldShowBanner(updateStatus);
-          final english = Localizations.localeOf(context).languageCode == 'en';
+          final english = Localizations.localeOf(context).languageCode != 'zh';
           return SizedBox(
             width: 260,
             child: SingleChildScrollView(
@@ -626,7 +630,7 @@ extension _HomeDrawerHome on HomeDrawerState {
                         AgentWebStatus.unknown,
                     surface: popupContext.omniPalette.surfacePrimary,
                     english:
-                        Localizations.localeOf(context).languageCode == 'en',
+                        Localizations.localeOf(context).languageCode != 'zh',
                   ),
               ],
             ),

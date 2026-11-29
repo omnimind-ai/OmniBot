@@ -31,6 +31,82 @@ void main() {
     runtime.dispose();
   });
 
+  test(
+    'Gemini replay metadata persists on the existing assistant and tool items',
+    () {
+      const replay = {
+        'modelAssistantMessageJson': '{"role":"assistant","_omnibot_protocol_state":{"gemini":{"steps":[]}}}',
+      };
+      void send(Map<String, dynamic> update) {
+        reducer.reduce(
+          runtime: runtime,
+          event: {
+            'method': 'session/update',
+            'turnId': 'gemini-turn',
+            'params': {
+              'sessionId': 'gemini-session',
+              'turnId': 'gemini-turn',
+              'update': update,
+            },
+          },
+        );
+      }
+
+      send({
+        'sessionUpdate': 'agent_message_chunk',
+        'messageId': 'answer',
+        'content': {'type': 'text', 'text': 'answer'},
+      });
+      send({
+        'sessionUpdate': 'agent_message_chunk',
+        'messageId': 'answer',
+        'content': {'type': 'text', 'text': ''},
+        '_meta': {
+          'cn.com.omnimind.agent': {'modelReplay': replay},
+        },
+      });
+      expect(runtime.messages.single.text, 'answer');
+      expect(runtime.messages.single.content!['modelReplay'], replay);
+      expect(
+        ChatMessageModel.fromJson(runtime.messages.single.toJson())
+            .content!['modelReplay'],
+        replay,
+      );
+      send({
+        'sessionUpdate': 'tool_call',
+        'toolCallId': 'call',
+        'kind': 'read',
+        'title': 'Read',
+        'status': 'completed',
+        'rawInput': {'path': 'a'},
+        'rawOutput': 'done',
+      });
+      final toolReplay = {
+        ...replay,
+        'modelAssistantMessageId': 'model-message',
+        'modelToolCallId': 'call',
+        'modelToolResultMessageJson':
+            '{"role":"tool","tool_call_id":"call","content":"done"}',
+      };
+      send({
+        'sessionUpdate': 'tool_call_update',
+        'toolCallId': 'call',
+        '_meta': {
+          'cn.com.omnimind.agent': {'modelReplay': toolReplay},
+        },
+      });
+      final card = runtime.messages
+          .singleWhere((message) => message.cardData?['toolCallId'] == 'call')
+          .cardData!;
+      expect(card['modelAssistantMessageId'], 'model-message');
+      expect(
+        card['modelToolResultMessageJson'],
+        toolReplay['modelToolResultMessageJson'],
+      );
+      expect(card['status'], 'success');
+    },
+  );
+
   for (final reason in ['cancelled', 'error', 'end_turn']) {
     test(
       'official $reason settles only unresolved requests owned by that turn',
@@ -3146,6 +3222,77 @@ void main() {
     );
     expect(artifact.cardData?['artifact']?['title'], 'result.txt');
   });
+
+  test(
+    'keeps execution logs in tool details and displays ordinary artifacts',
+    () {
+      final event = {
+        'method': 'session/update',
+        'turnId': 'artifact-purpose-turn',
+        'params': {
+          'sessionId': 'artifact-purpose-session',
+          'update': {
+            'sessionUpdate': 'tool_call_update',
+            'toolCallId': 'purpose-tool',
+            'kind': 'execute',
+            'title': 'Command',
+            'status': 'completed',
+            'rawOutput': {
+              'toolType': 'terminal',
+              'summary': 'done',
+              'artifacts': [
+                {
+                  'id': 'internal',
+                  'title': 'report.txt',
+                  'uri': 'workspace://report.txt',
+                  'purpose': 'execution_log',
+                  'renderMarkdown': '[report.txt](workspace://report.txt)',
+                },
+                {
+                  'id': 'default',
+                  'title': 'offload_user.log',
+                  'uri': 'workspace://offload_user.log',
+                },
+                {
+                  'id': 'deliverable',
+                  'title': 'result.txt',
+                  'uri': 'workspace://result.txt',
+                  'purpose': 'deliverable',
+                },
+              ],
+            },
+          },
+        },
+      };
+      reducer.reduce(runtime: runtime, event: event);
+      reducer.reduce(runtime: runtime, event: event);
+      final tool = runtime.messages.singleWhere(
+        (message) => message.cardData?['type'] == 'agent_tool_summary',
+      );
+      final details = tool.cardData!['artifacts'] as List;
+      expect(details, hasLength(3));
+      expect(details.first['purpose'], 'execution_log');
+      expect(
+        details.first['renderMarkdown'],
+        contains('workspace://report.txt'),
+      );
+      final cards = runtime.messages.where(
+        (message) => message.cardData?['type'] == 'artifact_card',
+      );
+      expect(cards, hasLength(2));
+      expect(
+        cards.map((message) => message.cardData!['artifact']['id']),
+        unorderedEquals(['default', 'deliverable']),
+      );
+      final restored = ChatMessageModel.fromJson(
+        jsonDecode(jsonEncode(tool.toJson())),
+      );
+      expect(
+        (restored.cardData!['artifacts'] as List).first['purpose'],
+        'execution_log',
+      );
+    },
+  );
 
   test('tracks the active ACP tool for the shared stop action', () {
     reducer.reduce(

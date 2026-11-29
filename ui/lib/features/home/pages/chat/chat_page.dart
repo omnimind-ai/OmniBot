@@ -12,8 +12,10 @@ import 'package:ui/utils/picked_attachment_metadata.dart';
 import 'package:flutter/material.dart';
 import 'package:ui/widgets/omni_menu.dart';
 import 'package:ui/widgets/omni_adaptive_layout.dart';
+import 'package:ui/widgets/omni_header_body.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../models/conversation_model.dart';
@@ -57,6 +59,7 @@ import 'package:ui/services/link_preview_service.dart';
 import 'package:ui/services/model_provider_config_service.dart';
 import 'package:ui/services/omnibot_resource_service.dart';
 import 'package:ui/services/scene_model_config_service.dart';
+import 'package:ui/services/voice_playback_coordinator.dart';
 import 'package:ui/services/shared_open_draft_service.dart';
 import 'package:ui/theme/theme_context.dart';
 import 'package:ui/services/special_permission.dart';
@@ -82,6 +85,7 @@ import 'mixins/conversation_manager.dart';
 // 导入 Widgets
 import 'chat_page_models.dart';
 import 'widgets/chat_widgets.dart';
+import 'widgets/chat_speech_input_button.dart';
 import 'widgets/context_threshold_sheet.dart';
 import 'widgets/chat_keyboard_layout.dart';
 import 'widgets/chat_pane_resize_handle.dart';
@@ -110,6 +114,7 @@ part 'chat_page_remote_codex.dart';
 part 'chat_page_conversation_flow.dart';
 part 'chat_page_ui.dart';
 part 'chat_page_user_message_actions.dart';
+part 'chat_page_prompt_input.dart';
 part 'adapters/agent_runtime_config_parser.dart';
 part 'adapters/remote_codex_content_parser.dart';
 part 'adapters/remote_codex_snapshot_mapper.dart';
@@ -198,6 +203,7 @@ abstract class _ChatPageStateBase extends State<ChatPage>
   SharedOpenDraftPayload? _stagedSharedOpenDraft;
   int? _stagedSharedOpenDraftExpiresAt;
   int _conversationTargetRequestId = 0;
+  final _speechInputKey = GlobalKey<ChatSpeechInputButtonState>();
   // Presentation only: target resolution/history hydration is distinct from
   // an empty new conversation and from the ACP prompt lifecycle.
   bool _isConversationHistoryLoading = false;
@@ -594,6 +600,7 @@ abstract class _ChatPageStateBase extends State<ChatPage>
   ChatConversationRuntimeState? get _activeRuntime =>
       _runtimeForMode(_activeMode);
   int _beginConversationTargetRequest({bool isHistoryLoading = false}) {
+    _speechInputKey.currentState?.cancel();
     final requestId = ++_conversationTargetRequestId;
     setState(() => _isConversationHistoryLoading = isHistoryLoading);
     return requestId;
@@ -643,6 +650,10 @@ abstract class _ChatPageStateBase extends State<ChatPage>
       runtime.isExecutingTask ? '1' : '0',
       runtime.chatIslandDisplayLayer.wireName,
       runtime.lastAgentToolType ?? '',
+      runtime.pendingPrompts.map((prompt) => prompt.id).join(','),
+      runtime.promptQueuePaused ? 'paused' : '',
+      runtime.isSteeringInputPending ? 'steering' : '',
+      runtime.unconfirmedSteeringId ?? '',
       _browserSnapshotSignature(runtime.browserSessionSnapshot),
     ].join('|');
   }
@@ -1592,6 +1603,10 @@ abstract class _ChatPageStateBase extends State<ChatPage>
   }) async {
     final conversationId = _modeState(mode).currentConversationId;
     if (conversationId == null) return;
+    _runtimeCoordinator.pausePromptQueue(
+      conversationId: conversationId,
+      mode: _modeKey(mode),
+    );
     try {
       await AgentRuntimeService.cancelPrompt(
         conversationId: conversationId,
@@ -2076,7 +2091,11 @@ abstract class _ChatPageStateBase extends State<ChatPage>
 
   Future<void> _startManualRecordingCommand(String messageText);
 
-  Future<void> _sendMessage({String? text, bool waitForBootstrap = true});
+  Future<void> _sendMessage({
+    String? text,
+    bool waitForBootstrap = true,
+    int? expectedTarget,
+  });
 
   bool get _showNewConversationModeSelector;
 

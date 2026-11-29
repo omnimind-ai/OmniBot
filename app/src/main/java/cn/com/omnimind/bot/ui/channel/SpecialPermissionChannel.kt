@@ -129,6 +129,8 @@ class SpecialPermissionChannel {
                     )
                     "openAppDetailsSettings" -> specialPermissionManager!!
                         .openAppDetailsSettings(result)
+                    "openNotificationSettings" -> specialPermissionManager!!
+                        .openNotificationSettings(result)
                     "isNotificationPermissionGranted" -> specialPermissionManager!!
                         .isNotificationPermissionGranted(result)
                     "requestNotificationPermission" -> specialPermissionManager!!
@@ -185,6 +187,8 @@ class SpecialPermissionChannel {
                         .prepareTermuxLiveWrapper(call, result)
                     "getEmbeddedTerminalInitSnapshot" -> specialPermissionManager!!
                         .getEmbeddedTerminalInitSnapshot(result)
+                    "retryEmbeddedTerminalInit" -> specialPermissionManager!!
+                        .retryEmbeddedTerminalInit(result)
                     "cancelEmbeddedTerminalInit" -> specialPermissionManager!!
                         .cancelEmbeddedTerminalInit(result)
                     "isUnknownAppInstallAllowed" -> specialPermissionManager!!

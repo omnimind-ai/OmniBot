@@ -19,6 +19,7 @@ import cn.com.omnimind.bot.agent.SkillIndexService
 import cn.com.omnimind.bot.agent.WorkspaceMemoryRollupScheduler
 import cn.com.omnimind.bot.agent.WorkspaceScheduledTaskScheduler
 import cn.com.omnimind.bot.activity.StartupThemeResolver
+import cn.com.omnimind.bot.activity.RetainedPlatformChannel
 import cn.com.omnimind.bot.cleanup.LegacyLocalModelDataCleanup
 import cn.com.omnimind.bot.cleanup.RetiredAgentInstallationCleanup
 import cn.com.omnimind.bot.mcp.McpServerManager
@@ -44,6 +45,7 @@ class App : BaseApplication() {
 
         private var flutterEngineGroup: FlutterEngineGroup? = null
         private var cachedMainEngine: FlutterEngine? = null
+        private var cachedMainPlatformChannel: RetainedPlatformChannel? = null
 
         fun getFlutterEngineGroup(): FlutterEngineGroup {
             if (flutterEngineGroup == null) {
@@ -59,6 +61,9 @@ class App : BaseApplication() {
                 OmniLog.d("AppStartup", "Creating main engine from FlutterEngineGroup")
 
                 cachedMainEngine = getFlutterEngineGroup().createAndRunDefaultEngine(instance)
+                cachedMainPlatformChannel = RetainedPlatformChannel(
+                    cachedMainEngine!!.dartExecutor
+                )
 
                 OmniLog.d(
                     "AppStartup",
@@ -66,6 +71,11 @@ class App : BaseApplication() {
                 )
             }
             return cachedMainEngine!!
+        }
+
+        fun getMainPlatformChannel(): RetainedPlatformChannel {
+            getCachedMainEngine()
+            return checkNotNull(cachedMainPlatformChannel)
         }
 
     }
@@ -130,6 +140,7 @@ class App : BaseApplication() {
         }
 
         NestedBackgroundStateUtil.init(this)
+        cn.com.omnimind.bot.notifications.NaMessageService.initialize(this)
         cn.com.omnimind.baselib.llm.ModelSceneRegistry.init(this)
         measureStartupStep("Workspace and built-in skills") {
             runCatching {
@@ -172,9 +183,8 @@ class App : BaseApplication() {
             // local MCP listener or background MCP work at all.
             McpServerManager.stopServer()
         }
-        // Terminal entry points prepare their own runtime before creating a
-        // session. Avoid competing with the first frame (or a background-only
-        // process start) to install/check an environment that may not be used.
+        // MainActivity starts the shared environment installer after Flutter's
+        // first frame. Background-only process starts do not trigger setup.
         OmniLog.d(
             "AppStartup",
             "App onCreate total cost: ${SystemClock.elapsedRealtime() - appStartTime}ms"

@@ -78,6 +78,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languageEnglish => 'English';
 
   @override
+  String get languagePortugueseBr => 'Português (Brasil)';
+
+  @override
+  String get languageArabic => 'العربية';
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override
@@ -260,6 +266,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appearanceTitle => 'Appearance';
+
+  @override
+  String get appearanceAppIconTitle => 'App Icon';
+
+  @override
+  String get appearanceAppIconSubtitle =>
+      'Change the launcher icon, splash animation, and in-app icon together.';
+
+  @override
+  String get appearanceAppIconSparkle => 'AI Sparkle';
+
+  @override
+  String get appearanceAppIconDot => 'Live Dot';
+
+  @override
+  String get appearanceAppIconCursor => 'Terminal Cursor';
+
+  @override
+  String get appearanceAppIconWave => 'Listening Wave';
+
+  @override
+  String get appearanceAppIconOpen => 'Open Ring';
+
+  @override
+  String get appearanceAppIconClassic => 'Classic Ear';
+
+  @override
+  String get appearanceAppIconDefault => 'Default';
+
+  @override
+  String get appearanceAppIconUpdateFailed =>
+      'Couldn’t change the app icon. Try again.';
 
   @override
   String get appearanceAutoSaving => 'Saving changes…';
@@ -1887,4 +1925,114 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeDrawerLateNightSub2 => 'Say good night to today';
+
+  @override
+  String get dialogCancel => 'Cancel';
+
+  @override
+  String get dialogConfirm => 'Confirm';
+
+  @override
+  String get dialogOk => 'OK';
+
+  @override
+  String get dialogLoading => 'Loading';
+
+  @override
+  String get dialogPleaseWait => 'Please wait...';
+
+  @override
+  String get webviewDownloading => 'Downloading, please wait...';
+
+  @override
+  String get webviewDownloadStarted => 'Download started...';
+
+  @override
+  String get webviewImageSaved => 'Image saved to gallery';
+
+  @override
+  String get webviewFileSavedDownloads => 'File saved to Downloads';
+
+  @override
+  String webviewFileSaved(Object fileName) {
+    return 'File downloaded: $fileName';
+  }
+
+  @override
+  String get webviewDownloadFailed => 'Download failed';
+
+  @override
+  String get webviewBrowse => 'Web Browser';
+
+  @override
+  String get webviewRefresh => 'Refresh';
+
+  @override
+  String get webviewLoadFailed => 'Page load failed';
+
+  @override
+  String get webviewUnknownError => 'Unknown error';
+
+  @override
+  String get webviewReload => 'Reload';
+
+  @override
+  String get openclawBaseUrlEmpty =>
+      'OpenClaw Base URL is empty, please configure first';
+
+  @override
+  String get openclawConnected =>
+      'OpenClaw connected successfully, Gateway protocol OK';
+
+  @override
+  String get openclawConnectedNoChallenge =>
+      'OpenClaw connected but no challenge received, check Gateway version';
+
+  @override
+  String get openclawTimeout =>
+      'OpenClaw connection timeout, check service address and network';
+
+  @override
+  String openclawFailed(Object error) {
+    return 'OpenClaw connection failed: $error';
+  }
+
+  @override
+  String get chatHistoryExpandAll => 'Expand all dates';
+
+  @override
+  String get chatHistoryCollapseAll => 'Collapse all dates';
+
+  @override
+  String chatHistoryMessageCount(Object count) {
+    return '$count messages';
+  }
+
+  @override
+  String get chatHistoryUntitled => 'Untitled conversation';
+
+  @override
+  String authContinueTaskRequires(Object permissions) {
+    return 'Continue task only requires: $permissions';
+  }
+
+  @override
+  String get authSetPermissions => 'Set Permissions';
+
+  @override
+  String get authPermissionsSafe =>
+      'Don\'t worry, you can revoke these permissions anytime';
+
+  @override
+  String get authCheckingPermissions => 'Checking permissions...';
+
+  @override
+  String get authContinueTask => 'Continue Task';
+
+  @override
+  String get permissionAccessibility => 'Accessibility permission';
+
+  @override
+  String get permissionAccessibilityAndroidGui =>
+      'Android GUI Accessibility permission';
 }

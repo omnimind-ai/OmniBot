@@ -1319,6 +1319,9 @@ mixin _ChatPageAgentMixin on _ChatPageStateBase {
 
   @override
   void _handleAgentRuntimeProjection(ChatAgentEventProjection projection) {
+    final previousThreadId = _activeAgentThreadId;
+    final previousTurnId = _activeAgentTurnId;
+    final previousCollaborationMode = _activeAgentCollaborationMode;
     final event = projection.event;
     final diagnosticMethod = _diagnosticEventMethod(event);
     _agentEventDiagnosticCounter.update(
@@ -1400,7 +1403,14 @@ mixin _ChatPageAgentMixin on _ChatPageStateBase {
         result.method != 'codex/parseError') {
       debugPrint('[Agent] unhandled ACP event: ${jsonEncode(event)}');
     }
-    if (_activeMode == ChatPageMode.agent && mounted && isVisibleConversation) {
+    // Item changes reach their row notifiers. Rebuild the page only when this
+    // projection changes session controls not covered by the runtime signature.
+    if (_activeMode == ChatPageMode.agent &&
+        mounted &&
+        isVisibleConversation &&
+        (previousThreadId != _activeAgentThreadId ||
+            previousTurnId != _activeAgentTurnId ||
+            previousCollaborationMode != _activeAgentCollaborationMode)) {
       setState(() {});
     }
   }
@@ -1593,6 +1603,12 @@ mixin _ChatPageAgentMixin on _ChatPageStateBase {
             dispatchLoadedModelSource ==
             (remoteCodex ? 'remote' : 'local-$dispatchAgentId'),
       );
+      final wasPreparedForFirstPrompt =
+          _unboundConfigurationSessions[dispatchMode]?.sessionId ==
+              dispatchSessionId &&
+          _unboundConfigurationSessions[dispatchMode]?.agentId ==
+              dispatchAgentId &&
+          dispatchSessionId != null;
       final acpSessionId = await _prepareAcpSessionForTurn(
         runtimeCoordinator: _runtimeCoordinator,
         taskId: aiMessageId,
@@ -1600,12 +1616,7 @@ mixin _ChatPageAgentMixin on _ChatPageStateBase {
         mode: dispatchModeKey,
         agentId: dispatchAgentId,
         existingSessionId: dispatchSessionId,
-        preparedForFirstPrompt:
-            _unboundConfigurationSessions[dispatchMode]?.sessionId ==
-                dispatchSessionId &&
-            _unboundConfigurationSessions[dispatchMode]?.agentId ==
-                dispatchAgentId &&
-            dispatchSessionId != null,
+        preparedForFirstPrompt: wasPreparedForFirstPrompt,
         isTargetCurrent: isDispatchTargetCurrent,
         model: turnModel,
         effort: dispatchReasoningEffort,
@@ -1622,6 +1633,9 @@ mixin _ChatPageAgentMixin on _ChatPageStateBase {
       }
       _unboundConfigurationSessions.remove(dispatchMode);
       _activeAgentThreadId = acpSessionId;
+      if (!wasPreparedForFirstPrompt && isDispatchTargetCurrent()) {
+        unawaited(_refreshAgentRuntimeStatus());
+      }
       final response = await AgentRuntimeService.promptSession(
         conversationId: resolvedConversationId,
         sessionId: acpSessionId,
@@ -1727,6 +1741,12 @@ mixin _ChatPageAgentMixin on _ChatPageStateBase {
         runtimeIdentity?.normalizedTurnId ?? _activeAgentTurnId?.trim();
     if (conversationId == null && sessionId == null) {
       return;
+    }
+    if (conversationId != null) {
+      _runtimeCoordinator.pausePromptQueue(
+        conversationId: conversationId,
+        mode: kChatRuntimeModeAgent,
+      );
     }
     try {
       await AgentRuntimeService.cancelPrompt(

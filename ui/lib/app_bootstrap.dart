@@ -12,12 +12,14 @@ import 'package:ui/services/models_dev_catalog_service.dart';
 import 'package:ui/services/app_background_service.dart';
 import 'package:ui/services/scheduled_task_scheduler_service.dart';
 import 'package:ui/services/storage_service.dart';
+import 'package:ui/theme/app_icon_controller.dart';
 import 'package:ui/theme/app_theme_controller.dart';
 import 'package:ui/theme/app_theme_mode.dart';
 import 'package:ui/theme/app_theme.dart';
 import 'package:ui/theme/liquid_glass_controller.dart';
 import 'package:ui/widgets/flclash/liquid_glass.dart';
 import 'package:ui/widgets/startup_account_prompt.dart';
+import 'package:ui/widgets/startup_environment_notice.dart';
 import 'package:ui/widgets/omnibot_error_widget.dart';
 
 import 'core/router/go_router_manager.dart';
@@ -96,7 +98,12 @@ Future<void> initializeMainStartupPrerequisites({
     ),
     _runStartupStep(
       'StorageService.init',
-      initializeStorage ?? StorageService.init,
+      initializeStorage ??
+          () async {
+            await StorageService.init();
+            AppIconController.syncFromStorage();
+            await AppIconController.syncFromNative();
+          },
     ),
   ]);
 }
@@ -218,9 +225,11 @@ class _MyAppState extends ConsumerState<MyApp> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    StartupAccountPrompt(
-                      routeListenable: _router.routeInformationProvider,
-                      child: child ?? const SizedBox.shrink(),
+                    StartupEnvironmentNotice(
+                      child: StartupAccountPrompt(
+                        routeListenable: _router.routeInformationProvider,
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ],
                 ),

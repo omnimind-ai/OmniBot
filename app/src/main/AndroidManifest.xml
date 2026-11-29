@@ -33,12 +33,14 @@
 
     <!-- 添加通知权限，Android 13+ (API 33+) 需要 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" /><!--查询安装包权限-->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><!--后台服务权限-->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" /><!--后台服务数据更新权限-->
     <!-- 悬浮窗权限 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -120,10 +122,13 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
-        <!-- 启动页 Activity -->
+        <!-- 启动页 Activity（官方默认：方案 C 灵光星芒） -->
         <activity
             android:name=".activity.LauncherActivity"
+            android:enabled="true"
             android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:roundIcon="@mipmap/ic_launcher_round"
             android:resizeableActivity="true"
             android:theme="@style/Theme.OmnibotApp.Splash">
             <intent-filter>
@@ -132,6 +137,76 @@
             </intent-filter>
         </activity>
 
+        <!-- 可选桌面图标与开屏动画入口 -->
+        <activity
+            android:name=".activity.LauncherDotActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dot"
+            android:roundIcon="@mipmap/ic_launcher_dot_round"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.OmnibotApp.Splash.Dot">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".activity.LauncherCursorActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_cursor"
+            android:roundIcon="@mipmap/ic_launcher_cursor_round"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.OmnibotApp.Splash.Cursor">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".activity.LauncherWaveActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_wave"
+            android:roundIcon="@mipmap/ic_launcher_wave_round"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.OmnibotApp.Splash.Wave">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".activity.LauncherOpenActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_open"
+            android:roundIcon="@mipmap/ic_launcher_open_round"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.OmnibotApp.Splash.Open">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".activity.LauncherClassicActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_classic"
+            android:roundIcon="@mipmap/ic_launcher_classic_round"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.OmnibotApp.Splash.Classic">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".activity.MainActivity"
@@ -243,8 +318,21 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service
+            android:name="cn.com.omnimind.bot.notifications.NaMessageService"
+            android:exported="false"
+            android:foregroundServiceType="remoteMessaging" />
+        <activity
+            android:name="cn.com.omnimind.bot.notifications.NaNotificationOpenActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.OmnibotApp.Transparent" />
+        <service
             android:name="cn.com.omnimind.bot.task.runtime.TaskRuntimeService"
             android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+        <service
+            android:name="cn.com.omnimind.bot.terminal.EmbeddedTerminalInstallService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <activity

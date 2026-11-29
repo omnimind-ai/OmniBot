@@ -143,6 +143,11 @@ class ChatInputArea extends StatefulWidget {
   final bool isProcessing;
   final VoidCallback onSendMessage;
   final VoidCallback onCancelTask;
+  final VoidCallback? onQueueMessage;
+  final VoidCallback? onSteerMessage;
+  final bool isSubmittingActiveInput;
+  final Widget? pendingPrompts;
+  final Widget? speechInputButton;
   final ValueChanged<bool>? onPopupVisibilityChanged;
   final ValueChanged<double>? onInputHeightChanged;
   final bool? openClawEnabled;
@@ -187,6 +192,11 @@ class ChatInputArea extends StatefulWidget {
     required this.isProcessing,
     required this.onSendMessage,
     required this.onCancelTask,
+    this.onQueueMessage,
+    this.onSteerMessage,
+    this.isSubmittingActiveInput = false,
+    this.pendingPrompts,
+    this.speechInputButton,
     this.onPopupVisibilityChanged,
     this.onInputHeightChanged,
     this.openClawEnabled,
@@ -362,38 +372,21 @@ abstract class _ChatInputAreaStateBase extends State<ChatInputArea>
             width: 20,
             height: 20,
           );
-    _addSvg = context.isDarkTheme
-        ? _buildComposerIconAsset(
-            _kInputAttachmentIconAsset,
-            width: 20,
-            height: 20,
-            color: palette.accentPrimary,
-          )
-        : _buildComposerIconAsset(
-            _kInputAttachmentIconAsset,
-            width: 20,
-            height: 20,
-            color: palette.accentPrimary,
-          );
-    _commandSvg = context.isDarkTheme
-        ? SvgPicture.string(
-            _kLucideCommandSvg,
-            width: 20,
-            height: 20,
-            colorFilter: ColorFilter.mode(
-              palette.accentPrimary,
-              BlendMode.srcIn,
-            ),
-          )
-        : SvgPicture.string(
-            _kLucideCommandSvg,
-            width: 20,
-            height: 20,
-            colorFilter: ColorFilter.mode(
-              palette.accentPrimary,
-              BlendMode.srcIn,
-            ),
-          );
+    _addSvg = _buildComposerIconAsset(
+      _kInputAttachmentIconAsset,
+      width: 20,
+      height: 20,
+      color: palette.accentPrimary,
+    );
+    _commandSvg = SvgPicture.string(
+      _kLucideCommandSvg,
+      width: 20,
+      height: 20,
+      colorFilter: ColorFilter.mode(
+        palette.accentPrimary,
+        BlendMode.srcIn,
+      ),
+    );
   }
 
   Widget _buildComposerIconAsset(
@@ -505,6 +498,10 @@ abstract class _ChatInputAreaStateBase extends State<ChatInputArea>
     super.didUpdateWidget(oldWidget);
     _syncComposerFlowAnimation();
     if (oldWidget.attachments != widget.attachments ||
+        oldWidget.pendingPrompts != widget.pendingPrompts ||
+        oldWidget.isProcessing != widget.isProcessing ||
+        oldWidget.onSteerMessage != widget.onSteerMessage ||
+        oldWidget.onQueueMessage != widget.onQueueMessage ||
         oldWidget.useLargeComposerStyle != widget.useLargeComposerStyle ||
         oldWidget.useFrostedGlass != widget.useFrostedGlass ||
         oldWidget.selectedModelOverrideId != widget.selectedModelOverrideId ||

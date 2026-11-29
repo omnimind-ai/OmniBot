@@ -17,6 +17,7 @@ object UbuntuRepositoryManager {
     private const val DEFAULT_CODENAME = "noble"
     private const val OFFICIAL_BASE_URL = "http://ports.ubuntu.com/ubuntu-ports"
     private const val TSINGHUA_BASE_URL = "http://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports"
+    private const val ALIYUN_BASE_URL = "http://mirrors.aliyun.com/ubuntu-ports"
 
     fun selectedBaseUrl(): String {
         return baseUrlFor(Settings.ubuntu_package_mirror)
@@ -29,21 +30,45 @@ object UbuntuRepositoryManager {
         }
     }
 
+    fun candidateBaseUrls(source: Int = Settings.ubuntu_package_mirror): List<String> {
+        return listOf(
+            baseUrlFor(source),
+            ALIYUN_BASE_URL,
+            OFFICIAL_BASE_URL,
+            TSINGHUA_BASE_URL
+        ).distinct()
+    }
+
     fun buildSelectedRepositorySetupCommand(): String {
         return buildRepositorySetupCommand(Settings.ubuntu_package_mirror)
     }
 
     fun buildRepositorySetupCommand(source: Int): String {
         val mainBaseUrl = shellSingleQuote(baseUrlFor(source))
-        val securityBaseUrl = shellSingleQuote(OFFICIAL_BASE_URL)
+        return "/bin/sh \"${'$'}BIN/ubuntu-repositories\" $mainBaseUrl"
+    }
+
+    fun buildSelectedRepositoryUpdateWithFallbackCommand(): String {
+        return buildRepositoryUpdateWithFallbackCommand(Settings.ubuntu_package_mirror)
+    }
+
+    fun buildRepositoryUpdateWithFallbackCommand(source: Int): String {
+        val candidates = candidateBaseUrls(source).joinToString(" ") { shellSingleQuote(it) }
+        val official = shellSingleQuote(OFFICIAL_BASE_URL)
         return """
-            ( set -e;
-              . /etc/os-release;
-              codename="${'$'}{VERSION_CODENAME:-$DEFAULT_CODENAME}";
-              main_base=$mainBaseUrl;
-              security_base=$securityBaseUrl;
-              mkdir -p /etc/apt/sources.list.d;
-              printf 'Types: deb\nURIs: %s\nSuites: %s %s-updates %s-backports\nComponents: main universe restricted multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n\nTypes: deb\nURIs: %s\nSuites: %s-security\nComponents: main universe restricted multiverse\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n' "${'$'}main_base" "${'$'}codename" "${'$'}codename" "${'$'}codename" "${'$'}security_base" "${'$'}codename" > /etc/apt/sources.list.d/ubuntu.sources
+            (
+              for base in $candidates; do
+                if /bin/sh "${'$'}BIN/ubuntu-repositories" "${'$'}base" && apt-get update; then
+                  exit 0
+                fi
+                if [ "${'$'}base" != $official ]; then
+                  if /bin/sh "${'$'}BIN/ubuntu-repositories" "${'$'}base" "${'$'}base" && apt-get update; then
+                    exit 0
+                  fi
+                fi
+                printf '[!] Ubuntu mirror %s failed; trying next mirror.\n' "${'$'}base" >&2
+              done
+              exit 1
             )
         """.trimIndent()
     }
@@ -76,12 +101,14 @@ object UbuntuRepositoryManager {
             appendLine("URIs: ${baseUrlFor(source)}")
             appendLine("Suites: $normalizedCodename $normalizedCodename-updates $normalizedCodename-backports")
             appendLine("Components: main universe restricted multiverse")
+            appendLine("Architectures: arm64")
             appendLine("Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg")
             appendLine()
             appendLine("Types: deb")
             appendLine("URIs: $OFFICIAL_BASE_URL")
             appendLine("Suites: $normalizedCodename-security")
             appendLine("Components: main universe restricted multiverse")
+            appendLine("Architectures: arm64")
             appendLine("Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg")
         }
     }

@@ -414,6 +414,13 @@ Future<bool> cancelEmbeddedTerminalInit() async {
       false;
 }
 
+Future<Map<String, dynamic>> retryEmbeddedTerminalInit() async {
+  final result = await spePermission.invokeMethod<Map<dynamic, dynamic>>(
+    'retryEmbeddedTerminalInit',
+  );
+  return Map<String, dynamic>.from(result ?? const {});
+}
+
 Future<EmbeddedTerminalRuntimeStatus> getEmbeddedTerminalRuntimeStatus() async {
   final result = await spePermission.invokeMethod<Map<dynamic, dynamic>>(
     'getEmbeddedTerminalRuntimeStatus',
@@ -931,6 +938,10 @@ Future<bool> ensureNotificationPermission() async {
     return true;
   }
   return requestNotificationPermission();
+}
+
+Future<void> openNotificationSettings() async {
+  await spePermission.invokeMethod<void>('openNotificationSettings');
 }
 
 Future<bool> isWorkspaceStorageAccessGranted() async {

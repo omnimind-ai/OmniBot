@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:ui/features/home/pages/chat/chat_page_models.dart';
@@ -13,7 +14,9 @@ import 'package:ui/services/agent_message_kinds.dart';
 import 'package:ui/services/conversation_history_service.dart';
 import 'package:ui/services/conversation_service.dart';
 import 'package:ui/services/voice_playback_coordinator.dart';
+import 'package:ui/services/na_history_sync_service.dart';
 import 'package:ui/services/agent_stream_meta.dart';
+import 'package:ui/services/storage_service.dart';
 
 part 'chat_runtime_internal_support.dart';
 part 'chat_runtime_state.dart';
@@ -24,6 +27,7 @@ part 'chat_runtime_message_support.dart';
 part 'chat_runtime_streaming_support.dart';
 part 'chat_runtime_thinking_support.dart';
 part 'chat_runtime_agent_event_support.dart';
+part 'chat_runtime_prompt_input_support.dart';
 
 const String kChatRuntimeModeNormal = 'normal';
 const String kChatRuntimeModeOpenClaw = 'openclaw';
@@ -42,17 +46,19 @@ class _PendingPersistenceRequest {
     required this.conversationId,
     required this.mode,
     required this.timer,
-    this.generateSummary = false,
+
     this.markComplete = false,
     this.persistMessages = false,
+    this.preserveActivityTime = false,
   });
 
   final int conversationId;
   final String mode;
   final Timer timer;
-  final bool generateSummary;
+
   final bool markComplete;
   final bool persistMessages;
+  final bool preserveActivityTime;
 }
 
 class ChatConversationRuntimeCoordinator extends ChangeNotifier {
@@ -74,6 +80,7 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
   // disposal. Keep one ordered tail per runtime so an older snapshot can
   // never finish after a newer one and move durable history backwards.
   final Map<String, Future<void>> _persistenceTails = <String, Future<void>>{};
+  final Map<String, Future<void>> _promptQueuePersistenceTails = {};
   final Set<String> _ephemeralRuntimeKeys = <String>{};
   final Set<int> _hiddenNaHistoryViews = <int>{};
 
@@ -88,17 +95,49 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
 
   bool get _isEnglish => LegacyTextLocalizer.isEnglish;
 
+  Object? _speechVisibilityOwner;
+  bool Function(ChatConversationRuntimeState)? _providerSpeechVisible;
+
+  void setProviderSpeechVisibility(
+    Object owner,
+    bool Function(ChatConversationRuntimeState)? visible,
+  ) {
+    if (visible != null || identical(_speechVisibilityOwner, owner)) {
+      _speechVisibilityOwner = visible == null ? null : owner;
+      _providerSpeechVisible = visible;
+    }
+  }
+
   void _notifyRuntimeListeners() => notifyListeners();
 
   void ensureInitialized() {
     if (_initialized) return;
     _initialized = true;
+    NaHistorySyncService.instance.initialize();
     unawaited(VoicePlaybackCoordinator.instance.ensureInitialized());
 
     AssistsMessageService.initialize();
     AssistsMessageService.conversationListChangedStream.listen((event) {
-      if (event['reason'] == 'na_history_owner_changed')
+      if (event['reason'] == 'na_history_owner_changed') {
         discardNaHistoryViews();
+        return;
+      }
+      final payload = event['conversation'];
+      if (event['reason'] != 'conversation_updated' || payload is! Map) return;
+      final id = payload['id'];
+      final title = payload['title'];
+      if (id is! num || title is! String || title.trim().isEmpty) return;
+      var changed = false;
+      for (final runtime in _runtimes.values) {
+        final conversation = runtime.conversation;
+        if (runtime.conversationId == id.toInt() &&
+            conversation != null &&
+            conversation.title != title) {
+          runtime.conversation = conversation.copyWith(title: title);
+          changed = true;
+        }
+      }
+      if (changed) _notifyRuntimeListeners();
     });
     AssistsMessageService.addOnExternalUserMessageAppendedCallback(
       _handleExternalUserMessageAppended,
@@ -274,6 +313,7 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
         runtime.chatIslandDisplayLayer = initialChatIslandDisplayLayer;
       }
       _runtimes[key] = runtime;
+      _restorePromptQueue(runtime);
     }
     if (runtime.messages.isEmpty && initialMessages != null) {
       runtime.messages.addAll(
@@ -368,6 +408,9 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
     }
     final runtime = ensureRuntime(conversationId: conversationId, mode: mode);
     runtime.persistenceGeneration += 1;
+    if (runtime.pendingPrompts.isEmpty && !runtime.isSteeringInputPending) {
+      runtime.promptQueuePaused = false;
+    }
     runtime.isAiResponding = true;
     runtime.currentDispatchTurnId = taskId;
     runtime.agentEntryStartTimes['prompt:$taskId'] =
@@ -562,6 +605,7 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
           runtime.lastAgentTurnId != null ||
           runtime.activeAcpTurnId != null;
       if (!hasAnotherTurn) {
+        runtime.promptQueuePaused = true;
         runtime.activeAcpSessionId = null;
         runtime.isAiResponding = false;
         runtime.isExecutingTask = false;
@@ -780,6 +824,12 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
     );
     _taskBindings.remove(taskId);
     if (result.handled) {
+      _settleQueuedPrompts(
+        runtime,
+        sessionId: sessionId,
+        stopReason: stopReason,
+        error: error,
+      );
       notifyListeners();
       if (!isEphemeralRuntime(conversationId: conversationId, mode: mode)) {
         schedulePersistRuntimeConversation(
@@ -887,6 +937,8 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
           messageId: assistantMessage.id,
           text: assistantText,
           isFinal: false,
+          providerSpeechVisible: () =>
+              _providerSpeechVisible?.call(runtime) == true,
         ),
       );
       return;
@@ -914,6 +966,9 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
       VoicePlaybackCoordinator.instance.onAssistantMessageCompleted(
         messageId: assistantMessage.id,
         text: assistantText,
+        providerSpeechVisible: () =>
+            _providerSpeechVisible?.call(runtime) == true,
+        providerSpeechFailed: method != 'turn/completed',
       ),
     );
   }
@@ -1100,6 +1155,7 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
     _ephemeralRuntimeKeys.clear();
     _hiddenNaHistoryViews.clear();
     _latestAgentEventProjection = null;
+    _promptQueuePersistenceTails.clear();
   }
 
   void clearConversationRuntimeSession({
@@ -1108,6 +1164,7 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
   }) {
     final runtime = runtimeFor(conversationId: conversationId, mode: mode);
     if (runtime == null) return;
+    runtime.promptQueuePaused = true;
     runtime.persistenceGeneration += 1;
     _flushRuntimeStreamingText(runtime);
     // Clearing a runtime is a lifecycle boundary, not just a UI reset. Fence

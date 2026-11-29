@@ -4,9 +4,9 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
   Future<void> persistRuntimeConversation({
     required int conversationId,
     required String mode,
-    bool generateSummary = false,
     bool markComplete = false,
     bool persistMessages = false,
+    bool preserveActivityTime = false,
     bool allowEphemeralPersistence = false,
     bool allowHistoryRemoval = false,
     List<String>? removedMessageIds,
@@ -36,9 +36,9 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
             conversationId: conversationId,
             mode: mode,
             expectedRuntime: expectedRuntime,
-            generateSummary: generateSummary,
             markComplete: markComplete,
             persistMessages: persistMessages,
+            preserveActivityTime: preserveActivityTime,
             allowHistoryRemoval: allowHistoryRemoval,
             removedMessageIds: removals,
           ),
@@ -65,9 +65,9 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
     required int conversationId,
     required String mode,
     ChatConversationRuntimeState? expectedRuntime,
-    bool generateSummary = false,
     bool markComplete = false,
     bool persistMessages = false,
+    bool preserveActivityTime = false,
     bool allowHistoryRemoval = false,
     List<String>? removedMessageIds,
   }) async {
@@ -113,15 +113,7 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
         ? '${userText.substring(0, 20)}...'
         : userText;
 
-    String? summary = snapshotConversation?.summary;
-    if (generateSummary) {
-      final history = _buildConversationHistoryText(snapshotMessages);
-      summary = history.isEmpty
-          ? null
-          : await ConversationService.generateConversationSummary(
-              conversationHistory: history,
-            );
-    }
+    final summary = snapshotConversation?.summary;
 
     final baseConversation =
         (snapshotConversation?.mode == conversationMode
@@ -144,7 +136,7 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
       summary: summary ?? baseConversation.summary,
       lastMessage: lastMessage,
       messageCount: messageCount,
-      updatedAt: now,
+      updatedAt: preserveActivityTime ? baseConversation.updatedAt : now,
     );
 
     await ConversationService.updateConversation(
@@ -211,9 +203,9 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
   void schedulePersistRuntimeConversation({
     required int conversationId,
     required String mode,
-    bool generateSummary = false,
     bool markComplete = false,
     bool persistMessages = false,
+    bool preserveActivityTime = false,
     Duration delay = const Duration(milliseconds: 350),
   }) {
     final key = _runtimeKey(conversationId: conversationId, mode: mode);
@@ -225,8 +217,6 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
     // future. Merge this batch into its original timer; urgent writes may
     // advance it. The existing ordered persistence tail remains the owner.
     if (delay == Duration.zero) previous?.timer.cancel();
-    final nextGenerateSummary =
-        generateSummary || (previous?.generateSummary ?? false);
     final nextMarkComplete = markComplete || (previous?.markComplete ?? false);
     final nextPersistMessages =
         persistMessages || (previous?.persistMessages ?? false);
@@ -239,9 +229,9 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
             persistRuntimeConversation(
               conversationId: conversationId,
               mode: mode,
-              generateSummary: request.generateSummary,
               markComplete: request.markComplete,
               persistMessages: request.persistMessages,
+              preserveActivityTime: request.preserveActivityTime,
             ),
           );
         });
@@ -249,9 +239,10 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
       conversationId: conversationId,
       mode: mode,
       timer: timer,
-      generateSummary: nextGenerateSummary,
       markComplete: nextMarkComplete,
       persistMessages: nextPersistMessages,
+      preserveActivityTime:
+          preserveActivityTime && (previous?.preserveActivityTime ?? true),
     );
   }
 
@@ -271,9 +262,9 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
     await persistRuntimeConversation(
       conversationId: request.conversationId,
       mode: request.mode,
-      generateSummary: request.generateSummary,
       markComplete: request.markComplete,
       persistMessages: request.persistMessages,
+      preserveActivityTime: request.preserveActivityTime,
     );
   }
 
@@ -285,9 +276,9 @@ extension ChatRuntimePersistenceSupport on ChatConversationRuntimeCoordinator {
       await persistRuntimeConversation(
         conversationId: request.conversationId,
         mode: request.mode,
-        generateSummary: request.generateSummary,
         markComplete: request.markComplete,
         persistMessages: request.persistMessages,
+        preserveActivityTime: request.preserveActivityTime,
       );
     }
     // A timer is not the only source of persistence. ACP deltas and lifecycle

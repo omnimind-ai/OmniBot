@@ -186,7 +186,72 @@ extension _ChatPageUserMessageActions on _ChatPageStateBase {
     return message != null && _extractRetryAttachments(message).isNotEmpty;
   }
 
-  Future<void> _handleComposerSendMessage({String? text}) async {
+  Widget? _buildSpeechInputButton() {
+    if (kIsWeb ||
+        defaultTargetPlatform != TargetPlatform.android ||
+        _editingUserMessageId != null ||
+        _isConversationHistoryLoading ||
+        VoicePlaybackCoordinator
+                .instance
+                .voiceConfig
+                .recognitionProvider
+                ?.ready !=
+            true) {
+      return null;
+    }
+    return ChatSpeechInputButton(
+      key: _speechInputKey,
+      target: _conversationTargetRequestId,
+      onTranscript: _applySpeechTranscript,
+    );
+  }
+
+  void _applySpeechTranscript(
+    String text, {
+    required bool send,
+    required int target,
+  }) {
+    if (!_isConversationTargetRequestCurrent(target) ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        _activeSurfaceMode != ChatSurfaceMode.normal ||
+        _editingUserMessageId != null) {
+      return;
+    }
+    final current = _messageController.value;
+    final selection = current.selection;
+    final start = selection.isValid && selection.end <= current.text.length
+        ? selection.start
+        : current.text.length;
+    final end = selection.isValid && selection.end <= current.text.length
+        ? selection.end
+        : current.text.length;
+    final transcript = text.trim();
+    _messageController.value = TextEditingValue(
+      text: current.text.replaceRange(start, end, transcript),
+      selection: TextSelection.collapsed(offset: start + transcript.length),
+    );
+    if (send) unawaited(_handleComposerSendMessage(expectedTarget: target));
+  }
+
+  bool _canSendSpeechDraft(int target) =>
+      _isConversationTargetRequestCurrent(target) &&
+      ModalRoute.of(context)?.isCurrent == true &&
+      _activeSurfaceMode == ChatSurfaceMode.normal &&
+      _editingUserMessageId == null &&
+      !_isAiResponding &&
+      !_isExecutingTask &&
+      !_hasPendingAgentUserInputRequest &&
+      !_canAcceptActivePromptInput;
+
+  Future<void> _handleComposerSendMessage({
+    String? text,
+    int? expectedTarget,
+  }) async {
+    if (expectedTarget != null) {
+      if (!_canSendSpeechDraft(expectedTarget)) return;
+      await _sendMessage(text: text, expectedTarget: expectedTarget);
+      return;
+    }
     if (_editingUserMessageId != null) {
       final message = _currentEditingUserMessage();
       if (message == null) {
@@ -199,6 +264,10 @@ extension _ChatPageUserMessageActions on _ChatPageStateBase {
     final messageText = (text ?? _messageController.text).trim();
     if (messageText.isNotEmpty &&
         await _respondToPendingAgentUserInput(messageText)) {
+      return;
+    }
+    if (_canAcceptActivePromptInput) {
+      await _submitActivePromptInput(text: text);
       return;
     }
     await _sendMessage(text: text);
@@ -216,6 +285,8 @@ extension _ChatPageUserMessageActions on _ChatPageStateBase {
     if (_pendingAgentInputResponseInFlight) {
       return true;
     }
+    final responseRuntime = _activeRuntime;
+    final targetGeneration = _conversationTargetRequestId;
     final questionId = (card['questionId'] ?? 'answer').toString();
     final agentId = card['agentId']?.toString().trim();
     final rawConversationId = card['conversationId'];
@@ -242,14 +313,26 @@ extension _ChatPageUserMessageActions on _ChatPageStateBase {
           conversationId: conversationId,
         );
       }
-      _markPendingAgentUserInputAnswered(card, text);
-      if (mounted) {
+      if (responseRuntime != null &&
+          identical(
+            _runtimeCoordinator.runtimeFor(
+              conversationId: responseRuntime.conversationId,
+              mode: responseRuntime.mode,
+            ),
+            responseRuntime,
+          )) {
+        _markPendingAgentUserInputAnswered(responseRuntime, card, text);
+      }
+      if (mounted && targetGeneration == _conversationTargetRequestId) {
+        // The confirmed response settles the request row. Its composer controls
+        // must refresh once, independently of subsequent streaming updates.
         _messageController.clear();
         _modeState(_activeMode).draftMessage = '';
+        _handleRuntimeCoordinatorChanged();
       }
       return true;
     } catch (_) {
-      if (mounted) {
+      if (mounted && targetGeneration == _conversationTargetRequestId) {
         showToast(
           LegacyTextLocalizer.isEnglish
               ? 'Unable to submit the Agent response'
@@ -353,11 +436,10 @@ extension _ChatPageUserMessageActions on _ChatPageStateBase {
   }
 
   void _markPendingAgentUserInputAnswered(
+    ChatConversationRuntimeState runtime,
     Map<String, dynamic> card,
     String answer,
   ) {
-    final runtime = _activeRuntime;
-    if (runtime == null) return;
     final requestId = card['requestId']?.toString();
     final sessionId = card['sessionId']?.toString().trim();
     final agentId = card['agentId']?.toString().trim();

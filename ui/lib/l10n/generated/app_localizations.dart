@@ -5,7 +5,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
+import 'app_localizations_ar.dart';
 import 'app_localizations_en.dart';
+import 'app_localizations_pt.dart';
 import 'app_localizations_zh.dart';
 
 // ignore_for_file: type=lint
@@ -94,7 +96,9 @@ abstract class AppLocalizations {
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
+    Locale('ar'),
     Locale('en'),
+    Locale('pt'),
     Locale('zh'),
   ];
 
@@ -223,6 +227,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'English'**
   String get languageEnglish;
+
+  /// No description provided for @languagePortugueseBr.
+  ///
+  /// In zh, this message translates to:
+  /// **'Português (Brasil)'**
+  String get languagePortugueseBr;
+
+  /// No description provided for @languageArabic.
+  ///
+  /// In zh, this message translates to:
+  /// **'العربية'**
+  String get languageArabic;
 
   /// No description provided for @settingsTitle.
   ///
@@ -553,6 +569,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'外观设置'**
   String get appearanceTitle;
+
+  /// No description provided for @appearanceAppIconTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'应用图标'**
+  String get appearanceAppIconTitle;
+
+  /// No description provided for @appearanceAppIconSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'同步更换桌面图标、开屏动画和应用内图标。'**
+  String get appearanceAppIconSubtitle;
+
+  /// No description provided for @appearanceAppIconSparkle.
+  ///
+  /// In zh, this message translates to:
+  /// **'灵光星芒'**
+  String get appearanceAppIconSparkle;
+
+  /// No description provided for @appearanceAppIconDot.
+  ///
+  /// In zh, this message translates to:
+  /// **'在线圆点'**
+  String get appearanceAppIconDot;
+
+  /// No description provided for @appearanceAppIconCursor.
+  ///
+  /// In zh, this message translates to:
+  /// **'终端光标'**
+  String get appearanceAppIconCursor;
+
+  /// No description provided for @appearanceAppIconWave.
+  ///
+  /// In zh, this message translates to:
+  /// **'倾听声波'**
+  String get appearanceAppIconWave;
+
+  /// No description provided for @appearanceAppIconOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'纯净断口'**
+  String get appearanceAppIconOpen;
+
+  /// No description provided for @appearanceAppIconClassic.
+  ///
+  /// In zh, this message translates to:
+  /// **'经典侧耳'**
+  String get appearanceAppIconClassic;
+
+  /// No description provided for @appearanceAppIconDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'默认'**
+  String get appearanceAppIconDefault;
+
+  /// No description provided for @appearanceAppIconUpdateFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法更换应用图标，请重试。'**
+  String get appearanceAppIconUpdateFailed;
 
   /// No description provided for @appearanceAutoSaving.
   ///
@@ -3427,6 +3503,198 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'好好和今天说晚安～'**
   String get homeDrawerLateNightSub2;
+
+  /// No description provided for @dialogCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get dialogCancel;
+
+  /// No description provided for @dialogConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'确认'**
+  String get dialogConfirm;
+
+  /// No description provided for @dialogOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'确定'**
+  String get dialogOk;
+
+  /// No description provided for @dialogLoading.
+  ///
+  /// In zh, this message translates to:
+  /// **'加载中'**
+  String get dialogLoading;
+
+  /// No description provided for @dialogPleaseWait.
+  ///
+  /// In zh, this message translates to:
+  /// **'请稍候...'**
+  String get dialogPleaseWait;
+
+  /// No description provided for @webviewDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载中，请稍候...'**
+  String get webviewDownloading;
+
+  /// No description provided for @webviewDownloadStarted.
+  ///
+  /// In zh, this message translates to:
+  /// **'开始下载...'**
+  String get webviewDownloadStarted;
+
+  /// No description provided for @webviewImageSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'图片已保存到相册'**
+  String get webviewImageSaved;
+
+  /// No description provided for @webviewFileSavedDownloads.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件已保存到下载目录'**
+  String get webviewFileSavedDownloads;
+
+  /// No description provided for @webviewFileSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'文件已下载：{fileName}'**
+  String webviewFileSaved(Object fileName);
+
+  /// No description provided for @webviewDownloadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载失败'**
+  String get webviewDownloadFailed;
+
+  /// No description provided for @webviewBrowse.
+  ///
+  /// In zh, this message translates to:
+  /// **'网页浏览'**
+  String get webviewBrowse;
+
+  /// No description provided for @webviewRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新'**
+  String get webviewRefresh;
+
+  /// No description provided for @webviewLoadFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'页面加载失败'**
+  String get webviewLoadFailed;
+
+  /// No description provided for @webviewUnknownError.
+  ///
+  /// In zh, this message translates to:
+  /// **'未知错误'**
+  String get webviewUnknownError;
+
+  /// No description provided for @webviewReload.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新加载'**
+  String get webviewReload;
+
+  /// No description provided for @openclawBaseUrlEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'OpenClaw Base URL 为空，请先配置'**
+  String get openclawBaseUrlEmpty;
+
+  /// No description provided for @openclawConnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'OpenClaw 连接成功，Gateway 协议正常'**
+  String get openclawConnected;
+
+  /// No description provided for @openclawConnectedNoChallenge.
+  ///
+  /// In zh, this message translates to:
+  /// **'OpenClaw 已连接但未收到 challenge，请检查 Gateway 版本'**
+  String get openclawConnectedNoChallenge;
+
+  /// No description provided for @openclawTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'OpenClaw 连接超时，请检查服务地址和网络'**
+  String get openclawTimeout;
+
+  /// No description provided for @openclawFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'OpenClaw 连接失败：{error}'**
+  String openclawFailed(Object error);
+
+  /// No description provided for @chatHistoryExpandAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'展开全部日期'**
+  String get chatHistoryExpandAll;
+
+  /// No description provided for @chatHistoryCollapseAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'折叠全部日期'**
+  String get chatHistoryCollapseAll;
+
+  /// No description provided for @chatHistoryMessageCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 条消息'**
+  String chatHistoryMessageCount(Object count);
+
+  /// No description provided for @chatHistoryUntitled.
+  ///
+  /// In zh, this message translates to:
+  /// **'未命名对话'**
+  String get chatHistoryUntitled;
+
+  /// No description provided for @authContinueTaskRequires.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续任务仅要求：{permissions}'**
+  String authContinueTaskRequires(Object permissions);
+
+  /// No description provided for @authSetPermissions.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置权限'**
+  String get authSetPermissions;
+
+  /// No description provided for @authPermissionsSafe.
+  ///
+  /// In zh, this message translates to:
+  /// **'请放心，这些权限你随时可以收回'**
+  String get authPermissionsSafe;
+
+  /// No description provided for @authCheckingPermissions.
+  ///
+  /// In zh, this message translates to:
+  /// **'权限检查中...'**
+  String get authCheckingPermissions;
+
+  /// No description provided for @authContinueTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'继续任务'**
+  String get authContinueTask;
+
+  /// No description provided for @permissionAccessibility.
+  ///
+  /// In zh, this message translates to:
+  /// **'无障碍权限'**
+  String get permissionAccessibility;
+
+  /// No description provided for @permissionAccessibilityAndroidGui.
+  ///
+  /// In zh, this message translates to:
+  /// **'Android GUI 无障碍权限'**
+  String get permissionAccessibilityAndroidGui;
 }
 
 class _AppLocalizationsDelegate
@@ -3440,7 +3708,7 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) =>
-      <String>['en', 'zh'].contains(locale.languageCode);
+      <String>['ar', 'en', 'pt', 'zh'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -3449,8 +3717,12 @@ class _AppLocalizationsDelegate
 AppLocalizations lookupAppLocalizations(Locale locale) {
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
+    case 'ar':
+      return AppLocalizationsAr();
     case 'en':
       return AppLocalizationsEn();
+    case 'pt':
+      return AppLocalizationsPt();
     case 'zh':
       return AppLocalizationsZh();
   }

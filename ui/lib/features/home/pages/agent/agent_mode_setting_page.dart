@@ -19,6 +19,7 @@ import 'package:ui/widgets/agent_brand_icon.dart';
 import 'package:ui/widgets/flclash/page_activity.dart';
 import 'package:ui/widgets/omni_root_toolbar.dart';
 import 'package:ui/widgets/omni_segmented_slider.dart';
+import 'package:ui/widgets/navigation/open_container.dart';
 import 'package:ui/widgets/settings_detail_sheet.dart';
 import 'package:ui/widgets/settings_ui.dart';
 
@@ -723,17 +724,29 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     }
   }
 
-  Future<void> _openAgentConfig(AcpAgentProfile agent) async {
-    if (!agent.configurationAvailable ||
-        _packageOperations.containsKey(agent.id)) {
-      return;
+  Future<Object?> _openAgentConfig(
+    AcpAgentProfile agent,
+    OmniContainerSource source,
+  ) async {
+    if (_packageOperations.containsKey(agent.id)) return null;
+    final extra = {omniContainerExtraKey: source};
+    if (agent.id == 'na-cloud') {
+      await GoRouterManager.pushForResult<Object?>(
+        '/home/na/personal',
+        extra: extra,
+      );
+      if (mounted) await _load();
+      return null;
     }
+    if (!agent.configurationAvailable) return null;
     final changed = await GoRouterManager.pushForResult<bool>(
       '/home/agent_config/${Uri.encodeComponent(agent.id)}',
+      extra: extra,
     );
     if (changed == true && mounted) {
       await _load();
     }
+    return changed;
   }
 
   String _pluginActionKey(OmniPluginActionItem action) =>
@@ -771,10 +784,9 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
     final agents = _visibleAgents;
-    final managed = agents.where((agent) => agent.builtIn).toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final custom = agents.where((agent) => !agent.builtIn).toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    // Grouping and filtering preserve the shared catalog's display order.
+    final managed = agents.where((agent) => agent.builtIn).toList();
+    final custom = agents.where((agent) => !agent.builtIn).toList();
     return PopScope(
       canPop: !widget.active || !_searchVisible,
       onPopInvokedWithResult: (didPop, _) {
@@ -798,6 +810,7 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
             searchButtonKey: const Key('agent-search-button'),
             closeButtonKey: const Key('agent-close-search'),
             fieldKey: const Key('agent-contact-search'),
+            showClearButton: false,
           ),
           actions: [
             IconButton(
@@ -939,7 +952,14 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     title: title,
     translateTitle: false,
     dividerIndent: 76,
-    children: [for (final agent in agents) _buildAgentTile(agent)],
+    children: [
+      for (var index = 0; index < agents.length; index++)
+        _buildAgentTile(
+          agents[index],
+          first: index == 0,
+          last: index == agents.length - 1,
+        ),
+    ],
   );
 
   Widget _buildGeneralSettings() => OmniSettingsGroup(
@@ -979,7 +999,11 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     ],
   );
 
-  Widget _buildAgentTile(AcpAgentProfile agent) {
+  Widget _buildAgentTile(
+    AcpAgentProfile agent, {
+    required bool first,
+    required bool last,
+  }) {
     final palette = context.omniPalette;
     final status = _statusPresentation(
       agent.status,
@@ -1016,7 +1040,7 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
         agent.status != 'online' ||
         agent.packageVersion?.updateAvailable == true ||
         agent.packageVersion?.error != null;
-    return _AgentContactTile(
+    Widget buildTile(VoidCallback? onTap) => _AgentContactTile(
       tileKey: Key('agent-config-${agent.id}'),
       leading: AgentBrandIcon(
         agentId: agent.id,
@@ -1064,14 +1088,31 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
       secondaryActionLabel: canUninstall ? _text('卸载', 'Uninstall') : null,
       secondaryActionKey: Key('agent-uninstall-${agent.id}'),
       onSecondaryAction: canUninstall ? () => _uninstall(agent) : null,
-      navigationLabel: agent.configurationAvailable
+      navigationLabel: agent.id == 'na-cloud' || agent.configurationAvailable
           ? _text('配置', 'Configure')
           : null,
       navigationKey: Key('agent-navigation-${agent.id}'),
       busy: busy,
-      onTap: !agent.configurationAvailable || busy
-          ? null
-          : () => _openAgentConfig(agent),
+      onTap: onTap,
+    );
+    if ((agent.id != 'na-cloud' && !agent.configurationAvailable) || busy) {
+      return buildTile(null);
+    }
+    final rowShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: first ? const Radius.circular(22) : Radius.zero,
+        bottom: last ? const Radius.circular(22) : Radius.zero,
+      ),
+    );
+    return OmniOpenContainer(
+      key: ValueKey('agent-open-${agent.id}'),
+      closedBuilder: (rowContext, open) => Material(
+        color: rowContext.omniPalette.surfacePrimary,
+        shape: rowShape,
+        clipBehavior: Clip.antiAlias,
+        child: buildTile(open),
+      ),
+      onOpen: (source) => _openAgentConfig(agent, source),
     );
   }
 

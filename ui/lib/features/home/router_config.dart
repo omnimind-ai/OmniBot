@@ -9,6 +9,7 @@ import 'package:ui/features/home/pages/agent/remote_codex_setting_page.dart';
 import 'package:ui/features/home/pages/agent/agent_sessions_page.dart';
 import 'package:ui/features/home/pages/agent/agent_mode_setting_page.dart';
 import 'package:ui/features/home/pages/agent/agent_config_page.dart';
+import 'package:ui/features/home/pages/agent/na_personal_page.dart';
 import 'package:ui/features/home/pages/chat_history/chat_history_page.dart';
 import 'package:ui/features/home/pages/permission_guide/permission_guide_detail_page.dart';
 import 'package:ui/features/home/pages/permission_guide/permission_guide_page.dart';
@@ -24,6 +25,7 @@ import 'pages/settings/experience_misc_setting_page.dart';
 import 'pages/settings/home_setting_page.dart';
 import 'pages/settings/open_with_omnibot_setting_page.dart';
 import 'pages/settings/storage_usage_page.dart';
+import 'pages/settings/web_tools_setting_page.dart';
 import 'pages/omnibot_workspace/omnibot_artifact_preview_page.dart';
 import 'pages/omnibot_workspace/omnibot_workspace_page.dart';
 import 'pages/webview/webview_page.dart';
@@ -95,8 +97,22 @@ List<GoRoute> homeRoutes = [
     builder: (context, state) => const AgentModeSettingPage(),
   ),
   GoRoute(
+    path: '/home/na/personal',
+    name: 'home/na/personal',
+    builder: (context, state) => const NaPersonalPage(),
+  ),
+  GoRoute(
+    path: '/home/na/connection',
+    name: 'home/na/connection',
+    builder: (context, state) => const AgentConfigPage(agentId: 'na-cloud'),
+  ),
+  GoRoute(
     path: '/home/agent_config/:agentId',
     name: 'home/agent_config',
+    redirect: (context, state) =>
+        state.pathParameters['agentId']?.trim() == 'na-cloud'
+        ? '/home/na/personal'
+        : null,
     builder: (context, state) =>
         AgentConfigPage(agentId: state.pathParameters['agentId']?.trim() ?? ''),
   ),
@@ -309,6 +325,12 @@ List<GoRoute> homeRoutes = [
     path: '/home/scene_model_setting',
     name: 'home/scene_model_setting',
     builder: (context, state) => const SceneModelSettingPage(),
+  ),
+
+  GoRoute(
+    path: '/home/web_tools_setting',
+    name: 'home/web_tools_setting',
+    builder: (context, state) => const WebToolsSettingPage(),
   ),
 
   GoRoute(

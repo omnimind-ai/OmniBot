@@ -93,6 +93,11 @@ class AssistsCoreChannel {
                 "fetchProviderModels" -> {
                     assistsCoreManager!!.fetchProviderModels(call, result)
                 }
+                "checkProviderModelAvailability" -> {
+                    assistsCoreManager!!.checkProviderModelAvailability(call, result)
+                }
+                "getSceneTitleConfig" -> assistsCoreManager!!.getSceneTitleConfig(call, result)
+                "saveSceneTitleConfig" -> assistsCoreManager!!.saveSceneTitleConfig(call, result)
                 "getSceneModelCatalog" -> {
                     assistsCoreManager!!.getSceneModelCatalog(call, result)
                 }
@@ -116,6 +121,12 @@ class AssistsCoreChannel {
                 }
                 "saveSceneVoiceConfig" -> {
                     assistsCoreManager!!.saveSceneVoiceConfig(call, result)
+                }
+                "getWebToolsConfig" -> {
+                    assistsCoreManager!!.getWebToolsConfig(call, result)
+                }
+                "saveWebToolsConfig" -> {
+                    assistsCoreManager!!.saveWebToolsConfig(call, result)
                 }
                 "getSceneModelOverrides" -> {
                     assistsCoreManager!!.getSceneModelOverrides(call, result)
@@ -303,9 +314,6 @@ class AssistsCoreChannel {
                 }
                 "updateConversationTitle" -> {
                     assistsCoreManager!!.updateConversationTitle(call, result)
-                }
-                "generateConversationSummary" -> {
-                    assistsCoreManager!!.generateConversationSummary(call, result)
                 }
                 "completeConversation" -> {
                     assistsCoreManager!!.completeConversation(call, result)

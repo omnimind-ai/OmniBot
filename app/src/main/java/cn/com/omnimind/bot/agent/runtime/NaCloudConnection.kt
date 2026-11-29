@@ -51,7 +51,7 @@ internal class NaCloudConnection(
         .digest((baseUrl + (userId?.let { "\n$it" } ?: "")).toByteArray())
         .take(8).joinToString("") { "%02x".format(it) } + ":"
 
-    suspend fun <T> execute(client: OkHttpClient, request: Request, consume: (Response) -> T): T {
+    suspend fun <T> execute(client: OkHttpClient, request: Request, retryReads: Boolean = true, consume: (Response) -> T): T {
         // Reject redirects at the client, and credentials to any unrelated URL.
         val target = request.url
         val expected = baseUrl.toHttpUrl()
@@ -61,8 +61,11 @@ internal class NaCloudConnection(
             currentCoroutineContext().ensureActive()
             val authenticated = request.newBuilder().apply {
                 if (token.isNotBlank()) header("Authorization", "Bearer $token")
-            }.build()
-            return naHttpResponse(client, authenticated) { response ->
+            }.tag(NaHttpRequestGuard::class.java, NaHttpRequestGuard {
+                account?.requireSessionGeneration(generation)
+                request.tag(NaHttpRequestGuard::class.java)?.check?.invoke()
+            }).build()
+            return naHttpResponse(client, authenticated, retryReads) { response ->
                 if (managed && response.code == 401) {
                     throw AccountApiException(401, "authentication_required", "登录已失效，请重新连接。")
                 }
@@ -75,7 +78,7 @@ internal class NaCloudConnection(
         ) { _, token -> send(token) }
     }
 
-    suspend fun prepareWorkspace(client: OkHttpClient, claimIfMissing: Boolean = true) {
+    suspend fun prepareWorkspace(client: OkHttpClient, allowClaim: Boolean = true) {
         if (!managed) return
         suspend fun workspace(method: String): Map<String, Any?> {
             val path = "/v1/cloud/workspace" + if (method == "POST") "/claim" else ""
@@ -90,7 +93,7 @@ internal class NaCloudConnection(
             }
         }
         var state = workspace("GET")
-        if (state["workspace"] == null && claimIfMissing) state = workspace("POST")
+        if (state["workspace"] == null && allowClaim) state = workspace("POST")
         check(state["executionAvailable"] == true) { "云端空间尚未准备好，请稍后重试。" }
     }
 }

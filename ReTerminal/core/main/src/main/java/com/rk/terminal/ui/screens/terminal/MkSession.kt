@@ -9,7 +9,6 @@ import com.rk.libcommons.ShellAssetWriter
 import com.rk.libcommons.TerminalCommand
 import com.rk.libcommons.application
 import com.rk.libcommons.child
-import com.rk.libcommons.createFileIfNot
 import com.rk.libcommons.localBinDir
 import com.rk.libcommons.localDir
 import com.rk.libcommons.localLibDir
@@ -19,6 +18,7 @@ import com.rk.terminal.App
 import com.rk.terminal.App.Companion.getTempDir
 import com.rk.terminal.BuildConfig
 import com.rk.terminal.runtime.AlpineRepositoryManager
+import com.rk.terminal.runtime.ProotSeccompCompatibility
 import com.rk.terminal.runtime.TerminalDistribution
 import com.rk.terminal.runtime.UbuntuRepositoryManager
 import com.termux.terminal.TerminalEmulator
@@ -58,15 +58,7 @@ object MkSession {
             val distribution = TerminalDistribution.fromWorkingMode(workingMode)
             val workingDir = launchCommand?.workingDir ?: terminalHomeDir(workingMode).path
 
-            val initFile: File = localBinDir().child("init-host")
-            ShellAssetWriter.writeExecutableShellAsset(this, "init-host.sh", initFile)
-
-
-            localBinDir().child("init").apply {
-                ShellAssetWriter.writeExecutableShellAsset(this@with, "init.sh", this)
-            }
-
-
+            val initFile = ShellAssetWriter.writeTerminalShellAssets(this)
             val env = mutableListOf(
                 "PATH=${System.getenv("PATH")}:/sbin:${localBinDir().absolutePath}",
                 "HOME=/sdcard",
@@ -151,13 +143,10 @@ object MkSession {
                 }
             }
 
-            env.removeAll { item ->
-                val key = item.substringBefore('=')
-                key == "PROOT_NO_SECCOMP" || key == "SECCOMP"
-            }
-            if (Settings.seccomp) {
-                env.add("SECCOMP=1")
-            }
+            ProotSeccompCompatibility.applyEnvironmentList(
+                env,
+                ProotSeccompCompatibility.isSeccompCompatEnabled(this, distribution)
+            )
 
             val args: Array<String>
 

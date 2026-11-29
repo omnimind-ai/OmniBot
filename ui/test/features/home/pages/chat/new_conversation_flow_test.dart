@@ -16,6 +16,7 @@ import 'package:ui/features/home/pages/chat/widgets/chat_spotlight_tour.dart';
 import 'package:ui/features/home/pages/chat/widgets/chat_widgets.dart';
 import 'package:ui/features/home/pages/chat/widgets/chat_pane_resize_handle.dart';
 import 'package:ui/features/home/pages/chat/widgets/new_conversation_mode_selector.dart';
+import 'package:ui/features/home/pages/command_overlay/widgets/cards/agent_tool_summary_card.dart';
 import 'package:ui/features/home/pages/command_overlay/widgets/chat_input_area.dart';
 import 'package:ui/l10n/generated/app_localizations.dart';
 import 'package:ui/l10n/legacy_text_localizer.dart';
@@ -23,6 +24,8 @@ import 'package:ui/models/conversation_model.dart';
 import 'package:ui/models/chat_message_model.dart';
 import 'package:ui/models/conversation_thread_target.dart';
 import 'package:ui/services/storage_service.dart';
+import 'package:ui/services/embedded_terminal_preparation_service.dart';
+import 'package:ui/services/assists_core_service.dart';
 import 'package:ui/theme/app_theme.dart';
 
 class _DraftFilePicker extends FilePickerPlatform {
@@ -52,6 +55,7 @@ void main() {
   const agentChannel = MethodChannel('cn.com.omnimind.bot/AgentRuntime');
   const otherChannels = [
     'cn.com.omnimind.bot/AgentRuntimeEvents',
+    'cn.com.omnimind.bot/AgentBrowserSession',
     'cn.com.omnimind.bot/OmniLinkEvents',
     'cn.com.omnimind.bot/SpecialPermissionEvent',
     'cn.com.omnimind.bot/SpecialPermissionEvents',
@@ -71,10 +75,15 @@ void main() {
   late FilePickerPlatform originalPicker;
   Completer<void>? initializeGate;
   Completer<void>? sessionNewGate;
+  Completer<void>? serverResponseGate;
   Completer<void>? sessionLoadGate;
   Completer<void>? historyMetadataGate;
   Completer<void>? historySessionGate;
   Map<String, Object?>? historySessionResponse;
+  late Map<String, Map<String, Object?>> naHistoryPages;
+  late Set<String> failedNaHistoryCursors;
+  Completer<void>? naHistoryStatusGate;
+  var delayNaHistoryStatus = false;
   Completer<void>? remoteSessionLoadGate;
   Completer<void>? remoteHistoryReadGate;
   var useRemoteRuntime = false;
@@ -93,6 +102,7 @@ void main() {
   var reasoningOptions = <String>[];
   var reasoningValue = 'off';
   late Map<String, Map<String, Object>> sessionConfig;
+  late Map<String, Object?> environmentSnapshot;
 
   Map<String, Object?> sessionResponse(String sessionId) => {
     'sessionId': sessionId,
@@ -155,6 +165,13 @@ void main() {
   ];
 
   setUp(() async {
+    EmbeddedTerminalPreparationService.instance.resetForTest();
+    environmentSnapshot = {
+      'running': false,
+      'completed': true,
+      'success': true,
+      'progress': 1.0,
+    };
     SharedPreferences.setMockInitialValues({});
     await StorageService.init();
     LegacyTextLocalizer.setResolvedLocale(const Locale('zh'));
@@ -164,10 +181,15 @@ void main() {
     FilePickerPlatform.instance = picker;
     initializeGate = null;
     sessionNewGate = null;
+    serverResponseGate = null;
     sessionLoadGate = null;
     historyMetadataGate = null;
     historySessionGate = null;
     historySessionResponse = null;
+    naHistoryPages = {};
+    failedNaHistoryCursors = {};
+    naHistoryStatusGate = null;
+    delayNaHistoryStatus = false;
     remoteSessionLoadGate = null;
     remoteHistoryReadGate = null;
     useRemoteRuntime = false;
@@ -197,6 +219,13 @@ void main() {
         return null;
       });
     }
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('cn.com.omnimind.bot/SpecialPermissionEvent'),
+      (call) async => call.method == 'getEmbeddedTerminalInitSnapshot'
+          ? environmentSnapshot
+          : null,
+    );
+    await EmbeddedTerminalPreparationService.instance.refresh();
     messenger.setMockMethodCallHandler(assistChannel, (call) async {
       assistCalls.add(call);
       switch (call.method) {
@@ -274,6 +303,10 @@ void main() {
         case 'agent/list':
           return {'agents': agents};
         case 'status':
+          if (delayNaHistoryStatus) {
+            delayNaHistoryStatus = false;
+            await naHistoryStatusGate?.future;
+          }
           if (failAgentStatus) {
             throw PlatformException(
               code: 'STATUS_UNAVAILABLE',
@@ -321,6 +354,14 @@ void main() {
           return sessionResponse(sessionId);
         case 'session/load':
           final arguments = call.arguments as Map;
+          if (failedNaHistoryCursors.contains(arguments['historyCursor'])) {
+            throw PlatformException(code: 'TEMPORARY_HISTORY_FAILURE');
+          }
+          if (arguments['agentId'] == 'na-cloud' &&
+              arguments['includeHistory'] == false &&
+              naHistoryStatusGate != null) {
+            delayNaHistoryStatus = true;
+          }
           if (failSessionLoad) {
             throw PlatformException(
               code: 'SESSION_UNAVAILABLE',
@@ -358,10 +399,12 @@ void main() {
             };
           }
           if (arguments['refreshConfig'] == true) await sessionLoadGate?.future;
-          if (arguments['conversationId'] != null &&
-              arguments['includeHistory'] == false) {
+          if (arguments['conversationId'] != null) {
+            final snapshot =
+                naHistoryPages[arguments['historyCursor']] ??
+                historySessionResponse;
             await historySessionGate?.future;
-            if (historySessionResponse != null) return historySessionResponse;
+            if (snapshot != null) return snapshot;
           }
           return sessionResponse(
             (arguments['sessionId'] ??
@@ -383,6 +426,9 @@ void main() {
             'sessionId': arguments['sessionId'] ?? 'new-draft-session',
             'stopReason': 'end_turn',
           };
+        case 'respondToServerRequest':
+          await serverResponseGate?.future;
+          return {'ok': true};
       }
       return <String, Object?>{};
     });
@@ -393,6 +439,7 @@ void main() {
   });
 
   tearDown(() {
+    EmbeddedTerminalPreparationService.instance.resetForTest();
     coordinator.resetForTest();
     FilePickerPlatform.instance = originalPicker;
     LegacyTextLocalizer.clearResolvedLocale();
@@ -552,6 +599,236 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   }
+
+  for (final installation in <String, Map<String, Object?>>{
+    'idle': {},
+    'running': {'running': true, 'completed': false},
+    'failed': {'running': false, 'completed': true, 'success': false},
+  }.entries) {
+    for (final existing in [false, true]) {
+      testWidgets(
+        'Xiaowan sends with ${installation.key} installation (existing=$existing)',
+        (tester) async {
+          allowConversationCreation = true;
+          environmentSnapshot = installation.value;
+          await EmbeddedTerminalPreparationService.instance.refresh();
+          const conversationId = 805;
+          if (existing) {
+            conversations = [
+              historyConversation(conversationId, ConversationMode.agent),
+            ];
+            historyPages[conversationId] = historyMessage(conversationId);
+          }
+          await pumpChat(
+            tester,
+            existing
+                ? const ConversationThreadTarget.existing(
+                    conversationId: conversationId,
+                    mode: ConversationMode.agent,
+                  )
+                : const ConversationThreadTarget.newConversation(
+                    agentId: 'xiaowan-acp',
+                  ),
+          );
+          expect(find.byType(ChatMessageList), findsOneWidget);
+          if (existing) {
+            expect(find.text('已加载历史消息 $conversationId'), findsOneWidget);
+          } else {
+            expect(find.byType(ChatEmptyGreeting), findsOneWidget);
+          }
+          expectNoSessionAdmission();
+          const query = '终端安装不影响对话发送';
+          composer(tester).controller.text = query;
+          composer(tester).onSendMessage();
+          await tester.pumpAndSettle();
+          final prompt = agentCalls.singleWhere(
+            (call) => call.method == 'session/prompt',
+          );
+          expect((prompt.arguments as Map)['text'], query);
+          expect(
+            assistCalls.where((call) => call.method == 'createConversation'),
+            hasLength(existing ? 0 : 1),
+          );
+          if (!existing) {
+            expect(
+              agentCalls.where((call) => call.method == 'session/new'),
+              hasLength(1),
+            );
+          }
+          final messages = tester
+              .widget<ChatMessageList>(find.byType(ChatMessageList))
+              .messages;
+          expect(
+            messages.where((message) => message.text == query),
+            hasLength(1),
+          );
+          if (existing) {
+            expect(
+              messages.map((message) => message.text),
+              contains('已加载历史消息 $conversationId'),
+            );
+          }
+          // Installation completion must not create a session or replay a prompt.
+          final sessionCount = agentCalls
+              .where((call) => call.method == 'session/new')
+              .length;
+          environmentSnapshot = {
+            'running': false,
+            'completed': true,
+            'success': true,
+          };
+          await EmbeddedTerminalPreparationService.instance.refresh();
+          await tester.pumpAndSettle();
+          expect(
+            agentCalls.where((call) => call.method == 'session/prompt'),
+            hasLength(1),
+          );
+          expect(
+            agentCalls.where((call) => call.method == 'session/new'),
+            hasLength(sessionCount),
+          );
+          await disposeChat(tester);
+        },
+      );
+    }
+  }
+
+  testWidgets(
+    'an initial Xiaowan task submits once while system installation runs',
+    (tester) async {
+      allowConversationCreation = true;
+      environmentSnapshot = {'running': true, 'completed': false};
+      await EmbeddedTerminalPreparationService.instance.refresh();
+      await pumpChat(
+        tester,
+        const ConversationThreadTarget.newConversation(
+          agentId: 'xiaowan-acp',
+          initialMessage: '安装期间收到的任务',
+          requestKey: 'task-during-installation',
+        ),
+      );
+      final prompt = agentCalls.singleWhere(
+        (call) => call.method == 'session/prompt',
+      );
+      expect((prompt.arguments as Map)['text'], '安装期间收到的任务');
+      expect(
+        agentCalls.where((call) => call.method == 'session/new'),
+        hasLength(1),
+      );
+      expect(
+        tester
+            .widget<ChatMessageList>(find.byType(ChatMessageList))
+            .messages
+            .where((message) => message.text == '安装期间收到的任务'),
+        hasLength(1),
+      );
+      environmentSnapshot = {
+        'running': false,
+        'completed': true,
+        'success': true,
+      };
+      await EmbeddedTerminalPreparationService.instance.refresh();
+      await tester.pumpAndSettle();
+      expect(
+        agentCalls.where((call) => call.method == 'session/prompt'),
+        hasLength(1),
+      );
+      await disposeChat(tester);
+    },
+  );
+
+  for (final target in [
+    const ConversationThreadTarget.newConversation(
+      mode: ConversationMode.chatOnly,
+    ),
+    const ConversationThreadTarget.newConversation(agentId: 'na-cloud'),
+  ]) {
+    testWidgets(
+      'incoming ${target.mode.storageValue}/${target.agentId} keeps its draft while installation runs',
+      (tester) async {
+        environmentSnapshot = {'running': true, 'completed': false};
+        await EmbeddedTerminalPreparationService.instance.refresh();
+        initializeGate = Completer<void>();
+        await pumpChat(tester, target, settle: false);
+        await pumpHistoryFrames(tester);
+        initializeGate!.complete();
+        await tester.pumpAndSettle();
+        expect(find.byType(ChatEmptyGreeting), findsOneWidget);
+        expectNoSessionAdmission();
+        await disposeChat(tester);
+      },
+    );
+  }
+
+  testWidgets(
+    'fresh chat startup remains Xiaowan with no preferences and an unprepared environment',
+    (tester) async {
+      environmentSnapshot = {'running': true, 'completed': false};
+      await EmbeddedTerminalPreparationService.instance.refresh();
+      reportedStatusAgentId = 'na-cloud';
+      agents.firstWhere((agent) => agent['id'] == 'xiaowan-acp').addAll({
+        'installed': null,
+        'status': 'unchecked',
+      });
+      await pumpChat(tester, null, settle: false);
+      await pumpHistoryFrames(tester);
+      expect(selector(tester).selectedId, 'xiaowan-acp');
+      expect(find.byType(ChatEmptyGreeting), findsOneWidget);
+      expectNoSessionAdmission();
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets(
+    'startup preserves a persisted explicit Na draft while local setup runs',
+    (tester) async {
+      environmentSnapshot = {'running': true, 'completed': false};
+      await EmbeddedTerminalPreparationService.instance.refresh();
+      restoredTarget = const ConversationThreadTarget.newConversation(
+        agentId: 'na-cloud',
+        requestKey: 'persisted-na-draft',
+      );
+      await pumpChat(tester, null);
+      expect(selector(tester).selectedId, 'na-cloud');
+      expect(find.byType(ChatEmptyGreeting), findsOneWidget);
+      expectNoSessionAdmission();
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets('system failure leaves mode switching and the draft available', (
+    tester,
+  ) async {
+    environmentSnapshot = {
+      'running': false,
+      'completed': true,
+      'success': false,
+    };
+    await EmbeddedTerminalPreparationService.instance.refresh();
+    await pumpChat(
+      tester,
+      const ConversationThreadTarget.newConversation(agentId: 'xiaowan-acp'),
+      settle: false,
+    );
+    await pumpHistoryFrames(tester);
+    expect(find.byType(ChatEmptyGreeting), findsOneWidget);
+    composer(tester).controller.text = '可切换的输入';
+    await chooseMode(tester, 'na-cloud');
+    expect(find.byType(ChatEmptyGreeting), findsOneWidget);
+    expect(composer(tester).controller.text, '可切换的输入');
+    expect(selector(tester).selectedId, 'na-cloud');
+    expectNoSessionAdmission();
+    await disposeChat(tester);
+
+    await pumpChat(
+      tester,
+      const ConversationThreadTarget.newConversation(
+        mode: ConversationMode.chatOnly,
+      ),
+    );
+    expect(find.byType(ChatEmptyGreeting), findsOneWidget);
+    await disposeChat(tester);
+  });
 
   for (final value in ['off', 'none', 'on', 'High']) {
     testWidgets('ACP reasoning value $value survives settings and prompt admission', (
@@ -1101,6 +1378,219 @@ void main() {
     });
   }
 
+  testWidgets('subagent progress updates rows without rebuilding chat chrome', (
+    tester,
+  ) async {
+    const conversationId = 805;
+    const sessionId = 'existing-session-805';
+    const turnId = 'progress-turn';
+    conversations = [
+      historyConversation(conversationId, ConversationMode.agent),
+    ];
+    historyPages[conversationId] = historyMessage(conversationId);
+    await pumpChat(
+      tester,
+      const ConversationThreadTarget.existing(
+        conversationId: conversationId,
+        mode: ConversationMode.agent,
+      ),
+    );
+    coordinator.beginAcpTurn(
+      taskId: turnId,
+      conversationId: conversationId,
+      mode: kChatRuntimeModeAgent,
+    );
+    expect(
+      coordinator.bindAcpSession(
+        taskId: turnId,
+        conversationId: conversationId,
+        mode: kChatRuntimeModeAgent,
+        sessionId: sessionId,
+      ),
+      isTrue,
+    );
+
+    Future<void> progress(int index, {String status = 'in_progress'}) async {
+      await tester.runAsync(() async {
+        await messenger.handlePlatformMessage(
+          'cn.com.omnimind.bot/AgentRuntimeEvents',
+          const StandardMethodCodec().encodeSuccessEnvelope({
+            'method': 'session/update',
+            'conversationId': conversationId,
+            'agentId': 'xiaowan-acp',
+            'turnId': turnId,
+            'params': {
+              'sessionId': sessionId,
+              'update': {
+                'sessionUpdate': index == 0 ? 'tool_call' : 'tool_call_update',
+                'toolCallId': 'subagent-call',
+                'kind': 'other',
+                'title': 'subagent_dispatch',
+                'status': status,
+                'rawInput': {
+                  'toolName': 'subagent_dispatch',
+                  'toolType': 'subagent',
+                  'subagentEvents': [
+                    {
+                      'id': 'child-thinking-$index',
+                      'seq': index,
+                      'kind': 'thinking',
+                      'subagentId': 'child-1',
+                      'taskIndex': 0,
+                      'summary': 'SubAgent #1 思考：work $index',
+                      'status': 'running',
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+          (_) {},
+        );
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+
+    await progress(0);
+    expect(find.byType(AgentToolSummaryCard), findsOneWidget);
+    final originalToolCard = tester.widget<AgentToolSummaryCard>(
+      find.byType(AgentToolSummaryCard),
+    );
+    expect(composer(tester).isProcessing, isTrue);
+    expect(composer(tester).onCancelTask, isNotNull);
+    await pumpHistoryFrames(tester);
+    final originalComposer = composer(tester);
+    final originalAppBar = tester.widget<ChatAppBar>(find.byType(ChatAppBar));
+    final originalMessages = tester.widget<ChatMessageList>(
+      find.byType(ChatMessageList),
+    );
+
+    for (var index = 1; index <= 50; index++) {
+      await progress(index);
+      expect(
+        tester.widget<ChatAppBar>(find.byType(ChatAppBar)),
+        same(originalAppBar),
+        reason: 'tool update $index must not rebuild the page header',
+      );
+      expect(
+        tester.widget<ChatMessageList>(find.byType(ChatMessageList)),
+        same(originalMessages),
+        reason: 'tool update $index must only rebuild the affected timeline row',
+      );
+      expect(composer(tester), same(originalComposer));
+    }
+    final updatedToolCard = tester.widget<AgentToolSummaryCard>(
+      find.byType(AgentToolSummaryCard),
+    );
+    expect(updatedToolCard, isNot(same(originalToolCard)));
+    expect(
+      (updatedToolCard.cardData['subagentEvents'] as List).single['summary'],
+      'SubAgent #1 思考：work 50',
+    );
+    final runtime = coordinator.runtimeFor(
+      conversationId: conversationId,
+      mode: kChatRuntimeModeAgent,
+    )!;
+    final tool = runtime.messages.singleWhere(
+      (message) => message.cardData?['toolCallId'] == 'subagent-call',
+    );
+    expect(tool.cardData!['subagentEvents'], hasLength(1));
+
+    Future<void> requestInput(String requestId) async {
+      await tester.runAsync(() async {
+        await messenger.handlePlatformMessage(
+          'cn.com.omnimind.bot/AgentRuntimeEvents',
+          const StandardMethodCodec().encodeSuccessEnvelope({
+            'method': 'elicitation/create',
+            'id': requestId,
+            'conversationId': conversationId,
+            'agentId': 'xiaowan-acp',
+            'turnId': turnId,
+            'params': {
+              'sessionId': sessionId,
+              'title': '需要输入',
+              'description': '请提供项目名称',
+            },
+          }),
+          (_) {},
+        );
+        await Future<void>.delayed(Duration.zero);
+      });
+      await tester.pump();
+    }
+
+    await requestInput('input-during-progress');
+    expect(runtime.isAiResponding, isTrue);
+    expect(composer(tester).isProcessing, isFalse);
+    composer(tester).controller.text = '项目名称';
+    composer(tester).onSendMessage();
+    await pumpHistoryFrames(tester);
+    expect(
+      agentCalls.where((call) => call.method == 'respondToServerRequest'),
+      hasLength(1),
+    );
+    expect(composer(tester).isProcessing, isTrue);
+    expect(
+      agentCalls.where((call) => call.method == 'session/prompt'),
+      isEmpty,
+    );
+
+    // Tool and prompt terminals remain separate official ACP observations.
+    await progress(51, status: 'failed');
+    expect(
+      tester.widget<AgentToolSummaryCard>(find.byType(AgentToolSummaryCard))
+          .cardData['status'],
+      'error',
+    );
+
+    await requestInput('input-before-switch');
+    serverResponseGate = Completer<void>();
+    composer(tester).controller.text = '旧会话的回复';
+    composer(tester).onSendMessage();
+    await tester.pump();
+    await pumpChat(
+      tester,
+      const ConversationThreadTarget.newConversation(
+        mode: ConversationMode.agent,
+        requestKey: 'after-subagent-progress',
+        agentId: 'xiaowan-acp',
+      ),
+    );
+    composer(tester).controller.text = '保留新会话草稿';
+    serverResponseGate!.complete();
+    await pumpHistoryFrames(tester);
+    expect(composer(tester).controller.text, '保留新会话草稿');
+    expect(
+      runtime.messages.singleWhere(
+        (message) => message.cardData?['requestId'] == 'input-before-switch',
+      ).cardData!['status'],
+      'submitted',
+    );
+
+    coordinator.applyAcpPromptResponse(
+      taskId: turnId,
+      conversationId: conversationId,
+      mode: kChatRuntimeModeAgent,
+      sessionId: sessionId,
+      turnId: turnId,
+      stopReason: 'cancelled',
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(composer(tester).isProcessing, isFalse);
+    expect(runtime.isAiResponding, isFalse);
+    expect(
+      runtime.messages.singleWhere((message) => message.id == tool.id)
+          .cardData!['status'],
+      'error',
+    );
+    expect(tester.takeException(), isNull);
+    expect(composer(tester).isProcessing, isFalse);
+    expect(find.byType(AgentToolSummaryCard), findsNothing);
+    expect(runtime.messages.any((message) => message.id == tool.id), isTrue);
+    await disposeChat(tester);
+  });
+
   for (final mode in [ConversationMode.chatOnly, ConversationMode.agent]) {
     testWidgets(
       '${mode.storageValue} history shows OmniBot from its first frame through metadata and message reads',
@@ -1303,6 +1793,389 @@ void main() {
     expect(find.byType(ChatEmptyGreeting), findsNothing);
     await disposeChat(tester);
   });
+
+  Map<String, Object?> naHistory(
+    String text, {
+    String status = 'completed',
+    String turn = 'other-phone-turn',
+  }) => {
+    'threadId': 'na:fixture:conversation',
+    'agentId': 'na-cloud',
+    'thread': {
+      'id': 'na:fixture:conversation',
+      'agentId': 'na-cloud',
+      'turns': [
+        {
+          'id': turn,
+          'status': status,
+          'stopReason': status == 'completed' ? 'end_turn' : null,
+          'items': [
+            {'id': '$turn-reply', 'type': 'agentMessage', 'text': text},
+          ],
+        },
+      ],
+    },
+  };
+
+  Future<void> emitNaChange(
+    WidgetTester tester, {
+    int? id,
+    String? owner,
+  }) async {
+    await tester.runAsync(() async {
+      await messenger.handlePlatformMessage(
+        'cn.com.omnimind.bot/AssistCoreEvent',
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('onConversationListChanged', {
+            'reason': 'na_cloud_history_changed',
+            if (id != null) 'conversation': {'id': id, 'agentId': 'na-cloud'},
+            if (owner != null) 'naOwnerPrefix': owner,
+          }),
+        ),
+        (_) {},
+      );
+      await Future<void>.delayed(Duration.zero);
+    });
+    await pumpHistoryFrames(tester);
+  }
+
+  Future<void> openNaHistory(WidgetTester tester) async {
+    AssistsMessageService.hasNaHistoryOwnerSnapshot = false;
+    conversations = [
+      {
+        ...historyConversation(806, ConversationMode.agent),
+        'agentId': 'na-cloud',
+      },
+    ];
+    historySessionResponse = naHistory('另一台手机的旧回复');
+    await pumpChat(
+      tester,
+      const ConversationThreadTarget.existing(
+        conversationId: 806,
+        mode: ConversationMode.agent,
+        agentId: 'na-cloud',
+      ),
+    );
+    expect(
+      coordinator
+          .runtimeFor(conversationId: 806, mode: kChatRuntimeModeAgent)!
+          .messages
+          .where((row) => row.text == '另一台手机的旧回复'),
+      hasLength(1),
+    );
+    agentCalls.clear();
+  }
+
+  testWidgets('Na imports earlier cloud pages after showing the latest page', (
+    tester,
+  ) async {
+    AssistsMessageService.hasNaHistoryOwnerSnapshot = false;
+    conversations = [
+      {
+        ...historyConversation(806, ConversationMode.agent),
+        'agentId': 'na-cloud',
+      },
+    ];
+    historySessionResponse = {
+      ...naHistory('最新一页'),
+      'nextRunCursor': 'before-recent',
+    };
+    naHistoryPages = {
+      'before-recent': {
+        ...naHistory('中间一页', turn: 'middle'),
+        'nextRunCursor': 'before-middle',
+      },
+      'before-middle': naHistory('最早一页', turn: 'oldest'),
+    };
+    await pumpChat(
+      tester,
+      const ConversationThreadTarget.existing(
+        conversationId: 806,
+        mode: ConversationMode.agent,
+        agentId: 'na-cloud',
+      ),
+    );
+    final runtime = coordinator.runtimeFor(
+      conversationId: 806,
+      mode: kChatRuntimeModeAgent,
+    )!;
+    expect(
+      runtime.messages.map((row) => row.text),
+      containsAll(['最新一页', '中间一页', '最早一页']),
+    );
+    expect(
+      agentCalls
+          .where(
+            (call) =>
+                call.method == 'session/load' &&
+                (call.arguments as Map)['historyCursor'] != null,
+          )
+          .map((call) => (call.arguments as Map)['historyCursor']),
+      ['before-recent', 'before-middle'],
+    );
+    agentCalls.clear();
+    await emitNaChange(tester, id: 806);
+    expect(
+      agentCalls.where((call) => call.method == 'session/load'),
+      hasLength(1),
+    );
+    expect(
+      runtime.messages.map((row) => row.text),
+      containsAll(['最新一页', '中间一页', '最早一页']),
+    );
+    await disposeChat(tester);
+  });
+
+  testWidgets(
+    'Na resume catches messages written while this phone was backgrounded',
+    (tester) async {
+      await openNaHistory(tester);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      historySessionResponse = naHistory('后台期间另一手机的新消息');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      final runtime = coordinator.runtimeFor(
+        conversationId: 806,
+        mode: kChatRuntimeModeAgent,
+      )!;
+      expect(
+        runtime.messages.where((row) => row.text == '后台期间另一手机的新消息'),
+        hasLength(1),
+      );
+      expect(
+        agentCalls.where((call) => call.method == 'session/prompt'),
+        isEmpty,
+      );
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets(
+    'Na invalidation imports another phone output once without a local prompt',
+    (tester) async {
+      await openNaHistory(tester);
+      historySessionResponse = naHistory('另一台手机正在继续输出', status: 'running');
+      await emitNaChange(tester, id: 806);
+      await emitNaChange(tester, id: 806);
+      final runtime = coordinator.runtimeFor(
+        conversationId: 806,
+        mode: kChatRuntimeModeAgent,
+      )!;
+      expect(
+        runtime.messages.where((row) => row.text == '另一台手机正在继续输出'),
+        hasLength(1),
+      );
+      expect(runtime.hasInFlightTask, false);
+      expect(runtime.activeAcpTurnId, isNull);
+      expect(
+        agentCalls.where((call) => call.method == 'session/prompt'),
+        isEmpty,
+      );
+      historySessionResponse = naHistory('另一台手机已完成');
+      await emitNaChange(tester, id: 806);
+      expect(
+        runtime.messages.where((row) => row.text == '另一台手机已完成'),
+        hasLength(1),
+      );
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets('Na reconnect continues an interrupted earlier history page', (
+    tester,
+  ) async {
+    AssistsMessageService.hasNaHistoryOwnerSnapshot = false;
+    conversations = [
+      {
+        ...historyConversation(806, ConversationMode.agent),
+        'agentId': 'na-cloud',
+      },
+    ];
+    historySessionResponse = {
+      ...naHistory('最近消息'),
+      'nextRunCursor': 'before-recent',
+    };
+    naHistoryPages = {'before-recent': naHistory('断网前尚未加载的旧消息', turn: 'older')};
+    failedNaHistoryCursors.add('before-recent');
+    await pumpChat(
+      tester,
+      const ConversationThreadTarget.existing(
+        conversationId: 806,
+        mode: ConversationMode.agent,
+        agentId: 'na-cloud',
+      ),
+    );
+    final runtime = coordinator.runtimeFor(
+      conversationId: 806,
+      mode: kChatRuntimeModeAgent,
+    )!;
+    expect(
+      runtime.messages.map((row) => row.text),
+      isNot(contains('断网前尚未加载的旧消息')),
+    );
+    failedNaHistoryCursors.clear();
+    await emitNaChange(tester, id: 806);
+    await tester.pumpAndSettle();
+    expect(
+      runtime.messages.map((row) => row.text),
+      containsAll(['最近消息', '断网前尚未加载的旧消息']),
+    );
+    await disposeChat(tester);
+  });
+
+  testWidgets(
+    'Na late initial snapshot cannot roll back newer completed remote output',
+    (tester) async {
+      AssistsMessageService.hasNaHistoryOwnerSnapshot = false;
+      conversations = [
+        {
+          ...historyConversation(806, ConversationMode.agent),
+          'agentId': 'na-cloud',
+        },
+      ];
+      historyPages[806] = historyMessage(806);
+      historySessionResponse = {
+        ...naHistory('过时的未完成片段', status: 'running'),
+        'eventCursor': 10,
+      };
+      naHistoryStatusGate = Completer<void>();
+      await pumpChat(
+        tester,
+        const ConversationThreadTarget.existing(
+          conversationId: 806,
+          mode: ConversationMode.agent,
+          agentId: 'na-cloud',
+        ),
+        settle: false,
+      );
+      await pumpHistoryFrames(tester);
+      historySessionResponse = {...naHistory('更新且已完成的回复'), 'eventCursor': 20};
+      await emitNaChange(tester, id: 806);
+      final runtime = coordinator.runtimeFor(
+        conversationId: 806,
+        mode: kChatRuntimeModeAgent,
+      )!;
+      expect(runtime.messages.map((row) => row.text), contains('更新且已完成的回复'));
+      naHistoryStatusGate!.complete();
+      await tester.pumpAndSettle();
+      expect(
+        runtime.messages.map((row) => row.text),
+        isNot(contains('过时的未完成片段')),
+      );
+      expect(
+        runtime.messages
+            .singleWhere((row) => row.text == '更新且已完成的回复')
+            .streamMeta?['isFinal'],
+        true,
+      );
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets(
+    'Na reads preserve server activity time rather than the synchronization time',
+    (tester) async {
+      await openNaHistory(tester);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(conversations.single['updatedAt'], 2000);
+      historySessionResponse = naHistory('更晚的服务端消息');
+      (historySessionResponse!['thread'] as Map)['updatedAt'] =
+          '2026-10-01T00:00:00Z';
+      await emitNaChange(tester, id: 806);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(
+        conversations.single['updatedAt'],
+        DateTime.utc(2026, 10, 1).millisecondsSinceEpoch,
+      );
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets('Na ignores other conversation and old owner invalidations', (
+    tester,
+  ) async {
+    await openNaHistory(tester);
+    AssistsMessageService.hasNaHistoryOwnerSnapshot = true;
+    AssistsMessageService.visibleNaOwnerPrefix = 'new-owner';
+    await emitNaChange(tester, id: 807);
+    await emitNaChange(tester, id: 806, owner: 'old-owner');
+    expect(agentCalls.where((call) => call.method == 'session/load'), isEmpty);
+    expect(
+      coordinator
+          .runtimeFor(conversationId: 806, mode: kChatRuntimeModeAgent)!
+          .messages
+          .map((row) => row.text),
+      contains('另一台手机的旧回复'),
+    );
+    AssistsMessageService.hasNaHistoryOwnerSnapshot = false;
+    await disposeChat(tester);
+  });
+
+  testWidgets(
+    'Na coalesces changes during a pending history read and catches the latest',
+    (tester) async {
+      await openNaHistory(tester);
+      historySessionResponse = naHistory('中途快照');
+      historySessionGate = Completer<void>();
+      await emitNaChange(tester, id: 806);
+      historySessionResponse = naHistory('读取期间又有新消息');
+      await emitNaChange(tester, id: 806);
+      await emitNaChange(tester, id: 806);
+      expect(
+        agentCalls.where((call) => call.method == 'session/load'),
+        hasLength(1),
+      );
+      historySessionGate!.complete();
+      await tester.pumpAndSettle();
+      expect(
+        agentCalls.where((call) => call.method == 'session/load'),
+        hasLength(2),
+      );
+      expect(
+        coordinator
+            .runtimeFor(conversationId: 806, mode: kChatRuntimeModeAgent)!
+            .messages
+            .map((row) => row.text),
+        contains('读取期间又有新消息'),
+      );
+      await disposeChat(tester);
+    },
+  );
+
+  testWidgets(
+    'Na discards a history response after account visibility changes',
+    (tester) async {
+      await openNaHistory(tester);
+      historySessionResponse = naHistory('旧账号的迟到内容');
+      historySessionGate = Completer<void>();
+      await emitNaChange(tester, id: 806);
+      AssistsMessageService.conversationVisibilityRevision++;
+      historySessionGate!.complete();
+      await tester.pumpAndSettle();
+      expect(
+        coordinator
+            .runtimeFor(conversationId: 806, mode: kChatRuntimeModeAgent)!
+            .messages
+            .map((row) => row.text),
+        isNot(contains('旧账号的迟到内容')),
+      );
+      expect(
+        coordinator
+            .runtimeFor(conversationId: 806, mode: kChatRuntimeModeAgent)!
+            .messages
+            .map((row) => row.text),
+        contains('另一台手机的旧回复'),
+      );
+      await disposeChat(tester);
+    },
+  );
 
   testWidgets(
     'restoring an unresolved target keeps the welcome screen hidden',
