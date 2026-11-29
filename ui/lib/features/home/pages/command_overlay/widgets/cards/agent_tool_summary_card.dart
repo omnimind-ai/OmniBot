@@ -1077,6 +1077,7 @@ class _InlineFileTitleText extends StatelessWidget {
               parts.fileName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              textDirection: TextDirection.ltr,
               style: baseStyle.copyWith(
                 color: fileNameColor,
                 decoration: TextDecoration.underline,

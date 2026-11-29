@@ -1,0 +1,86 @@
+<resources>
+    <string name="system_install_notification_channel">تثبيت النظام</string>
+    <string name="system_install_notification_channel_description">تقدم تثبيت النظام والأدوات الأساسية في الخلفية</string>
+    <string name="system_install_notification_running">جارٍ تثبيت النظام</string>
+    <string name="system_install_notification_preparing">جارٍ تجهيز النظام والأدوات الأساسية</string>
+    <string name="system_install_notification_failed">تثبيت النظام غير مكتمل</string>
+    <string name="system_install_notification_retry_hint">انقر لإعادة المحاولة</string>
+    <string name="system_install_notification_retry">إعادة التثبيت</string>
+    <string name="app_name">Omnibot</string>
+    <string name="omni_app_name">Omnibot</string>
+    <string name="quick_log_widget_title">الذاكرة</string>
+    <string name="quick_log_widget_description">سجّل الذكريات من الشاشة الرئيسية وزامنها مع الذاكرة قصيرة المدى</string>
+    <string name="quick_log_widget_add">إضافة</string>
+    <string name="quick_log_widget_open">الذكريات</string>
+    <string name="quick_log_widget_edit">تعديل</string>
+    <string name="quick_log_widget_delete">حذف</string>
+    <string name="quick_log_widget_empty_hint">لا توجد ذكريات بعد. انقر على + للكتابة.</string>
+    <string name="quick_log_add_task">تدوين ذكرى</string>
+    <string name="quick_log_edit_task">تعديل الذكرى</string>
+    <string name="quick_log_delete_task">حذف الذكرى</string>
+    <string name="quick_log_settings_title">إعدادات الأداة</string>
+    <string name="quick_log_settings_done">تم</string>
+    <string name="quick_log_opacity">الشفافية</string>
+    <string name="quick_log_widget_color">لون الأداة</string>
+    <string name="quick_log_font_size">حجم الخط</string>
+    <string name="quick_log_font_small">صغير</string>
+    <string name="quick_log_font_regular">عادي</string>
+    <string name="quick_log_font_large">كبير</string>
+    <string name="quick_log_entry_title">تدوين ذكرى</string>
+    <string name="quick_log_entry_subtitle">اكتب ما تريد تذكره. سيزامنه Omnibot مع الذاكرة قصيرة المدى.</string>
+    <string name="quick_log_entry_edit_title">تعديل الذكرى</string>
+    <string name="quick_log_entry_edit_subtitle">ستُزامَن التغييرات هنا مع الذكريات قصيرة المدى.</string>
+    <string name="quick_log_entry_hint">اكتب ما تريد تذكره</string>
+    <string name="quick_log_cancel">إلغاء</string>
+    <string name="quick_log_save">حفظ</string>
+    <string name="quick_log_update">تحديث</string>
+    <string name="quick_log_delete">حذف</string>
+    <string name="quick_log_content_required">اكتب شيئاً لتتذكره أولاً</string>
+    <string name="quick_log_save_success">تم حفظ الذكرى</string>
+    <string name="quick_log_save_failed">فشل الحفظ. يرجى المحاولة مرة أخرى.</string>
+    <string name="quick_log_update_success">تم تحديث الذكرى</string>
+    <string name="quick_log_update_failed">فشل التحديث. يرجى المحاولة مرة أخرى.</string>
+    <string name="quick_log_delete_success">تم حذف الذكرى</string>
+    <string name="quick_log_delete_failed">فشل الحذف. يرجى المحاولة مرة أخرى.</string>
+    <string name="quick_log_not_found">لم تعد هذه الذكرى موجودة.</string>
+    <!-- App Update -->
+    <string name="update_no_version_available">لا يتوفر إصدار جديد للتثبيت.</string>
+    <string name="update_cloud_service_policy_invalid">سياسة إصدار الخدمة السحابية غير صالحة، يرجى المحاولة لاحقاً</string>
+    <string name="update_cloud_service_check_failed">تعذر التحقق من الحد الأدنى لإصدار الخدمة السحابية، يرجى الاتصال بالشبكة والتحقق من التحديثات</string>
+    <string name="update_version_too_old">الإصدار الحالي قديم جداً، يرجى الترقية إلى v%s أو أحدث لاستخدام الحساب والخدمات السحابية الرسمية</string>
+    <!-- Permissions -->
+    <string name="permission_accessibility">إمكانية الوصول</string>
+    <string name="permission_overlay">الظهور فوق التطبيقات</string>
+    <string name="permission_accessibility_missing">إذن إمكانية الوصول مفقود</string>
+    <string name="permission_automation_both_required">يرجى تفعيل أذونات إمكانية الوصول والظهور فوق التطبيقات أولاً. يحتاجها التنفيذ المرئي للتفاعل مع الواجهة وعرض شريط التحكم بالمهام.</string>
+    <string name="permission_automation_accessibility_required">يرجى تفعيل إذن إمكانية الوصول أولاً. يحتاجه التنفيذ المرئي للنقر والسحب والكتابة.</string>
+    <string name="permission_automation_overlay_required">يرجى تفعيل إذن الظهور فوق التطبيقات أولاً. يحتاجه التنفيذ المرئي لعرض شريط التحكم بالمهام.</string>
+    <!-- Task Runtime -->
+    <string name="task_completed_default">اكتملت المهمة</string>
+    <!-- Launcher Activity -->
+    <string name="launcher_app_name">Omnibot</string>
+    <string name="launcher_initializing">جارٍ التهيئة...</string>
+    <!-- Tool Titles -->
+    <string name="tool_privileged_action">إجراء Android بصلاحيات</string>
+    <string name="tool_privileged_session_start">بدء جلسة بصلاحيات</string>
+    <string name="tool_privileged_session_exec">تنفيذ أمر بصلاحيات</string>
+    <string name="tool_privileged_session_read">قراءة مخرجات الصلاحيات</string>
+    <string name="tool_privileged_session_stop">إيقاف الجلسة ذات الصلاحيات</string>
+    <string name="tool_terminal_execute">تنفيذ أمر في الطرفية</string>
+    <string name="tool_file_read">قراءة ملف</string>
+    <string name="tool_file_write">كتابة ملف</string>
+    <string name="tool_file_edit">تعديل ملف</string>
+    <string name="tool_file_list">عرض الملفات</string>
+    <string name="tool_file_search">البحث في الملفات</string>
+    <string name="tool_web_search">بحث الويب</string>
+    <string name="tool_web_fetch">جلب صفحة ويب</string>
+    <string name="tool_browser_use">عملية المتصفح</string>
+    <string name="tool_vlm_task">تنفيذ عملية واجهة المستخدم</string>
+    <!-- Music Playback States -->
+    <string name="music_state_preparing">جارٍ التحضير</string>
+    <string name="music_state_playing">قيد التشغيل</string>
+    <string name="music_state_paused">متوقف مؤقتاً</string>
+    <string name="music_state_completed">مكتمل</string>
+    <string name="music_state_error">فشل التشغيل</string>
+    <string name="music_state_stopped">متوقف</string>
+</resources>

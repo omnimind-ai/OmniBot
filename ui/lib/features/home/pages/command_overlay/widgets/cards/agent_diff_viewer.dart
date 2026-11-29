@@ -214,6 +214,7 @@ class _DiffFileSection extends StatelessWidget {
                           file.displayPath,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.ltr,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: colors.textPrimary,
                             fontWeight: FontWeight.w500,
@@ -235,21 +236,24 @@ class _DiffFileSection extends StatelessWidget {
               ),
               Divider(height: 1, thickness: 1, color: colors.divider),
             ],
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: minWidth),
-                child: IntrinsicWidth(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final line in file.lines)
-                        _DiffLineRow(
-                          line: line,
-                          lineNumberWidth: lineNumberWidth,
-                          colors: colors,
-                        ),
-                    ],
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minWidth: minWidth),
+                  child: IntrinsicWidth(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final line in file.lines)
+                          _DiffLineRow(
+                            line: line,
+                            lineNumberWidth: lineNumberWidth,
+                            colors: colors,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),

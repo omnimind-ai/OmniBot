@@ -23,5 +23,13 @@ class AppLocaleManagerTest {
             PromptLocale.ZH_CN,
             AppLocaleManager.resolvePromptLocale(AppLanguageMode.SYSTEM, Locale.SIMPLIFIED_CHINESE)
         )
+        assertEquals(
+            PromptLocale.EN_US,
+            AppLocaleManager.resolvePromptLocale(AppLanguageMode.AR, Locale.SIMPLIFIED_CHINESE)
+        )
+        assertEquals(
+            PromptLocale.EN_US,
+            AppLocaleManager.resolvePromptLocale(AppLanguageMode.SYSTEM, Locale.forLanguageTag("ar"))
+        )
     }
 }
