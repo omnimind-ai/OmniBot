@@ -1,6 +1,11 @@
 part of 'chat_input_area.dart';
 
 extension _ChatInputAttachmentSupport on _ChatInputAreaStateBase {
+  bool get _canSteerImage =>
+      widget.onPickSteeringImage != null &&
+      widget.attachments.length == 1 &&
+      widget.attachments.single.isImage;
+
   Widget _buildAttachmentPreview() {
     // Collect all image sources for multi-image preview
     final imageItems = widget.attachments.where((a) => a.isImage).toList();

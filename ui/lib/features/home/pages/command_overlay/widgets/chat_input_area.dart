@@ -242,9 +242,6 @@ class ChatInputAreaState extends _ChatInputAreaStateBase
 
 abstract class _ChatInputAreaStateBase extends State<ChatInputArea>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  bool get _canSteerImage => widget.onPickSteeringImage != null &&
-      widget.attachments.length == 1 && widget.attachments.single.isImage;
-
   late ChatComposerStateMachine _composerStateMachine;
   late bool _lastComposerExpansionState;
 
