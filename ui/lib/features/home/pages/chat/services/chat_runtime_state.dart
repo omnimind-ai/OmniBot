@@ -74,6 +74,7 @@ class ChatConversationRuntimeState {
   bool isSteeringInputPending = false;
   ({String sessionId, String turnId, String runId})? naSteeringTarget;
   bool naSteeringSupportsImage = false;
+  ({String runId, String note})? naAwaitingMaterial;
   ({String id, String text, String sessionId, String turnId, List<Map<String, dynamic>> attachments})?
   _unconfirmedSteeringInput;
 

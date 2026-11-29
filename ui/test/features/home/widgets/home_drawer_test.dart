@@ -86,6 +86,7 @@ void main() {
   late List<Map<String, Object?>> nativeConversations;
   late List<Map<String, Object?>> nativeAgents;
   late List<String> agentMethods;
+  late List<String> sessionOperations;
   Map<String, Object?>? nativeUpdateStatus;
   late List<MethodCall> updateCalls;
 
@@ -163,9 +164,18 @@ void main() {
       },
     ];
     agentMethods = [];
+    sessionOperations = [];
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(agentRuntimeChannel, (call) async {
           agentMethods.add(call.method);
+          // The foreground may read the cross-Agent task list. Archiving a
+          // conversation must still never open, cancel or change its session.
+          final continuationRead = call.method == 'session/list' &&
+              call.arguments['agentId'] == 'na-cloud' &&
+              call.arguments['continuableOnly'] == true;
+          if (call.method.startsWith('session/') && !continuationRead) {
+            sessionOperations.add(call.method);
+          }
           if (call.method == 'agent/list') {
             return {'agents': nativeAgents};
           }
@@ -1291,7 +1301,7 @@ void main() {
     expect(find.text('保留的对话'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-selection-count')), findsNothing);
     expect(
-      agentMethods.where((method) => method.startsWith('session/')),
+      sessionOperations,
       isEmpty,
     );
   });
@@ -1635,7 +1645,7 @@ void main() {
         expect(find.textContaining('1 个对话已不可用，未操作'), findsOneWidget);
         expect(find.text('已选择 0 项'), findsOneWidget);
         expect(
-          agentMethods.where((method) => method.startsWith('session/')),
+          sessionOperations,
           isEmpty,
         );
       },

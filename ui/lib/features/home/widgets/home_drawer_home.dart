@@ -158,6 +158,8 @@ extension _HomeDrawerHome on HomeDrawerState {
                     );
                   },
                 ),
+              if (widget.active && !_isSelectingConversations && !_homeSearchVisible)
+                NaContinuationBar(onOpen: (task) => _openThreadTarget(task.target())),
               const SizedBox(height: 10),
               Expanded(
                 child: Padding(

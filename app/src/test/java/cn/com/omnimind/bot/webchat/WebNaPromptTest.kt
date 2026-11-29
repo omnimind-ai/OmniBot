@@ -21,11 +21,13 @@ class WebNaPromptTest {
                     methods += method
                     if (method == "session/load") {
                         assertEquals(mapOf("agentId" to "na-cloud", "conversationId" to 12L), args)
-                        mapOf("sessionId" to "test-cloud-session")
+                        mapOf("sessionId" to "test-cloud-session", "thread" to
+                            mapOf("awaitingMaterial" to mapOf("runId" to "waiting-turn")))
                     } else {
                         assertEquals("test-cloud-session", args["sessionId"])
                         assertEquals("web-task", args["requestId"])
                         assertEquals("web-task-user", args["userMessageId"])
+                        assertEquals("waiting-turn", args["expectedWaitRunId"])
                         firstUpdate.complete(Unit)
                         terminal.await()
                         mapOf("stopReason" to "end_turn")

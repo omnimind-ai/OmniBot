@@ -82,7 +82,7 @@ class SharedOpenDraftService {
     return payload.hasContent ? payload : null;
   }
 
-  static Future<void> clearPendingDraft() async {
-    await AppStateService.clearPendingShareDraft();
+  static Future<void> clearPendingDraft({String? requestKey}) async {
+    await AppStateService.clearPendingShareDraft(requestKey: requestKey);
   }
 }

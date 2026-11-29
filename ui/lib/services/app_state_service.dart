@@ -19,10 +19,11 @@ class AppStateService {
     }
   }
 
-  static Future<bool> clearPendingShareDraft() async {
+  static Future<bool> clearPendingShareDraft({String? requestKey}) async {
     try {
       final result = await _channel.invokeMethod<dynamic>(
         'clearPendingShareDraft',
+        requestKey == null ? null : {'requestKey': requestKey},
       );
       return result == true;
     } catch (e) {

@@ -268,7 +268,7 @@ internal class NaCloudRuntime(
                 java.net.URLEncoder.encode(relativePath(args), "UTF-8"))
             "session/new" -> mutex.withLock { load(args, create = true) }
             "session/load", "session/resume", "session/read" -> mutex.withLock { load(args, create = false) }
-            "session/list" -> list()
+            "session/list" -> list(continuableOnly = args["continuableOnly"] == true)
             "session/prompt" -> prompt(args)
             "_session/steering" -> steer(args)
             "session/cancel" -> cancel(args)
@@ -485,11 +485,11 @@ internal class NaCloudRuntime(
             "thread" to naThreadSnapshot(sessionId, response, clientOriginId))
     }
 
-    private suspend fun list(withCursorFallback: Boolean = false): Map<String, Any?> = mutex.withLock {
+    private suspend fun list(withCursorFallback: Boolean = false, continuableOnly: Boolean = false): Map<String, Any?> = mutex.withLock {
         val prefix = connection().prefix
         // Older servers do not include a list cursor. Read it before listing,
         // never afterward, so mutations during the list can still be replayed.
-        var response = request("GET", "/api/conversations")
+        var response = request("GET", if (continuableOnly) "/api/conversations?continuable=1" else "/api/conversations")
         val before = if (withCursorFallback && response["eventCursor"] == null) {
             val cursor = request("GET", "/api/status")["eventCursor"]
             response = request("GET", "/api/conversations")
@@ -498,12 +498,14 @@ internal class NaCloudRuntime(
         val entries = response["conversations"] as? List<*> ?: emptyList<Any>()
         val sessions = entries.mapNotNull { raw ->
             val c = raw as? Map<*, *> ?: return@mapNotNull null
+            val continuation = c["continuation"] as? Map<*, *>
+            if (continuableOnly && continuation == null) return@mapNotNull null
             val id = prefix + c["id"]
             if (profiles.agentIdForSession(id) != null && bindings.getBindingByThreadId(id) == null) {
                 return@mapNotNull null
             }
             val local = bind(id, null, c["title"]?.toString())
-            val activity = naConversationListMetadata(c)
+            val activity = if (continuableOnly) null else naConversationListMetadata(c)
             if (activity != null && prompts.entries.none { it.key.startsWith("$id/") && !it.value.isCompleted }) {
                 val owner = connection()
                 val revision = currentCoroutineContext()[ConnectionRevision]?.value
@@ -514,7 +516,7 @@ internal class NaCloudRuntime(
             }
             mapOf("id" to id, "sessionId" to id, "threadId" to id, "conversationId" to local,
                 "agentId" to NA_AGENT_ID, "agentRuntime" to "na", "title" to c["title"],
-                "preview" to c["title"], "cwd" to "na-cloud")
+                "preview" to c["title"], "cwd" to "na-cloud", "continuation" to continuation)
         }
         mapOf("sessions" to sessions, "threads" to sessions, "data" to sessions,
             "eventCursor" to (response["eventCursor"] ?: before))
@@ -557,7 +559,8 @@ internal class NaCloudRuntime(
                     ) { text, attachmentIds ->
                         val body = mapOf("text" to text, "clientMessageId" to cloudReservation,
                             "clientOriginId" to clientOriginId, "attachmentIds" to attachmentIds, "allowSteering" to true) +
-                            (args["userMessageId"]?.toString()?.takeIf { it.isNotBlank() }?.let { mapOf("clientUserMessageId" to it) } ?: emptyMap())
+                            (args["userMessageId"]?.toString()?.takeIf { it.isNotBlank() }?.let { mapOf("clientUserMessageId" to it) } ?: emptyMap()) +
+                            (args["expectedWaitRunId"]?.let { mapOf("expectedWaitRunId" to it) } ?: emptyMap())
                         try {
                             request("POST", "/api/conversations/${id.removePrefix(prefix)}/messages", body,
                                 idempotent, beforeAdmission = checkActive).also {
@@ -964,7 +967,7 @@ internal fun naThreadSnapshot(sessionId: String, response: Map<String, Any?>, cl
             })
     } ?: emptyList()
     return mapOf("id" to sessionId, "agentId" to NA_AGENT_ID, "agentName" to "Na", "title" to conversation["title"],
-        "updatedAt" to conversation["updatedAt"],
+        "updatedAt" to conversation["updatedAt"], "awaitingMaterial" to conversation["awaitingMaterial"],
         "turns" to turns, "eventCursor" to response["eventCursor"], "steeringTarget" to steeringTarget,
         "runDetailsMayBeTruncated" to response["runDetailsMayBeTruncated"],
         "nextRunCursor" to response["nextRunCursor"], "hasMoreRuns" to response["hasMoreRuns"])

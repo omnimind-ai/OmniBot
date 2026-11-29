@@ -754,6 +754,19 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
         }
       }
       if (!_isConversationTargetRequestCurrent(sendTargetId)) return;
+      final shared = _currentSharedNaTask;
+      if (shared != null) {
+        if (_shareOwner != AssistsMessageService.conversationVisibilityRevision ||
+            (shared.waiting ? _activeRuntime?.naAwaitingMaterial?.runId
+                : _activeRuntime?.naSteeringTarget?.runId) != shared.runId) {
+          _showSharedTaskChanged();
+          return;
+        }
+        if (!shared.waiting) {
+          await _submitActivePromptInput(steer: true, text: submittedText);
+          return;
+        }
+      }
       // ACP owns admission for both new and existing conversations. Optional
       // terminal capabilities prepare their environment when a tool uses them.
       final unavailableMessage = _activeAgentUnavailableMessage;
