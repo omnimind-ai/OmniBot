@@ -159,8 +159,10 @@ internal class NaCloudRuntime(
         return config()
     }
 
-    suspend fun status(): Map<String, Any?> {
-        val error = runCatching { withConnection { request("GET", "/api/status") } }
+    suspend fun status(readOnly: Boolean = false): Map<String, Any?> {
+        val error = runCatching {
+            withConnection(readOnly = readOnly) { request("GET", "/api/status") }
+        }
             .onSuccess { cachedStatus = it }.exceptionOrNull()
         val connected = error == null && cachedStatus["connected"] == true
         return mapOf(
@@ -173,8 +175,8 @@ internal class NaCloudRuntime(
         )
     }
 
-    suspend fun test(): Map<String, Any?> {
-        val status = status()
+    suspend fun test(readOnly: Boolean = false): Map<String, Any?> {
+        val status = status(readOnly = readOnly)
         val online = status["connected"] == true
         profiles.saveHealth(NA_AGENT_ID, AcpAgentHealth(
             status = if (online) AcpAgentHealth.STATUS_ONLINE else AcpAgentHealth.STATUS_OFFLINE,
@@ -186,7 +188,7 @@ internal class NaCloudRuntime(
     suspend fun handle(method: String, args: Map<String, Any?>): Any? = when (method) {
         "agent/config/read" -> config()
         "agent/config/write" -> configure(args)
-        "agent/test", "agent/prepare" -> test()
+        "agent/test", "agent/prepare" -> test(readOnly = args["readOnly"] == true)
         "initialize" -> status() + mapOf("agentInfo" to mapOf("name" to "Na", "version" to "0.1.0"))
         "model/list" -> mapOf("models" to emptyList<Any>())
         "collaborationMode/list" -> mapOf("collaborationModes" to emptyList<Any>())
