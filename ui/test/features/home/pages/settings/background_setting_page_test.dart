@@ -488,4 +488,21 @@ void main() {
     expect(tester.widget<OmniSlider>(blur).value, closeTo(18, 0.0001));
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('supports Arabic RTL layout and language option', (tester) async {
+    await tester.pumpWidget(
+      buildTestApp(const BackgroundSettingPage(), locale: const Locale('ar')),
+    );
+    await tester.pumpAndSettle();
+
+    final pageContext = tester.element(find.byType(BackgroundSettingPage));
+    expect(Directionality.of(pageContext), TextDirection.rtl);
+    expect(find.text('العربية'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('language-mode-option-ar')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

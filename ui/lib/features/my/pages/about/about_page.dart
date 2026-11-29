@@ -224,7 +224,7 @@ class _AboutPageState extends State<AboutPage> {
   }
 
   void _openUserGuide() {
-    final isEnglish = Localizations.localeOf(context).languageCode == 'en';
+    final isEnglish = Localizations.localeOf(context).languageCode != 'zh';
     GoRouterManager.push(
       '/webview/webview_page',
       extra: <String, dynamic>{
@@ -353,7 +353,7 @@ class _AboutPageState extends State<AboutPage> {
     final palette = context.omniPalette;
     final updateHint = _buildUpdateHint();
     final hasUpdate = _updateStatus?.hasUpdate == true;
-    final isEnglish = Localizations.localeOf(context).languageCode == 'en';
+    final isEnglish = Localizations.localeOf(context).languageCode != 'zh';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

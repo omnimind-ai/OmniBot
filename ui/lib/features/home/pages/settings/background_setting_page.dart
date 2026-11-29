@@ -842,7 +842,7 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
                   if (constraints.maxWidth <
                       440 * MediaQuery.textScalerOf(context).scale(1)) {
                     return Align(
-                      alignment: Alignment.centerLeft,
+                      alignment: AlignmentDirectional.centerStart,
                       child: OmniSettingsDropdown<AppLanguageMode>(
                         dropdownKey: const ValueKey(
                           'appearance-language-dropdown',
@@ -864,6 +864,10 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
                           OmniSettingsOption(
                             value: AppLanguageMode.ptBr,
                             label: context.l10n.languagePortugueseBr,
+                          ),
+                          OmniSettingsOption(
+                            value: AppLanguageMode.ar,
+                            label: context.l10n.languageArabic,
                           ),
                         ],
                         onChanged: (value) {
@@ -900,6 +904,11 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
                         value: AppLanguageMode.ptBr,
                         label: context.l10n.languagePortugueseBr,
                         id: 'ptBr',
+                      ),
+                      OmniSegmentedOption<AppLanguageMode>(
+                        value: AppLanguageMode.ar,
+                        label: context.l10n.languageArabic,
+                        id: 'ar',
                       ),
                     ],
                     onChanged: (nextMode) {

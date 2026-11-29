@@ -1775,7 +1775,11 @@ class OmnibotInlineCodeBuilder extends MarkdownElementBuilder {
                 width: 0.8,
               ),
             ),
-            child: Text(code, style: codeStyle),
+            child: Text(
+              code,
+              style: codeStyle,
+              textDirection: TextDirection.ltr,
+            ),
           ),
         ),
       ),
@@ -1820,9 +1824,12 @@ class OmnibotCodeBlockBuilder extends MarkdownElementBuilder {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: ChatDrawerGestureGuard(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Text(code, style: codeStyle, softWrap: false),
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Text(code, style: codeStyle, softWrap: false),
+                ),
               ),
             ),
           ),
@@ -1873,15 +1880,18 @@ class OmnibotInlineMathBuilder extends MarkdownElementBuilder {
               );
               return ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: maxWidth),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Math.tex(
-                    expression,
-                    mathStyle: MathStyle.text,
-                    textStyle: style,
-                    onErrorFallback: (error) =>
-                        Text('\$$expression\$', style: style),
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Math.tex(
+                      expression,
+                      mathStyle: MathStyle.text,
+                      textStyle: style,
+                      onErrorFallback: (error) =>
+                          Text('\$$expression\$', style: style),
+                    ),
                   ),
                 ),
               );
@@ -1922,14 +1932,17 @@ class OmnibotBlockMathBuilder extends MarkdownElementBuilder {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: ChatDrawerGestureGuard(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Math.tex(
-            expression,
-            mathStyle: MathStyle.display,
-            textStyle: style,
-            onErrorFallback: (error) =>
-                Text('\$\$$expression\$\$', style: style),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Math.tex(
+              expression,
+              mathStyle: MathStyle.display,
+              textStyle: style,
+              onErrorFallback: (error) =>
+                  Text('\$\$$expression\$\$', style: style),
+            ),
           ),
         ),
       ),

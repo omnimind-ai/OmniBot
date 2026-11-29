@@ -81,6 +81,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languagePortugueseBr => 'Português (Brasil)';
 
   @override
+  String get languageArabic => 'العربية';
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override
