@@ -1913,7 +1913,9 @@ class AgentRuntimeService {
     required String requestId,
     required String agentId,
     required String text,
+    List<Map<String, dynamic>> attachments = const [],
   }) => _invokeMap('_session/steering', {
+    if (attachments.isNotEmpty) 'attachments': attachments,
     'sessionId': sessionId,
     'conversationId': conversationId,
     'agentId': agentId,

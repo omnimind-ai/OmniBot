@@ -73,10 +73,13 @@ class ChatConversationRuntimeState {
   int _promptInputGeneration = 0;
   bool isSteeringInputPending = false;
   ({String sessionId, String turnId, String runId})? naSteeringTarget;
-  ({String id, String text, String sessionId, String turnId})?
+  bool naSteeringSupportsImage = false;
+  ({String id, String text, String sessionId, String turnId, List<Map<String, dynamic>> attachments})?
   _unconfirmedSteeringInput;
 
   String? get unconfirmedSteeringText => _unconfirmedSteeringInput?.text;
+  String? get unconfirmedSteeringImageName =>
+      _unconfirmedSteeringInput?.attachments.firstOrNull?['name'] as String?;
   String? get unconfirmedSteeringId => _unconfirmedSteeringInput?.id;
 
   /// The native history cursor belongs to this Conversation, not the selected

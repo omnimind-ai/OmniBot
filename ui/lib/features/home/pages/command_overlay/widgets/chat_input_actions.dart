@@ -92,10 +92,10 @@ extension _ChatInputActionSupport on _ChatInputAreaStateBase {
           onSubmitted: useKeyboardNewline
               ? null
               : (_) {
-                  if (widget.controller.text.trim().isNotEmpty) {
+                  if (widget.controller.text.trim().isNotEmpty || _canSteerImage) {
                     if (widget.isProcessing && widget.onQueueMessage == null &&
                         widget.onSteerMessage != null) {
-                      if (!widget.isSubmittingActiveInput && widget.attachments.isEmpty) {
+                      if (!widget.isSubmittingActiveInput && (widget.attachments.isEmpty || _canSteerImage)) {
                         widget.onSteerMessage!();
                       }
                     } else {

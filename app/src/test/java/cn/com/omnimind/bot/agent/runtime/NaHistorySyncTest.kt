@@ -117,7 +117,7 @@ class NaHistorySyncTest {
 
     @Test fun foreignActiveRunProjectsAnAddressableTurnAndStableOrderedSteeringReceipts() {
         val run = mapOf("id" to "run", "clientMessageId" to "web:task", "clientOriginId" to "web",
-            "input" to "五份报价", "status" to "running", "steerable" to true,
+            "input" to "五份报价", "status" to "running", "steerable" to true, "steerImage" to true,
             "items" to listOf(mapOf("id" to "progress", "type" to "agent_message", "text" to "已读三份"),
                 mapOf("id" to "final", "type" to "agent_message", "text" to "已排序")))
         fun receipt(id: String, status: String, origin: String) = mapOf("id" to id, "text" to id,
@@ -128,7 +128,7 @@ class NaHistorySyncTest {
             return naThreadSnapshot("session", mapOf("runs" to listOf(updated)), "phone")
         }
         val active = snapshot("received", true)
-        assertEquals(mapOf("sessionId" to "session", "turnId" to "web:task", "runId" to "run"), active["steeringTarget"])
+        assertEquals(mapOf("sessionId" to "session", "turnId" to "web:task", "runId" to "run", "steerImage" to true), active["steeringTarget"])
         val finished = snapshot("included", false)
         assertNull(finished["steeringTarget"])
         fun items(snapshot: Map<String, Any?>) =

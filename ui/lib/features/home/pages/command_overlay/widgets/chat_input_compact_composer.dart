@@ -188,10 +188,16 @@ extension _ChatInputCompactComposer on _ChatInputAreaComposerMixin {
             icon: const Icon(LucideIcons.listPlus, size: 15),
             label: Text(english ? 'Queue next' : '排队发送'),
           ),
+          if (widget.onPickSteeringImage != null && widget.attachments.isEmpty)
+            IconButton(
+              tooltip: Localizations.localeOf(context).languageCode == 'zh' ? '补一张截图' : 'Add a screenshot',
+              icon: const Icon(LucideIcons.imagePlus, size: 19),
+              onPressed: enabled ? widget.onPickSteeringImage : null,
+            ),
           if (widget.onSteerMessage != null)
             TextButton.icon(
               key: const ValueKey('chat-input-steer-message'),
-              onPressed: enabled && hasText && widget.attachments.isEmpty
+              onPressed: enabled && (widget.attachments.isEmpty ? hasText : _canSteerImage)
                   ? widget.onSteerMessage
                   : null,
               icon: const Icon(LucideIcons.cornerDownRight, size: 15),

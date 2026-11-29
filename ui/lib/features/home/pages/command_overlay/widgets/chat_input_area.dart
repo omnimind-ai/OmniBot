@@ -145,6 +145,7 @@ class ChatInputArea extends StatefulWidget {
   final VoidCallback onCancelTask;
   final VoidCallback? onQueueMessage;
   final VoidCallback? onSteerMessage;
+  final VoidCallback? onPickSteeringImage;
   final bool isSubmittingActiveInput;
   final Widget? pendingPrompts;
   final Widget? speechInputButton;
@@ -194,6 +195,7 @@ class ChatInputArea extends StatefulWidget {
     required this.onCancelTask,
     this.onQueueMessage,
     this.onSteerMessage,
+    this.onPickSteeringImage,
     this.isSubmittingActiveInput = false,
     this.pendingPrompts,
     this.speechInputButton,
@@ -240,6 +242,9 @@ class ChatInputAreaState extends _ChatInputAreaStateBase
 
 abstract class _ChatInputAreaStateBase extends State<ChatInputArea>
     with TickerProviderStateMixin, WidgetsBindingObserver {
+  bool get _canSteerImage => widget.onPickSteeringImage != null &&
+      widget.attachments.length == 1 && widget.attachments.single.isImage;
+
   late ChatComposerStateMachine _composerStateMachine;
   late bool _lastComposerExpansionState;
 

@@ -747,6 +747,7 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
     final itemCursors = _naHistoryItemCursors.putIfAbsent(key, () => {});
     if (!earlierPage && thread is Map) {
       final target = thread['steeringTarget'];
+      runtime.naSteeringSupportsImage = target is Map && target['steerImage'] == true;
       runtime.naSteeringTarget = switch (target) {
         {'sessionId': final String sessionId, 'turnId': final String turnId, 'runId': final String runId}
           when sessionId == thread['id'] => (sessionId: sessionId, turnId: turnId, runId: runId),

@@ -59,6 +59,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Na can add one screenshot with no caption to the running task', (tester) async {
+    final fixture = _ComposerFixture(tester);
+    var sent = 0;
+    const screenshot = ChatInputAttachment(id: 'one', path: '/quote.png', name: 'quote.png', isImage: true);
+    await fixture.pump(isProcessing: true, onSteer: () => sent++, onPickSteeringImage: () {},
+        attachments: [screenshot], independentSendButton: false);
+    await tester.tap(find.byKey(const ValueKey('chat-input-steer-message')));
+    expect(sent, 1);
+    await fixture.pump(isProcessing: true, onSteer: () => sent++, onPickSteeringImage: () {},
+        attachments: [screenshot, screenshot], independentSendButton: false);
+    expect(tester.widget<TextButton>(find.byKey(const ValueKey('chat-input-steer-message'))).onPressed, isNull);
+  });
+
   testWidgets(
     'attachments can queue but cannot be silently discarded by steering',
     (tester) async {
@@ -850,6 +863,7 @@ class _ComposerFixture {
     VoidCallback? onCancel,
     VoidCallback? onQueue,
     VoidCallback? onSteer,
+    VoidCallback? onPickSteeringImage,
     VoidCallback? onCancelEditing,
     List<ChatInputAttachment> attachments = const [],
     ValueChanged<String>? onRemoveAttachment,
@@ -891,6 +905,7 @@ class _ComposerFixture {
                     onCancelTask: onCancel ?? () {},
                     onQueueMessage: onQueue,
                     onSteerMessage: onSteer,
+                    onPickSteeringImage: onPickSteeringImage,
                     onPickImages: onPickImages,
                     onPickAttachment: onPickAttachment,
                     attachments: attachments,

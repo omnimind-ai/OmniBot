@@ -111,6 +111,8 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
       if (receiptRaw != null) {
         final receipt = jsonDecode(receiptRaw) as Map;
         runtime._unconfirmedSteeringInput = (
+          attachments: (receipt['attachments'] as List? ?? const [])
+              .whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList(),
           id: receipt['id'] as String,
           text: receipt['text'] as String,
           sessionId: receipt['sessionId'] as String,
@@ -162,6 +164,7 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
       receipt == null
           ? null
           : {
+              if (receipt.attachments.isNotEmpty) 'attachments': receipt.attachments,
               'id': receipt.id,
               'text': receipt.text,
               'sessionId': receipt.sessionId,
@@ -332,6 +335,7 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
     required String agentId,
     required String text,
     required String requestId,
+    List<Map<String, dynamic>> attachments = const [],
   }) async {
     final runtime = runtimeFor(conversationId: conversationId, mode: mode);
     if (runtime == null || runtime.isSteeringInputPending) return false;
@@ -339,7 +343,11 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
     final sessionId = target?.sessionId ?? runtime.activeAcpSessionId;
     final turnId = target?.turnId ?? runtime.activeAcpTurnId;
     final prior = runtime._unconfirmedSteeringInput;
-    final retrying = prior != null && prior.text == text;
+    if (attachments.isNotEmpty &&
+        (target == null || !runtime.naSteeringSupportsImage || attachments.length != 1 ||
+            attachments.single['isImage'] != true)) return false;
+    final retrying = prior != null && prior.text == text &&
+        jsonEncode(prior.attachments) == jsonEncode(attachments);
     if (prior != null && !retrying) {
       throw StateError(
         _isEnglish
@@ -363,6 +371,7 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
     runtime._unconfirmedSteeringInput = (
       id: effectiveRequestId,
       text: text,
+      attachments: attachments,
       sessionId: sessionId,
       turnId: turnId,
     );
@@ -377,6 +386,7 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
         expectedTurnId: turnId,
         naRunId: target?.runId,
         requestId: effectiveRequestId,
+        attachments: attachments,
         agentId: agentId,
         text: text,
       );

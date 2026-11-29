@@ -26,7 +26,9 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
     final submittedText = (text ?? inputValue.text).trim();
     final attachments = List<ChatInputAttachment>.of(_pendingAttachments);
     if (submittedText.isEmpty && attachments.isEmpty) return;
-    if (steer && attachments.isNotEmpty) return;
+    if (steer && attachments.isNotEmpty &&
+        (!_canSteerNaPrompt || !runtime.naSteeringSupportsImage ||
+            attachments.length != 1 || !attachments.single.isImage)) return;
     if (runtime.isSteeringInputPending) return;
     final targetGeneration = _conversationTargetRequestId;
     final draftMode = _modeState(_activeMode);
@@ -59,11 +61,12 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
             mode: runtime.mode,
             agentId: agentId,
             text: submittedText,
+            attachments: queued.attachments,
             requestId: requestId,
           );
       if (!injected) {
         if (agentId == 'na-cloud') {
-          showToast(LegacyTextLocalizer.isEnglish ? 'This task has ended. Your draft is saved.' : '本轮已结束，文字已保留。');
+          showToast(LegacyTextLocalizer.isEnglish ? 'This task has ended. Your draft is saved.' : '本轮已结束，草稿已保留。');
           return;
         }
         await _runtimeCoordinator.enqueuePrompt(
@@ -144,7 +147,8 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                unconfirmed,
+                [unconfirmed, ?runtime.unconfirmedSteeringImageName]
+                    .where((part) => part.isNotEmpty).join(' · '),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 13, color: palette.textPrimary),

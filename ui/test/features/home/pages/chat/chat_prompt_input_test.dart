@@ -290,6 +290,23 @@ void main() {
     expect(runtime.messages, isEmpty);
   });
 
+  test('one image reaches the same Na run and cannot fall back to text-only steering', () async {
+    final runtime = coordinator.ensureEphemeralRuntime(conversationId: 6210, mode: kChatRuntimeModeAgent);
+    runtime.naSteeringTarget = (sessionId: 'cloud', turnId: 'web:turn', runId: 'run');
+    final images = [{'id': 'img', 'path': '/quote.png', 'name': 'quote.png', 'isImage': true}];
+    Future<bool> send() => coordinator.steerActivePrompt(conversationId: 6210,
+        mode: kChatRuntimeModeAgent, agentId: 'na-cloud', text: '', requestId: 'phone', attachments: images);
+    expect(await send(), isFalse);
+    expect(calls, isEmpty);
+    runtime.naSteeringSupportsImage = true;
+    final accepted = send();
+    await flush();
+    expect(calls.single.arguments['attachments'], images);
+    expect(calls.single.arguments['_meta']['naRunId'], 'run');
+    replies.single.complete({'outcome': 'received'});
+    expect(await accepted, isTrue);
+  });
+
   test('Na history settles a lost POST reply even after the task has ended', () async {
     final runtime = coordinator.ensureRuntime(conversationId: 6203, mode: kChatRuntimeModeAgent,
       conversation: ConversationModel(id: 6203, title: 'Na', status: 0, agentId: 'na-cloud',
