@@ -93,9 +93,14 @@ extension _ChatInputActionSupport on _ChatInputAreaStateBase {
               ? null
               : (_) {
                   if (widget.controller.text.trim().isNotEmpty) {
-                    (widget.isProcessing && widget.onQueueMessage != null
-                        ? widget.onQueueMessage!
-                        : widget.onSendMessage)();
+                    if (widget.isProcessing && widget.onQueueMessage == null &&
+                        widget.onSteerMessage != null) {
+                      if (!widget.isSubmittingActiveInput && widget.attachments.isEmpty) {
+                        widget.onSteerMessage!();
+                      }
+                    } else {
+                      (widget.isProcessing ? widget.onQueueMessage ?? widget.onSendMessage : widget.onSendMessage)();
+                    }
                   } else {
                     widget.onRequestFocus?.call();
                     widget.focusNode.requestFocus();

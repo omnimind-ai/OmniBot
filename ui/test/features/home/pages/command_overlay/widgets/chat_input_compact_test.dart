@@ -46,6 +46,19 @@ void main() {
     },
   );
 
+  testWidgets('cloud-only steering is reachable from the button and keyboard', (tester) async {
+    final fixture = _ComposerFixture(tester);
+    var steered = 0;
+    await fixture.pump(isProcessing: true, onSteer: () => steered++, independentSendButton: false);
+    await tester.enterText(find.byType(TextField), '只看含安装的');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-input-queue-message')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('chat-input-steer-message')));
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    expect(steered, 2);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'attachments can queue but cannot be silently discarded by steering',
     (tester) async {

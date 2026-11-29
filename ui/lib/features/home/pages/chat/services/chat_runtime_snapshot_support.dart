@@ -29,6 +29,7 @@ extension ChatRuntimeSnapshotSupport on ChatConversationRuntimeCoordinator {
         .toSet();
     final incoming = {for (final message in messages) message.id: message};
     for (final existing in runtime.messages) {
+      if (existing.streamMeta?['steerStatus'] != null && incoming.containsKey(existing.id)) continue;
       if (boundTasks.contains(existing.runId) ||
           boundTasks.contains(existing.id) ||
           boundTasks.contains(existing.streamMeta?['parentTaskId'])) {
@@ -38,6 +39,17 @@ extension ChatRuntimeSnapshotSupport on ChatConversationRuntimeCoordinator {
     final merged = incoming.values.toList()
       ..sort((a, b) => b.createAt.compareTo(a.createAt));
     _replaceRuntimeMessagesIfChanged(runtime, merged);
+    final pending = runtime._unconfirmedSteeringInput;
+    if (pending != null && !runtime.isSteeringInputPending &&
+        merged.any((row) => row.streamMeta?['steeringRequestId'] == pending.id &&
+            row.streamMeta?['steerStatus'] != null)) {
+      // Cloud history proves admission even when the POST reply was lost.
+      // Per-key storage writes are ordered ahead of the next submission.
+      runtime._unconfirmedSteeringInput = null;
+      unawaited(_persistSteeringReceipt(runtime).catchError((Object error) {
+        debugPrint('Na steering receipt storage: ${error.runtimeType}');
+      }));
+    }
     _notifyRuntimeListeners();
   }
 

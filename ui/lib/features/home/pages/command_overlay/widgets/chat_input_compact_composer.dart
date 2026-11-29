@@ -154,7 +154,7 @@ extension _ChatInputCompactComposer on _ChatInputAreaComposerMixin {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (widget.pendingPrompts != null) widget.pendingPrompts!,
-            if (widget.isProcessing && widget.onQueueMessage != null)
+            if (widget.isProcessing && (widget.onQueueMessage != null || widget.onSteerMessage != null))
               _buildActivePromptActions(),
             if (widget.attachments.isNotEmpty) ...[
               Padding(
@@ -180,7 +180,7 @@ extension _ChatInputCompactComposer on _ChatInputAreaComposerMixin {
         spacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          TextButton.icon(
+          if (widget.onQueueMessage != null) TextButton.icon(
             key: const ValueKey('chat-input-queue-message'),
             onPressed: enabled && (hasText || widget.attachments.isNotEmpty)
                 ? widget.onQueueMessage

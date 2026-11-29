@@ -1398,7 +1398,7 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
                         focusNode: _inputFocusNode,
                         onRequestFocus: _armComposerLiftIntent,
                         isProcessing:
-                            _isAiResponding &&
+                            (_isAiResponding || _canSteerNaPrompt) &&
                             _editingUserMessageId == null &&
                             !_hasPendingAgentUserInputRequest,
                         onSendMessage: this._handleComposerSendMessage,
@@ -1408,8 +1408,8 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
                           ? () => unawaited(_submitActivePromptInput())
                           : null,
                       onSteerMessage:
-                          _canAcceptActivePromptInput &&
-                              _agentRuntimeStatus.acpCapabilities.steering
+                          _canSteerNaPrompt || (_canAcceptActivePromptInput &&
+                              _agentRuntimeStatus.acpCapabilities.steering)
                           ? () =>
                                 unawaited(_submitActivePromptInput(steer: true))
                           : null,

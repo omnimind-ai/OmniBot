@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:ui/features/home/pages/chat/services/chat_conversation_runtime_coordinator.dart';
 import 'package:ui/models/chat_message_model.dart';
+import 'package:ui/models/conversation_model.dart';
 import 'package:ui/services/storage_service.dart';
 import 'package:ui/services/conversation_service.dart';
 
@@ -270,6 +271,60 @@ void main() {
       expect(runtime.pendingPrompts, isEmpty);
     },
   );
+
+  test('Na can steer a web-originated task with no local prompt reservation', () async {
+    final runtime = coordinator.ensureEphemeralRuntime(conversationId: 6201, mode: kChatRuntimeModeAgent);
+    runtime.naSteeringTarget = (sessionId: 'cloud-session', turnId: 'web:task', runId: 'cloud-run');
+    expect(runtime.hasInFlightTask, isFalse);
+    final result = coordinator.steerActivePrompt(conversationId: 6201, mode: kChatRuntimeModeAgent,
+      agentId: 'na-cloud', text: '按含税总价排序', requestId: 'phone-input');
+    await flush();
+    expect(calls.single.method, '_session/steering');
+    expect(calls.single.arguments['sessionId'], 'cloud-session');
+    expect(calls.single.arguments['_meta']['naRunId'], 'cloud-run');
+    expect(calls.single.arguments['_meta']['expectedTurnId'], 'web:task');
+    replies.single.complete({'outcome': 'received', 'status': 'received'});
+    expect(await result, isTrue);
+    expect(runtime.hasInFlightTask, isFalse);
+    expect(runtime.pendingPrompts, isEmpty);
+    expect(runtime.messages, isEmpty);
+  });
+
+  test('Na history settles a lost POST reply even after the task has ended', () async {
+    final runtime = coordinator.ensureRuntime(conversationId: 6203, mode: kChatRuntimeModeAgent,
+      conversation: ConversationModel(id: 6203, title: 'Na', status: 0, agentId: 'na-cloud',
+        messageCount: 0, createdAt: 1, updatedAt: 1));
+    runtime.naSteeringTarget = (sessionId: 'cloud-session', turnId: 'web:task', runId: 'cloud-run');
+    final result = coordinator.steerActivePrompt(conversationId: 6203, mode: kChatRuntimeModeAgent,
+      agentId: 'na-cloud', text: '按总价排序', requestId: 'phone-input');
+    await flush();
+    final failed = expectLater(result, throwsA(anything));
+    replies.single.completeError(PlatformException(code: 'disconnected'));
+    await failed;
+    expect(runtime.unconfirmedSteeringText, '按总价排序');
+    runtime.naSteeringTarget = null;
+    coordinator.mergeNaHistoryMessages(conversationId: 6203, messages: [
+      ChatMessageModel(id: 'na-steer-one', user: 1, type: 1, createAt: DateTime.now(),
+        content: {'text': '按总价排序'}, streamMeta: {'steeringRequestId': 'phone-input', 'steerStatus': 'unconfirmed'}),
+    ]);
+    await flush();
+    expect(runtime.unconfirmedSteeringText, isNull);
+    expect(runtime.messages.single.streamMeta?['steerStatus'], 'unconfirmed');
+    expect(runtime.pendingPrompts, isEmpty);
+    expect(calls, hasLength(1));
+  });
+
+  test('late Na steering leaves the input with the caller and starts no new turn', () async {
+    final runtime = coordinator.ensureEphemeralRuntime(conversationId: 6202, mode: kChatRuntimeModeAgent);
+    runtime.naSteeringTarget = (sessionId: 'cloud-session', turnId: 'web:task', runId: 'cloud-run');
+    final result = coordinator.steerActivePrompt(conversationId: 6202, mode: kChatRuntimeModeAgent,
+      agentId: 'na-cloud', text: '保留草稿', requestId: 'phone-input');
+    await flush();
+    replies.single.complete({'outcome': 'promptRequired'});
+    expect(await result, isFalse);
+    expect(runtime.pendingPrompts, isEmpty);
+    expect(calls.map((call) => call.method), ['_session/steering']);
+  });
 
   test('uncertain steering retries keep request identity without queuing a second turn', () async {
     final runtime = start(6106);

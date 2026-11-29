@@ -270,6 +270,10 @@ extension _ChatPageUserMessageActions on _ChatPageStateBase {
       await _submitActivePromptInput(text: text);
       return;
     }
+    if (_canSteerNaPrompt) {
+      await _submitActivePromptInput(text: text, steer: true);
+      return;
+    }
     await _sendMessage(text: text);
   }
 

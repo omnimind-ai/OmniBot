@@ -230,6 +230,14 @@ class MessageBubble extends StatelessWidget {
     final linkPreviews = message.linkPreviews;
 
     if (isUserMessage) {
+      final english = Localizations.localeOf(context).languageCode == 'en';
+      final receipt = switch (message.streamMeta?['steerStatus']) {
+        'received' => english ? 'Received' : '已收到',
+        'included' => english ? 'Added to this task' : '已加入本轮',
+        'rejected' => english ? 'Declined by this task' : '本轮未接收',
+        'unconfirmed' => english ? 'Awaiting confirmation' : '补充状态待确认',
+        _ => null,
+      };
       // 用户消息：整块气泡长按触发快捷操作。
       return LayoutBuilder(
         builder: (context, constraints) {
@@ -266,6 +274,7 @@ class MessageBubble extends StatelessWidget {
                     if (text.isNotEmpty) const SizedBox(height: 8),
                     _buildUserAttachmentList(context, attachments),
                   ],
+                  if (receipt != null) Text(receipt, style: Theme.of(context).textTheme.labelSmall),
                   if (linkPreviews.isNotEmpty) ...[
                     if (text.isNotEmpty || attachments.isNotEmpty)
                       const SizedBox(height: 8),

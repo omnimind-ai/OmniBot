@@ -72,6 +72,7 @@ class ChatConversationRuntimeState {
   Future<void>? _promptAdmissionTail;
   int _promptInputGeneration = 0;
   bool isSteeringInputPending = false;
+  ({String sessionId, String turnId, String runId})? naSteeringTarget;
   ({String id, String text, String sessionId, String turnId})?
   _unconfirmedSteeringInput;
 

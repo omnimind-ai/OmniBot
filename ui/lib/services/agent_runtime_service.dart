@@ -1909,6 +1909,7 @@ class AgentRuntimeService {
     required String sessionId,
     required int conversationId,
     required String expectedTurnId,
+    String? naRunId,
     required String requestId,
     required String agentId,
     required String text,
@@ -1922,6 +1923,7 @@ class AgentRuntimeService {
     '_meta': {
       'requestId': requestId,
       'expectedTurnId': expectedTurnId,
+      'naRunId': ?naRunId,
       'steering': {'idleBehavior': 'promptRequired'},
     },
   });
@@ -1932,6 +1934,7 @@ class AgentRuntimeService {
     String? agentId,
     String? promptId,
     String? runId,
+    String? naRunId,
   }) {
     return _invokeMap('session/cancel', {
       if (sessionId != null) 'sessionId': sessionId,
@@ -1939,6 +1942,7 @@ class AgentRuntimeService {
       if (agentId != null) 'agentId': _requiredAgentId(agentId),
       if (promptId != null) 'promptId': promptId,
       if (runId != null && runId.trim().isNotEmpty) 'runId': runId.trim(),
+      'naRunId': ?naRunId,
     });
   }
 

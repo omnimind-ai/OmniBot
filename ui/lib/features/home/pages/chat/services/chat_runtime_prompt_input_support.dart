@@ -335,8 +335,9 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
   }) async {
     final runtime = runtimeFor(conversationId: conversationId, mode: mode);
     if (runtime == null || runtime.isSteeringInputPending) return false;
-    final sessionId = runtime.activeAcpSessionId;
-    final turnId = runtime.activeAcpTurnId;
+    final target = agentId == 'na-cloud' ? runtime.naSteeringTarget : null;
+    final sessionId = target?.sessionId ?? runtime.activeAcpSessionId;
+    final turnId = target?.turnId ?? runtime.activeAcpTurnId;
     final prior = runtime._unconfirmedSteeringInput;
     final retrying = prior != null && prior.text == text;
     if (prior != null && !retrying) {
@@ -355,7 +356,7 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
         'The previous input has not been confirmed. Check the conversation before sending it again.',
       );
     }
-    if (!runtime.hasInFlightTask || sessionId == null || turnId == null)
+    if ((target == null && !runtime.hasInFlightTask) || sessionId == null || turnId == null)
       return false;
     runtime.isSteeringInputPending = true;
     final effectiveRequestId = retrying ? prior.id : requestId;
@@ -374,10 +375,16 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
         conversationId: conversationId,
         sessionId: sessionId,
         expectedTurnId: turnId,
+        naRunId: target?.runId,
         requestId: effectiveRequestId,
         agentId: agentId,
         text: text,
       );
+      if (target != null && result['outcome'] == 'received') {
+        await _writePromptInputStorage('${_promptQueueStorageKey(runtime)}.steering', null);
+        runtime._unconfirmedSteeringInput = null;
+        return true;
+      }
       if (result['outcome'] == 'injected') {
         await _commitSteeringEcho(runtime, effectiveRequestId);
         return true;

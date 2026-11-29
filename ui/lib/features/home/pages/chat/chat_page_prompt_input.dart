@@ -1,6 +1,11 @@
 part of 'chat_page.dart';
 
 extension _ChatPagePromptInput on _ChatPageStateBase {
+  bool get _canSteerNaPrompt =>
+      _activeMode == ChatPageMode.agent && _activeAcpAgentId == 'na-cloud' &&
+      _activeRuntime?.naSteeringTarget != null && _editingUserMessageId == null &&
+      !_hasPendingAgentUserInputRequest;
+
   bool get _canAcceptActivePromptInput =>
       _activeAcpAgentId == _kXiaowanAcpAgentId &&
       _activeMode != ChatPageMode.openclaw &&
@@ -14,7 +19,7 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
     String? text,
   }) async {
     final runtime = _activeRuntime;
-    final sessionId = runtime?.activeAcpSessionId;
+    final sessionId = _canSteerNaPrompt ? runtime?.naSteeringTarget?.sessionId : runtime?.activeAcpSessionId;
     final agentId = _activeAcpAgentId;
     if (runtime == null || sessionId == null || agentId == null) return;
     final inputValue = _messageController.value;
@@ -57,6 +62,10 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
             requestId: requestId,
           );
       if (!injected) {
+        if (agentId == 'na-cloud') {
+          showToast(LegacyTextLocalizer.isEnglish ? 'This task has ended. Your draft is saved.' : '本轮已结束，文字已保留。');
+          return;
+        }
         await _runtimeCoordinator.enqueuePrompt(
           conversationId: runtime.conversationId,
           mode: runtime.mode,

@@ -168,7 +168,8 @@ internal class NaCloudRuntime(
             "remoteEnabled" to false, "protocol" to "http", "activeAgentId" to NA_AGENT_ID,
             "activeAgentName" to "Na", "version" to cachedStatus["version"],
             "error" to (error?.message ?: cachedStatus["executionBlocked"]),
-            "capabilities" to mapOf("cloudModelManaged" to true),
+            "capabilities" to mapOf("cloudModelManaged" to true,
+                "steering" to (connected && (cachedStatus["capabilities"] as? List<*>)?.contains("run_steering") == true)),
         )
     }
 
@@ -267,6 +268,7 @@ internal class NaCloudRuntime(
             "session/load", "session/resume", "session/read" -> mutex.withLock { load(args, create = false) }
             "session/list" -> list()
             "session/prompt" -> prompt(args)
+            "_session/steering" -> steer(args)
             "session/cancel" -> cancel(args)
             "session/close" -> mapOf("ok" to true) // Closing a view never deletes server history.
             else -> error("Na 云端不支持此操作：$method")
@@ -408,7 +410,7 @@ internal class NaCloudRuntime(
         return local
     }
 
-    private suspend fun resolveSession(args: Map<String, Any?>): String? {
+    private suspend fun resolveSession(args: Map<String, Any?>, requireBinding: Boolean = false): String? {
         val local = (args["conversationId"] as? Number)?.toLong()
         if (local != null) {
             if (!historyAccess.canRead(local, connection().prefix))
@@ -418,6 +420,7 @@ internal class NaCloudRuntime(
             if (owner != connection().prefix) throw NaRuntimeException("na_owner_conflict", "session_load")
         }
         val binding = local?.let { bindings.getBindingByConversationId(it) }
+        if (requireBinding && binding == null) throw NaRuntimeException("na_owner_conflict", "session_load")
         val explicit = (args["sessionId"] ?: args["threadId"])?.toString()?.takeIf { it.isNotBlank() }
         // The persisted conversation wins over a stale view's session hint.
         val id = binding?.threadId ?: explicit ?: return null
@@ -565,7 +568,7 @@ internal class NaCloudRuntime(
                         cleanup = { request("DELETE", "/api/files/uploads", uploadOwner) },
                     ) { text ->
                         val body = mapOf("text" to text, "clientMessageId" to cloudReservation,
-                            "clientOriginId" to clientOriginId, "attachmentIds" to attachmentIds) +
+                            "clientOriginId" to clientOriginId, "attachmentIds" to attachmentIds, "allowSteering" to true) +
                             (args["userMessageId"]?.toString()?.takeIf { it.isNotBlank() }?.let { mapOf("clientUserMessageId" to it) } ?: emptyMap())
                         try {
                             request("POST", "/api/conversations/${id.removePrefix(prefix)}/messages", body,
@@ -698,8 +701,54 @@ internal class NaCloudRuntime(
         }
     }
 
+    private suspend fun checkedCloudRun(session: String, runId: String, expectedTurn: String): Map<*, *> {
+        val uuid = UUID.fromString(runId).toString()
+        require(uuid == runId)
+        val run = request("GET", "/api/runs/$uuid")["run"] as? Map<*, *> ?: error("Na 任务不存在。")
+        require(run["conversationId"] == session.removePrefix(connection().prefix) &&
+            naSnapshotTurnId(run, clientOriginId) == expectedTurn) { "Na 任务已变化，请重新打开会话。" }
+        return run
+    }
+
+    private suspend fun steer(args: Map<String, Any?>): Map<String, Any?> {
+        val session = resolveSession(args, requireBinding = true) ?: error("Na 会话不存在。")
+        require(session == args["sessionId"] && args["conversationId"] is Number)
+        val meta = args["_meta"] as? Map<*, *> ?: error("缺少补充消息编号。")
+        val runId = meta["naRunId"] as? String ?: error("缺少 Na 任务编号。")
+        val expected = meta["expectedTurnId"] as? String ?: error("缺少回合编号。")
+        val key = meta["requestId"] as? String ?: error("缺少补充消息编号。")
+        val block = (args["prompt"] as? List<*>)?.singleOrNull() as? Map<*, *>
+        val text = (block?.get("text") as? String)?.trim()
+        require(block?.get("type") == "text" && !text.isNullOrEmpty())
+        val run = checkedCloudRun(session, runId, expected)
+        val cloudKey = naCloudMessageId(clientOriginId, key)
+        val previous = (run["steers"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.find { it["clientMessageId"] == cloudKey }
+        if (previous == null && (run["status"] != "running" || run["steerable"] != true))
+            return mapOf("outcome" to "promptRequired")
+        val message = previous ?: try {
+            request("POST", "/api/runs/$runId/steer", mapOf("text" to text, "clientMessageId" to cloudKey))["message"]
+                as? Map<*, *> ?: error("缺少补充消息回执。")
+        } catch (error: NaRuntimeException) {
+            if (error.statusCode != 409) throw error
+            val latest = checkedCloudRun(session, runId, expected)
+            (latest["steers"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.find { it["clientMessageId"] == cloudKey }
+                ?: if (latest["status"] != "running" || latest["steerable"] != true) return mapOf("outcome" to "promptRequired")
+                else throw error
+        }
+        require(message["clientMessageId"] == cloudKey && message["runId"] == runId && message["text"] == text)
+        cn.com.omnimind.bot.webchat.FlutterChatSyncBridge.dispatchNaCloudHistoryChanged(connection().prefix)
+        return mapOf("outcome" to "received", "status" to message["steerStatus"])
+    }
+
     private suspend fun cancel(args: Map<String, Any?>): Map<String, Any?> {
-        val id = resolveSession(args) ?: return mapOf("ok" to true)
+        val observed = args["naRunId"] as? String
+        val id = resolveSession(args, requireBinding = observed != null) ?: return mapOf("ok" to true)
+        if (observed != null) {
+            require(args["sessionId"] == id && args["conversationId"] is Number)
+            checkedCloudRun(id, observed, args["promptId"] as? String ?: error("缺少回合编号。"))
+            request("POST", "/api/runs/$observed/cancel", emptyMap())
+            return mapOf("ok" to true, "sessionId" to id)
+        }
         val run = activeRuns[id]
         if (run != null) request("POST", "/api/runs/$run/cancel", emptyMap())
         else if (prompts.entries.any { it.key.startsWith("$id/") && !it.value.isCompleted }) cancelPending.add(id)
@@ -847,8 +896,11 @@ internal class NaItemProjection(private val turnId: String) {
  */
 internal fun naThreadSnapshot(sessionId: String, response: Map<String, Any?>, clientOriginId: String? = null): Map<String, Any?> {
     val conversation = response["conversation"] as? Map<*, *> ?: emptyMap<Any, Any>()
+    var steeringTarget: Map<String, Any?>? = null
     val turns = (response["runs"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.map { run ->
         val turnId = naSnapshotTurnId(run, clientOriginId)
+        if (run["status"] == "running" && run["steerable"] == true && run["id"] is String)
+            steeringTarget = mapOf("sessionId" to sessionId, "turnId" to turnId, "runId" to run["id"])
         val items = mutableListOf<Map<String, Any?>>(mapOf("id" to "$turnId-user", "type" to "userMessage",
             "content" to listOf(mapOf("type" to "text", "text" to (run["userText"] ?: run["input"]))), "createdAt" to run["createdAt"],
             "attachments" to naHistoryAttachments(sessionId, run["attachments"]),
@@ -862,6 +914,18 @@ internal fun naThreadSnapshot(sessionId: String, response: Map<String, Any?>, cl
                 else mapOf("sessionId" to sessionId, "turnId" to turnId, "toolCallId" to itemId)
             items += item.entries.associate { it.key.toString() to it.value } + ("id" to itemId) + identity
         }
+        val steers = (run["steers"] as? List<*>)?.filterIsInstance<Map<*, *>>().orEmpty()
+        for (message in steers.asReversed()) {
+            val messageId = message["id"] as? String ?: continue
+            val text = message["text"] as? String ?: continue
+            val after = message["afterItemId"]?.let { "$turnId-$it" }
+            val index = if (after == null) 1 else items.indexOfLast { it["id"] == after }.let { if (it < 0) 1 else it + 1 }
+            val key = message["clientMessageId"] as? String
+            items.add(index, mapOf("id" to "na-steer-$messageId", "type" to "userMessage",
+                "content" to listOf(mapOf("type" to "text", "text" to text)), "createdAt" to message["createdAt"],
+                "hostMessageId" to "na-steer-$messageId", "steerStatus" to message["steerStatus"],
+                "steeringRequestId" to key?.takeIf { clientOriginId != null && it.startsWith("$clientOriginId:") }?.substringAfter(':')))
+        }
         mapOf("id" to turnId, "status" to run["status"], "startedAt" to run["createdAt"], "items" to items,
             "stopReason" to when (run["status"]) {
                 "completed" -> "end_turn"
@@ -872,7 +936,7 @@ internal fun naThreadSnapshot(sessionId: String, response: Map<String, Any?>, cl
     } ?: emptyList()
     return mapOf("id" to sessionId, "agentId" to NA_AGENT_ID, "agentName" to "Na", "title" to conversation["title"],
         "updatedAt" to conversation["updatedAt"],
-        "turns" to turns, "eventCursor" to response["eventCursor"],
+        "turns" to turns, "eventCursor" to response["eventCursor"], "steeringTarget" to steeringTarget,
         "runDetailsMayBeTruncated" to response["runDetailsMayBeTruncated"],
         "nextRunCursor" to response["nextRunCursor"], "hasMoreRuns" to response["hasMoreRuns"])
 }
