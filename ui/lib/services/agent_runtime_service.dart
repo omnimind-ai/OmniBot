@@ -1304,8 +1304,14 @@ class AgentRuntimeService {
     );
   }
 
-  static Future<Map<String, dynamic>> testAgent(String agentId) {
-    return _invokeMap('agent/test', {'agentId': agentId.trim()});
+  static Future<Map<String, dynamic>> testAgent(
+    String agentId, {
+    bool readOnly = false,
+  }) {
+    return _invokeMap('agent/test', {
+      'agentId': agentId.trim(),
+      if (readOnly) 'readOnly': true,
+    });
   }
 
   static Future<Map<String, dynamic>> prepareAgent(
@@ -1909,10 +1915,13 @@ class AgentRuntimeService {
     required String sessionId,
     required int conversationId,
     required String expectedTurnId,
+    String? naRunId,
     required String requestId,
     required String agentId,
     required String text,
+    List<Map<String, dynamic>> attachments = const [],
   }) => _invokeMap('_session/steering', {
+    if (attachments.isNotEmpty) 'attachments': attachments,
     'sessionId': sessionId,
     'conversationId': conversationId,
     'agentId': agentId,
@@ -1922,6 +1931,7 @@ class AgentRuntimeService {
     '_meta': {
       'requestId': requestId,
       'expectedTurnId': expectedTurnId,
+      'naRunId': ?naRunId,
       'steering': {'idleBehavior': 'promptRequired'},
     },
   });
@@ -1932,6 +1942,7 @@ class AgentRuntimeService {
     String? agentId,
     String? promptId,
     String? runId,
+    String? naRunId,
   }) {
     return _invokeMap('session/cancel', {
       if (sessionId != null) 'sessionId': sessionId,
@@ -1939,6 +1950,7 @@ class AgentRuntimeService {
       if (agentId != null) 'agentId': _requiredAgentId(agentId),
       if (promptId != null) 'promptId': promptId,
       if (runId != null && runId.trim().isNotEmpty) 'runId': runId.trim(),
+      'naRunId': ?naRunId,
     });
   }
 

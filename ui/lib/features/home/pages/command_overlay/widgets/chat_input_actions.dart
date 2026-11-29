@@ -92,10 +92,15 @@ extension _ChatInputActionSupport on _ChatInputAreaStateBase {
           onSubmitted: useKeyboardNewline
               ? null
               : (_) {
-                  if (widget.controller.text.trim().isNotEmpty) {
-                    (widget.isProcessing && widget.onQueueMessage != null
-                        ? widget.onQueueMessage!
-                        : widget.onSendMessage)();
+                  if (widget.controller.text.trim().isNotEmpty || _canSteerImage) {
+                    if (widget.isProcessing && widget.onQueueMessage == null &&
+                        widget.onSteerMessage != null) {
+                      if (!widget.isSubmittingActiveInput && (widget.attachments.isEmpty || _canSteerImage)) {
+                        widget.onSteerMessage!();
+                      }
+                    } else {
+                      (widget.isProcessing ? widget.onQueueMessage ?? widget.onSendMessage : widget.onSendMessage)();
+                    }
                   } else {
                     widget.onRequestFocus?.call();
                     widget.focusNode.requestFocus();

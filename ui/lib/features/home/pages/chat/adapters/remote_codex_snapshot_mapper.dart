@@ -448,6 +448,8 @@ List<ChatMessageModel> _remoteCodexMessagesFromThreadResponse(
     if (rawItems.isEmpty) {
       continue;
     }
+    final hasNaSteering = agentId == 'na-cloud' && rawItems.any((item) => item['steerStatus'] != null);
+    var previousItemTime = turnStartedAt - 1;
     for (var itemIndex = 0; itemIndex < rawItems.length; itemIndex += 1) {
       final item = rawItems[itemIndex];
       final itemType = canonicalAgentItemType(_asAgentString(item['type']));
@@ -456,16 +458,14 @@ List<ChatMessageModel> _remoteCodexMessagesFromThreadResponse(
           _asAgentString(item['callId']) ??
           _asAgentString(item['call_id']) ??
           '$turnId-${_remoteCodexStableItemKey(item)}';
-      final createdAt = DateTime.fromMillisecondsSinceEpoch(
-        (_remoteCodexTimeValueMs(
-                  item['createdAt'] ??
-                      item['created_at'] ??
-                      item['startedAt'] ??
-                      item['started_at'],
-                ) ??
-                turnStartedAt) +
-            itemIndex,
+      final itemTime = _remoteCodexTimeValueMs(
+        item['createdAt'] ?? item['created_at'] ?? item['startedAt'] ?? item['started_at'],
       );
+      var time = (itemTime ?? turnStartedAt) + itemIndex;
+      // Na keeps item order even when a tool or reply has no timestamp of its own.
+      if (hasNaSteering && time <= previousItemTime) time = previousItemTime + 1;
+      previousItemTime = time;
+      final createdAt = DateTime.fromMillisecondsSinceEpoch(time);
       if (itemType == 'userMessage') {
         // The host session/load boundary already imported legacy content and images.
         final text = item['content'] as String? ?? '';
@@ -489,6 +489,9 @@ List<ChatMessageModel> _remoteCodexMessagesFromThreadResponse(
             createAt: createdAt,
             streamMeta: {
               'parentTaskId': turnId,
+              if (item['steerStatus'] is String) 'steerStatus': item['steerStatus'],
+              if (item['steerStatus'] is String && item['steeringRequestId'] is String)
+                'steeringRequestId': item['steeringRequestId'],
               if (item['legacyHostMessageId'] is String)
                 'legacyHostMessageId': item['legacyHostMessageId'],
             },

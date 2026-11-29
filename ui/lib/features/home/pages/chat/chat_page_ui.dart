@@ -1398,7 +1398,7 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
                         focusNode: _inputFocusNode,
                         onRequestFocus: _armComposerLiftIntent,
                         isProcessing:
-                            _isAiResponding &&
+                            (_isAiResponding || _canSteerNaPrompt) &&
                             _editingUserMessageId == null &&
                             !_hasPendingAgentUserInputRequest,
                         onSendMessage: this._handleComposerSendMessage,
@@ -1407,9 +1407,12 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
                       onQueueMessage: _canAcceptActivePromptInput
                           ? () => unawaited(_submitActivePromptInput())
                           : null,
+                      onPickSteeringImage: _canSteerNaPrompt && _activeRuntime!.naSteeringSupportsImage
+                          ? () => _pickAttachments(type: FileType.image)
+                          : null,
                       onSteerMessage:
-                          _canAcceptActivePromptInput &&
-                              _agentRuntimeStatus.acpCapabilities.steering
+                          _canSteerNaPrompt || (_canAcceptActivePromptInput &&
+                              _agentRuntimeStatus.acpCapabilities.steering)
                           ? () =>
                                 unawaited(_submitActivePromptInput(steer: true))
                           : null,

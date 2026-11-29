@@ -746,6 +746,13 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
     if (!earlierPage && cursor != null) _naHistoryLatestCursors[key] = cursor;
     final itemCursors = _naHistoryItemCursors.putIfAbsent(key, () => {});
     if (!earlierPage && thread is Map) {
+      final target = thread['steeringTarget'];
+      runtime.naSteeringSupportsImage = target is Map && target['steerImage'] == true;
+      runtime.naSteeringTarget = switch (target) {
+        {'sessionId': final String sessionId, 'turnId': final String turnId, 'runId': final String runId}
+          when sessionId == thread['id'] => (sessionId: sessionId, turnId: turnId, runId: runId),
+        _ => null,
+      };
       final updatedAt = _remoteCodexTimeValueMs(thread['updatedAt']);
       if (updatedAt != null)
         runtime.conversation = conversation!.copyWith(updatedAt: updatedAt);

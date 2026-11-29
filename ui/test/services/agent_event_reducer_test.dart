@@ -4956,6 +4956,34 @@ diff --git a/lib/main.dart b/lib/main.dart
     expect((cardData['diffText'] ?? '').toString(), contains('diff --git'));
   });
 
+  test('Na snapshot updates the same user receipt and keeps the subsequent answer after it', () {
+    List<ChatMessageModel> snapshot(String status) => chat.remoteCodexMessagesFromThreadResponseForTesting({
+      'thread': {
+        'id': 'cloud-session', 'agentId': 'na-cloud',
+        'turns': [{
+          'id': 'web:task', 'status': 'running', 'startedAt': '2026-11-23T00:00:00Z',
+          'items': [
+            {'id': 'original', 'type': 'userMessage', 'content': '比较五份报价'},
+            {'id': 'progress', 'type': 'agentMessage', 'text': '已读三份'},
+            {'id': 'followup', 'hostMessageId': 'na-steer-one', 'type': 'userMessage', 'content': '按总价排序',
+             'createdAt': '2026-11-23T00:01:00Z', 'steerStatus': status, 'steeringRequestId': 'one'},
+            {'id': 'answer', 'type': 'agentMessage', 'text': '最后的排序'},
+          ],
+        }],
+      },
+    });
+    final received = snapshot('received');
+    final first = received.singleWhere((m) => m.id == 'na-steer-one');
+    expect(first.streamMeta?['steeringRequestId'], 'one');
+    expect(first.streamMeta?['steerStatus'], 'received');
+    final merged = mergeRemoteCodexSnapshotMessagesForTesting(snapshotMessages: snapshot('included'),
+      existingMessages: received, activeTaskId: 'web:task', isAiResponding: true, partialHistory: true);
+    final receipt = merged.singleWhere((m) => m.id == 'na-steer-one');
+    expect(receipt.streamMeta?['steerStatus'], 'included');
+    expect(receipt.streamMeta?['steeringRequestId'], 'one');
+    expect(merged.singleWhere((m) => m.text == '最后的排序').createAt.isAfter(receipt.createAt), isTrue);
+  });
+
   test('hydrates historical hunk-only file changes as diff cards', () {
     final messages = remoteCodexMessagesFromThreadResponseForTesting({
       'thread': {

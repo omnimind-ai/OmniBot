@@ -1,6 +1,11 @@
 part of 'chat_page.dart';
 
 extension _ChatPagePromptInput on _ChatPageStateBase {
+  bool get _canSteerNaPrompt =>
+      _activeMode == ChatPageMode.agent && _activeAcpAgentId == 'na-cloud' &&
+      _activeRuntime?.naSteeringTarget != null && _editingUserMessageId == null &&
+      !_hasPendingAgentUserInputRequest;
+
   bool get _canAcceptActivePromptInput =>
       _activeAcpAgentId == _kXiaowanAcpAgentId &&
       _activeMode != ChatPageMode.openclaw &&
@@ -14,14 +19,16 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
     String? text,
   }) async {
     final runtime = _activeRuntime;
-    final sessionId = runtime?.activeAcpSessionId;
+    final sessionId = _canSteerNaPrompt ? runtime?.naSteeringTarget?.sessionId : runtime?.activeAcpSessionId;
     final agentId = _activeAcpAgentId;
     if (runtime == null || sessionId == null || agentId == null) return;
     final inputValue = _messageController.value;
     final submittedText = (text ?? inputValue.text).trim();
     final attachments = List<ChatInputAttachment>.of(_pendingAttachments);
     if (submittedText.isEmpty && attachments.isEmpty) return;
-    if (steer && attachments.isNotEmpty) return;
+    if (steer && attachments.isNotEmpty &&
+        (!_canSteerNaPrompt || !runtime.naSteeringSupportsImage ||
+            attachments.length != 1 || !attachments.single.isImage)) return;
     if (runtime.isSteeringInputPending) return;
     final targetGeneration = _conversationTargetRequestId;
     final draftMode = _modeState(_activeMode);
@@ -54,9 +61,14 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
             mode: runtime.mode,
             agentId: agentId,
             text: submittedText,
+            attachments: queued.attachments,
             requestId: requestId,
           );
       if (!injected) {
+        if (agentId == 'na-cloud') {
+          showToast(LegacyTextLocalizer.isEnglish ? 'This task has ended. Your draft is saved.' : '本轮已结束，草稿已保留。');
+          return;
+        }
         await _runtimeCoordinator.enqueuePrompt(
           conversationId: runtime.conversationId,
           mode: runtime.mode,
@@ -135,7 +147,8 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(
-                unconfirmed,
+                [unconfirmed, ?runtime.unconfirmedSteeringImageName]
+                    .where((part) => part.isNotEmpty).join(' · '),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 13, color: palette.textPrimary),

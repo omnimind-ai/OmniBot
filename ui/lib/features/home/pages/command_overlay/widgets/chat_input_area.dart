@@ -145,6 +145,7 @@ class ChatInputArea extends StatefulWidget {
   final VoidCallback onCancelTask;
   final VoidCallback? onQueueMessage;
   final VoidCallback? onSteerMessage;
+  final VoidCallback? onPickSteeringImage;
   final bool isSubmittingActiveInput;
   final Widget? pendingPrompts;
   final Widget? speechInputButton;
@@ -194,6 +195,7 @@ class ChatInputArea extends StatefulWidget {
     required this.onCancelTask,
     this.onQueueMessage,
     this.onSteerMessage,
+    this.onPickSteeringImage,
     this.isSubmittingActiveInput = false,
     this.pendingPrompts,
     this.speechInputButton,

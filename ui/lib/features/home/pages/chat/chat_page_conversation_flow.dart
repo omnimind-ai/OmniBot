@@ -1568,6 +1568,16 @@ mixin _ChatPageConversationFlowMixin on _ChatPageStateBase {
   void _onCancelTask() {
     try {
       if (_activeConversationMode == ChatPageMode.agent) {
+        final target = _activeRuntime?.naSteeringTarget;
+        if (_canSteerNaPrompt && target != null && _activeRuntime?.hasInFlightTask != true) {
+          unawaited(AgentRuntimeService.cancelPrompt(
+            sessionId: target.sessionId, conversationId: _currentConversationId,
+            promptId: target.turnId, naRunId: target.runId, agentId: 'na-cloud',
+          ).then<void>((_) {}, onError: (Object error) {
+            if (mounted) showToast(formatAgentRuntimeErrorForUser(error), type: ToastType.error);
+          }));
+          return;
+        }
         // ACP owns the terminal transition. Do not unregister the task or
         // manufacture a cancelled message here: doing so makes the event
         // reducer reject the real turn/completed notification and leaves the

@@ -115,6 +115,35 @@ class NaHistorySyncTest {
         assertEquals("123-user", originalUser["legacyHostMessageId"])
     }
 
+    @Test fun foreignActiveRunProjectsAnAddressableTurnAndStableOrderedSteeringReceipts() {
+        val run = mapOf("id" to "run", "clientMessageId" to "web:task", "clientOriginId" to "web",
+            "input" to "五份报价", "status" to "running", "steerable" to true, "steerImage" to true,
+            "items" to listOf(mapOf("id" to "progress", "type" to "agent_message", "text" to "已读三份"),
+                mapOf("id" to "final", "type" to "agent_message", "text" to "已排序")))
+        fun receipt(id: String, status: String, origin: String) = mapOf("id" to id, "text" to id,
+            "clientMessageId" to "$origin:$id", "steerStatus" to status, "afterItemId" to "progress")
+        fun snapshot(status: String, active: Boolean): Map<String, Any?> {
+            val updated = run + mapOf("status" to if (active) "running" else "completed",
+                "steers" to listOf(receipt("one", status, "phone"), receipt("two", "received", "other")))
+            return naThreadSnapshot("session", mapOf("runs" to listOf(updated)), "phone")
+        }
+        val active = snapshot("received", true)
+        assertEquals(mapOf("sessionId" to "session", "turnId" to "web:task", "runId" to "run", "steerImage" to true), active["steeringTarget"])
+        val finished = snapshot("included", false)
+        assertNull(finished["steeringTarget"])
+        fun items(snapshot: Map<String, Any?>) =
+            (((snapshot["turns"] as List<*>).single() as Map<*, *>)["items"] as List<*>).filterIsInstance<Map<*, *>>()
+        assertEquals(listOf("web:task-user", "web:task-progress", "na-steer-one", "na-steer-two", "web:task-final"),
+            items(active).map { it["id"] })
+        assertEquals(items(active).map { it["id"] }, items(finished).map { it["id"] })
+        assertEquals("included", items(finished)[2]["steerStatus"])
+        assertEquals("one", items(finished)[2]["steeringRequestId"])
+        assertNull(items(finished)[3]["steeringRequestId"])
+        val normalized = RemoteHistoryCompatibility.normalizeResponse(finished)
+        assertEquals("one", items(normalized)[2]["content"])
+        assertEquals("included", items(normalized)[2]["steerStatus"])
+    }
+
     @Test fun cloudListMetadataUsesServerTimeAndBoundsThePreview() {
         val row = mapOf("updatedAt" to "2026-11-04T01:02:03Z", "messageCount" to 12, "lastMessage" to "x".repeat(2000))
         val metadata = naConversationListMetadata(row)!!

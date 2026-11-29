@@ -5,8 +5,10 @@ import cn.com.omnimind.bot.agent.AgentConversationHistoryRepository
 import cn.com.omnimind.bot.agent.AgentTextSanitizer
 import cn.com.omnimind.bot.agent.resolveAgentToolPayloadStatus
 import cn.com.omnimind.bot.agent.runtime.AgentRuntimeManager
+import cn.com.omnimind.bot.agent.runtime.NA_AGENT_ID
 import cn.com.omnimind.bot.agent.runtime.NaConversationAccess
 import com.google.gson.Gson
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +16,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -67,6 +70,7 @@ private data class WebAgentRunState(
     val conversationMode: String,
     val createdAt: Long,
     val finished: AtomicBoolean = AtomicBoolean(false),
+    val firstNaUpdate: CompletableDeferred<Unit> = CompletableDeferred(),
     var threadId: String? = null,
     var turnId: String? = null,
     var agentId: String? = null,
@@ -76,6 +80,11 @@ private data class WebAgentRunState(
     val reasoningEntries: LinkedHashMap<String, WebAgentTextEntryState> = linkedMapOf(),
     val toolEntries: LinkedHashMap<String, WebAgentToolEntryState> = linkedMapOf()
 )
+
+private sealed interface WebAgentDelivery {
+    data class Update(val event: Map<String, Any?>) : WebAgentDelivery
+    data class PromptResult(val state: WebAgentRunState, val error: String?) : WebAgentDelivery
+}
 
 internal class WebAgentRunBridge(
     context: Context,
@@ -87,7 +96,7 @@ internal class WebAgentRunBridge(
     private val historyAccess = NaConversationAccess(appContext)
     private val gson = Gson()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val events = Channel<Map<String, Any?>>(Channel.UNLIMITED)
+    private val events = Channel<WebAgentDelivery>(Channel.UNLIMITED)
     // Admission is a conversation-level invariant. A concurrent HTTP retry
     // must not replace a still-running state after observing a finished one.
     // This lock covers only map admission, never ACP execution.
@@ -100,10 +109,16 @@ internal class WebAgentRunBridge(
     init {
         manager.setSupplementalEventListener(
             key = "webchat"
-        ) { event -> events.trySend(event) }
+        ) { event -> events.trySend(WebAgentDelivery.Update(event)) }
         scope.launch {
-            for (event in events) {
-                handleEvent(event)
+            for (delivery in events) {
+                when (delivery) {
+                    is WebAgentDelivery.Update -> handleEvent(delivery.event)
+                    is WebAgentDelivery.PromptResult -> {
+                        if (delivery.error == null) finishSuccessfully(delivery.state)
+                        else finishWithError(delivery.state, delivery.error)
+                    }
+                }
             }
         }
     }
@@ -172,6 +187,20 @@ internal class WebAgentRunBridge(
                 effort = effort,
                 conversationMode = state.conversationMode
             )
+            if (state.agentId == NA_AGENT_ID) {
+                return startWebNaPrompt(
+                    scope, taskId, arguments, state.firstNaUpdate,
+                    call = { method, params -> normalizeMap(manager.handleMethod(method, params)) },
+                    bind = { sessionId -> bindServerIds(state, sessionId, taskId) },
+                    finish = { failure ->
+                        // Native updates use the main looper. Queue the prompt result
+                        // behind them so the final message reaches history first.
+                        withContext(Dispatchers.Main) {
+                            events.send(WebAgentDelivery.PromptResult(state, failure))
+                        }
+                    },
+                )
+            }
             val response = normalizeMap(
                 manager.handleMethod("session/prompt", arguments)
             )
@@ -222,6 +251,10 @@ internal class WebAgentRunBridge(
             return
         }
         bindServerIds(state, threadId, turnId)
+        if (state.agentId == NA_AGENT_ID && event["method"] == "session/update" &&
+            event["sessionId"] == state.threadId && turnId == state.taskId) {
+            state.firstNaUpdate.complete(Unit)
+        }
         state.agentId = event.readString("agentId") ?: state.agentId
         state.agentName = event.readString("agentName") ?: state.agentName
 
