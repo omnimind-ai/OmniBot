@@ -639,8 +639,14 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
       var catalogReads = 0;
+      var healthChecks = 0;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(agentRuntimeChannel, (call) async {
+            if (call.method == 'agent/test') {
+              expect(call.arguments['readOnly'], isTrue);
+              healthChecks++;
+              return {'ok': true, 'connected': true};
+            }
             if (call.method != 'agent/list') return null;
             catalogReads++;
             return {
@@ -695,7 +701,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(catalogReads, 1);
+      expect(healthChecks, 1);
+      expect(catalogReads, 2); // Initial catalog and the verified native status.
       for (final scenario in [
         (
           id: 'na-cloud',
