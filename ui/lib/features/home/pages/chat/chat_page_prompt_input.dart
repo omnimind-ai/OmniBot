@@ -1,6 +1,31 @@
 part of 'chat_page.dart';
 
 extension _ChatPagePromptInput on _ChatPageStateBase {
+  void _showSharedTaskChanged() => showToast(LegacyTextLocalizer.isEnglish
+      ? 'The selected task has changed. Your screenshot is still in the draft.'
+      : '所选任务状态已变化，截图已保留在草稿里。');
+
+  Widget? _naMaterialBanner() {
+    final shared = _currentSharedNaTask;
+    final waiting = _activeAcpAgentId == 'na-cloud' ? _activeRuntime?.naAwaitingMaterial : null;
+    if (shared == null && waiting == null) return null;
+    final english = LegacyTextLocalizer.isEnglish;
+    if (shared == null) return ListTile(dense: true, leading: const Icon(Icons.hourglass_empty),
+        title: Text(english ? 'Waiting for material' : '等你补材料'), subtitle: Text(waiting!.note));
+    final current = _shareOwner == AssistsMessageService.conversationVisibilityRevision &&
+        (shared.waiting ? waiting?.runId : _activeRuntime?.naSteeringTarget?.runId) == shared.runId;
+    return ListTile(dense: true, leading: const Icon(Icons.image_outlined),
+      title: Text(shared.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(current ? (english ? 'Review the screenshot before sending.' : '确认截图后发送给这个任务。')
+          : (english ? 'The task changed. The screenshot is in your draft.' : '任务状态已变化，截图保留在草稿中。')),
+      trailing: TextButton(
+        onPressed: current ? () => unawaited(_sendMessage()) :
+            () => setState(() { _sharedNaTask = null; _sharedImageId = null; }),
+        child: Text(current ? (english ? 'Send' : '确认补充') : (english ? 'Keep draft' : '转为普通草稿')),
+      ),
+    );
+  }
+
   bool get _canSteerNaPrompt =>
       _activeMode == ChatPageMode.agent && _activeAcpAgentId == 'na-cloud' &&
       _activeRuntime?.naSteeringTarget != null && _editingUserMessageId == null &&
@@ -19,6 +44,13 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
     String? text,
   }) async {
     final runtime = _activeRuntime;
+    final shared = _currentSharedNaTask;
+    if (shared != null && (!steer || shared.waiting ||
+        _shareOwner != AssistsMessageService.conversationVisibilityRevision ||
+        runtime?.naSteeringTarget?.runId != shared.runId)) {
+      _showSharedTaskChanged();
+      return;
+    }
     final sessionId = _canSteerNaPrompt ? runtime?.naSteeringTarget?.sessionId : runtime?.activeAcpSessionId;
     final agentId = _activeAcpAgentId;
     if (runtime == null || sessionId == null || agentId == null) return;

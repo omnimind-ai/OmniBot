@@ -54,8 +54,7 @@ class AppStateChannel {
                     result.error("INVALID_CONTEXT", "Context is null", null)
                     return
                 }
-                SharedOpenDraftStore.clearPending(appContext)
-                result.success(true)
+                result.success(SharedOpenDraftStore.clearPending(appContext, call.argument<String>("requestKey")))
             }
             "getSharedOpenMode" -> {
                 val appContext = context?.applicationContext

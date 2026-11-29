@@ -746,6 +746,10 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
     if (!earlierPage && cursor != null) _naHistoryLatestCursors[key] = cursor;
     final itemCursors = _naHistoryItemCursors.putIfAbsent(key, () => {});
     if (!earlierPage && thread is Map) {
+      runtime.naAwaitingMaterial = switch (thread['awaitingMaterial']) {
+        {'runId': final String runId, 'note': final String note} => (runId: runId, note: note),
+        _ => null,
+      };
       final target = thread['steeringTarget'];
       runtime.naSteeringSupportsImage = target is Map && target['steerImage'] == true;
       runtime.naSteeringTarget = switch (target) {
@@ -1375,26 +1379,33 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
   Future<ConversationThreadTarget> _overrideTargetWithSharedDraftIfNeeded(
     ConversationThreadTarget target,
   ) async {
-    if (target.mode != ConversationMode.normal) {
+    // Native share routes use the legacy "normal" spelling, which the router
+    // canonicalizes to Agent before the chat page receives this target.
+    final keyedShareRoute = target.isNewConversation && target.fromNativeRoute &&
+        target.mode == ConversationMode.agent && target.requestKey != null;
+    if (!keyedShareRoute && target.mode != ConversationMode.normal) {
       return target;
     }
-    final staged = _activeStagedSharedOpenDraft();
-    if (staged != null && staged.hasContent) {
-      return ConversationThreadTarget.newConversation(
-        mode: ConversationMode.agent,
-        agentId: _kXiaowanAcpAgentId,
-        fromNativeRoute: true,
-        requestKey: staged.requestKey,
-      );
-    }
-
     final payload = await SharedOpenDraftService.getPendingDraft();
     if (payload == null || !payload.hasContent) {
       return target;
     }
-    _stagedSharedOpenDraft = payload;
-    _stagedSharedOpenDraftExpiresAt =
-        DateTime.now().millisecondsSinceEpoch + 5000;
+    if (target.requestKey != null && target.requestKey != payload.requestKey) return target;
+    if (_stagedSharedOpenDraft?.requestKey != payload.requestKey) {
+      _stagedSharedOpenDraft = payload;
+      _sharedNaTask = null;
+      _shareOwner = AssistsMessageService.conversationVisibilityRevision;
+      _shareChoice = null;
+    }
+    if (payload.attachments.length == 1 && payload.attachments.single.isImage &&
+        payload.attachments.single.sendToModel) {
+      final task = await (_shareChoice ??= _chooseSharedNaTask(payload.requestKey));
+      if (_stagedSharedOpenDraft?.requestKey != payload.requestKey) return target;
+      if (task != null && _shareOwner == AssistsMessageService.conversationVisibilityRevision) {
+        _sharedNaTask = task;
+        return task.target(requestKey: payload.requestKey);
+      }
+    }
     return ConversationThreadTarget.newConversation(
       mode: ConversationMode.agent,
       agentId: _kXiaowanAcpAgentId,
@@ -1403,13 +1414,26 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
     );
   }
 
+  Future<NaContinuableTask?> _chooseSharedNaTask(String key) async {
+    try {
+      final tasks = (await NaContinuableTask.list()).where((task) => task.acceptsImage).toList();
+      if (!mounted || tasks.isEmpty || _stagedSharedOpenDraft?.requestKey != key ||
+          _shareOwner != AssistsMessageService.conversationVisibilityRevision) return null;
+      return await chooseNaTask(context, tasks, sharing: true);
+    } on Exception {
+      return null;
+    }
+  }
+
   Future<void> _applyStagedSharedDraftIfNeeded(
     ConversationThreadTarget target,
   ) async {
-    final payload = _activeStagedSharedOpenDraft();
+    final payload = _stagedSharedOpenDraft;
     if (payload == null ||
         !payload.hasContent ||
-        !target.isNewConversation ||
+        target.requestKey != payload.requestKey ||
+        (!target.isNewConversation && (_sharedNaTask?.sessionId != target.agentSessionId ||
+            _shareOwner != AssistsMessageService.conversationVisibilityRevision)) ||
         (target.mode != ConversationMode.agent &&
             target.mode != ConversationMode.normal)) {
       return;
@@ -1436,6 +1460,7 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
       return;
     }
     setState(() {
+      if (_sharedNaTask != null) _sharedImageId = attachments.single.id;
       _modeState(targetPageMode).draftMessage = payload.text ?? '';
       _modeState(targetPageMode).pendingAttachments
         ..clear()
@@ -1444,22 +1469,9 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
     if (_activeConversationMode == targetPageMode) {
       _applyDraftForConversationMode(targetPageMode);
     }
-    await SharedOpenDraftService.clearPendingDraft();
-  }
-
-  SharedOpenDraftPayload? _activeStagedSharedOpenDraft() {
-    final payload = _stagedSharedOpenDraft;
-    final expiresAt = _stagedSharedOpenDraftExpiresAt;
-    if (payload == null) {
-      return null;
-    }
-    if (expiresAt != null &&
-        DateTime.now().millisecondsSinceEpoch > expiresAt) {
-      _stagedSharedOpenDraft = null;
-      _stagedSharedOpenDraftExpiresAt = null;
-      return null;
-    }
-    return payload;
+    _stagedSharedOpenDraft = null;
+    _shareChoice = null;
+    await SharedOpenDraftService.clearPendingDraft(requestKey: payload.requestKey);
   }
 
   @override

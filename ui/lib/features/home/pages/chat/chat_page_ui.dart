@@ -1435,7 +1435,7 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
                                 _onPopupVisibilityChanged(visible);
                               },
                             )
-                          : null,
+                          : _naMaterialBanner(),
                       onTerminalTap: _showLocalTerminalActions
                           ? _handleTerminalToolTap
                           : null,

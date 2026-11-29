@@ -98,17 +98,13 @@ object SharedOpenDraftStore {
         }
 
         val draft = SharedOpenDraft(
-            requestKey = now.toString(),
+            requestKey = UUID.randomUUID().toString(),
             text = normalizedText,
             attachments = attachments,
             createdAt = now,
         )
 
-        prefs(context)
-            .edit()
-            .putString(KEY_PENDING_DRAFT, draft.toJson().toString())
-            .apply()
-        return draft
+        return savePending(context, draft)
     }
 
     fun storeWorkspaceDraft(
@@ -128,17 +124,13 @@ object SharedOpenDraftStore {
         }
 
         val draft = SharedOpenDraft(
-            requestKey = now.toString(),
+            requestKey = UUID.randomUUID().toString(),
             text = normalizedText,
             attachments = attachments,
             createdAt = now,
         )
 
-        prefs(context)
-            .edit()
-            .putString(KEY_PENDING_DRAFT, draft.toJson().toString())
-            .apply()
-        return draft
+        return savePending(context, draft)
     }
 
     fun storeMixedDraft(
@@ -164,16 +156,18 @@ object SharedOpenDraftStore {
         }
 
         val draft = SharedOpenDraft(
-            requestKey = now.toString(),
+            requestKey = UUID.randomUUID().toString(),
             text = normalizedText,
             attachments = attachments,
             createdAt = now,
         )
 
-        prefs(context)
-            .edit()
-            .putString(KEY_PENDING_DRAFT, draft.toJson().toString())
-            .apply()
+        return savePending(context, draft)
+    }
+
+    @Synchronized
+    private fun savePending(context: Context, draft: SharedOpenDraft): SharedOpenDraft {
+        prefs(context).edit().putString(KEY_PENDING_DRAFT, draft.toJson().toString()).apply()
         return draft
     }
 
@@ -186,8 +180,11 @@ object SharedOpenDraftStore {
         }.getOrNull()
     }
 
-    fun clearPending(context: Context) {
+    @Synchronized
+    fun clearPending(context: Context, requestKey: String? = null): Boolean {
+        if (requestKey != null && getPending(context)?.get("requestKey") != requestKey) return false
         prefs(context).edit().remove(KEY_PENDING_DRAFT).apply()
+        return true
     }
 
     private fun prefs(context: Context) =

@@ -1627,6 +1627,7 @@ class AgentRuntimeService {
 
   static Future<Map<String, dynamic>> listSessions({
     required String agentId,
+    bool continuableOnly = false,
     int? limit,
     String? cursor,
     String? cwd,
@@ -1634,6 +1635,7 @@ class AgentRuntimeService {
   }) {
     return _invokeMap('session/list', {
       'agentId': _requiredAgentId(agentId),
+      if (continuableOnly) 'continuableOnly': true,
       if (limit != null) 'limit': limit,
       if (cursor != null && cursor.trim().isNotEmpty) 'cursor': cursor.trim(),
       if (cwd != null && cwd.trim().isNotEmpty) 'cwd': cwd.trim(),
@@ -1855,6 +1857,7 @@ class AgentRuntimeService {
     int? conversationId,
     String? requestId,
     String? userMessageId,
+    String? expectedWaitRunId,
     String? agentId,
     required String text,
     List<Map<String, dynamic>> attachments = const [],
@@ -1869,6 +1872,7 @@ class AgentRuntimeService {
     Map<String, String>? terminalEnvironment,
   }) {
     return _invokeMap('session/prompt', {
+      if (expectedWaitRunId != null) 'expectedWaitRunId': expectedWaitRunId,
       if (sessionId != null) 'sessionId': sessionId,
       if (conversationId != null) 'conversationId': conversationId,
       if (requestId != null && requestId.trim().isNotEmpty)

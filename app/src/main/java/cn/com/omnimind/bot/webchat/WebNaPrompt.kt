@@ -18,13 +18,16 @@ internal suspend fun startWebNaPrompt(
 ): Map<String, Any?> {
     val target = mapOf("agentId" to NA_AGENT_ID, "conversationId" to arguments.getValue("conversationId"))
     // session/load restores the binding or reserves one for this local conversation.
-    val sessionId = (call("session/load", target)["sessionId"] as? String)
+    val loaded = call("session/load", target)
+    val sessionId = (loaded["sessionId"] as? String)
         ?.takeIf(String::isNotBlank) ?: error("Na did not return a session")
+    val waiting = (loaded["thread"] as? Map<*, *>)?.get("awaitingMaterial") as? Map<*, *>
+    val expectation = (waiting?.get("runId") as? String)?.let { mapOf("expectedWaitRunId" to it) }.orEmpty()
     bind(sessionId)
     val identity = mapOf("threadId" to sessionId, "sessionId" to sessionId, "turnId" to taskId)
     val prompt = scope.async {
         val result = try {
-            call("session/prompt", arguments + mapOf(
+            call("session/prompt", arguments + expectation + mapOf(
                 "sessionId" to sessionId, "requestId" to taskId, "userMessageId" to "$taskId-user",
             ))
         } catch (error: Exception) {

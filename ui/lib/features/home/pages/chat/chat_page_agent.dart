@@ -1438,6 +1438,11 @@ mixin _ChatPageAgentMixin on _ChatPageStateBase {
     final dispatchAgentId = (dispatchTarget?.agentId ?? _activeAcpAgentId ?? '')
         .trim();
     final dispatchSessionId = _activeAgentThreadId?.trim();
+    final expectedWaitRunId = dispatchAgentId == 'na-cloud'
+        ? (_currentSharedNaTask?.waiting == true
+            ? _currentSharedNaTask!.runId
+            : _activeRuntime?.naAwaitingMaterial?.runId)
+        : null;
     final dispatchPermissionMode = _agentPermissionMode;
     final dispatchReasoningEffort = _activeAgentReasoningEffort;
     final dispatchCollaborationMode =
@@ -1646,6 +1651,7 @@ mixin _ChatPageAgentMixin on _ChatPageStateBase {
         // The cloud adapter preserves the host's actual user item on reload.
         // Retries may retain a user item while reserving a new prompt id.
         userMessageId: dispatchAgentId == 'na-cloud' ? userMessageId : null,
+        expectedWaitRunId: expectedWaitRunId,
         agentId: dispatchAgentId,
         text: messageText,
         attachments: attachments,

@@ -201,6 +201,7 @@ class McpFileReceiverActivity : ComponentActivity() {
                         workspaceUris.isNotEmpty() && receivedFileCount > 0 ->
                             "已添加到 Workspace，并接收 ${receivedFileCount} 个文件"
                         workspaceUris.isNotEmpty() -> "已添加到 Workspace，请确认后发送"
+                        imageUris.size == 1 && receivedFileCount == 0 -> "截图已准备好，请确认后发送"
                         receivedFileCount > 0 -> "已填入新对话，并接收 ${receivedFileCount} 个文件"
                         else -> "已填入新对话，请确认后发送"
                     }

@@ -61,6 +61,8 @@ import 'package:ui/services/omnibot_resource_service.dart';
 import 'package:ui/services/scene_model_config_service.dart';
 import 'package:ui/services/voice_playback_coordinator.dart';
 import 'package:ui/services/shared_open_draft_service.dart';
+import 'package:ui/services/na_continuation_service.dart';
+import 'package:ui/features/home/widgets/na_continuation_bar.dart';
 import 'package:ui/theme/theme_context.dart';
 import 'package:ui/services/special_permission.dart';
 import 'package:ui/services/storage_service.dart';
@@ -201,7 +203,18 @@ abstract class _ChatPageStateBase extends State<ChatPage>
       ChatConversationLifecycleGuard();
   ConversationThreadTarget? _resolvedThreadTarget;
   SharedOpenDraftPayload? _stagedSharedOpenDraft;
-  int? _stagedSharedOpenDraftExpiresAt;
+  Future<NaContinuableTask?>? _shareChoice;
+  NaContinuableTask? _sharedNaTask;
+  String? _sharedImageId;
+  int? _shareOwner;
+
+  NaContinuableTask? get _currentSharedNaTask {
+    final task = _sharedNaTask;
+    if (task == null || task.conversationId != _currentConversationId ||
+        _activeAcpAgentId != 'na-cloud' ||
+        !_pendingAttachments.any((image) => image.id == _sharedImageId)) return null;
+    return task;
+  }
   int _conversationTargetRequestId = 0;
   final _speechInputKey = GlobalKey<ChatSpeechInputButtonState>();
   // Presentation only: target resolution/history hydration is distinct from
