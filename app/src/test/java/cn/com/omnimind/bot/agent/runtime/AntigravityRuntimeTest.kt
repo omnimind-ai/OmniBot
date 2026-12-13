@@ -31,6 +31,9 @@ class AntigravityRuntimeTest {
         assertEquals("antigravity", runtime.terminalPackageId)
         assertEquals(ManagedAgentUninstallStrategy.ANTIGRAVITY, runtime.managedUninstallStrategy)
         assertEquals(AcpHarnessAdapters.antigravity, runtime.harnessAdapter)
+        assertTrue(runtime.isManagedAdapter)
+        assertEquals(true, profile.toPayload()["managedAdapter"])
+        assertEquals(true, profile.toPayload()["uninstallable"])
         assertTrue(runtime.managedInstallCommand.orEmpty().contains("antigravity-cli-auto-updater"))
     }
 

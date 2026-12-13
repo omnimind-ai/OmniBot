@@ -2110,7 +2110,7 @@ class AgentRuntimeManager private constructor(
     ) {
         val runtime = AcpAgentProfileStore.officialRuntime(profile)
             ?: return
-        if (runtime.managedAdapterPackage == null) {
+        if (!runtime.isManagedAdapter) {
             return
         }
 
@@ -2137,7 +2137,8 @@ class AgentRuntimeManager private constructor(
 
     private suspend fun ensureManagedAcpAdapterLocked(profile: AcpAgentProfile, force: Boolean, distribution: TerminalDistribution.Spec) {
         val runtime = AcpAgentProfileStore.officialRuntime(profile) ?: return
-        val packageName = runtime.managedAdapterPackage ?: return
+        if (!runtime.isManagedAdapter) return
+        val packageName = runtime.managedAdapterPackage
         val previousHealth = acpAgentProfileStore.health(profile.id)
         // A successful ACP initialize is the authoritative preparation
         // result. Reusing it avoids running three terminal probes (including
@@ -2154,7 +2155,7 @@ class AgentRuntimeManager private constructor(
             return
         }
         val managedPackages = runtime.managedAdapterPackages
-            .ifEmpty { listOf(packageName) }
+            .ifEmpty { packageName?.let(::listOf).orEmpty() }
         val installTargets = managedPackages.joinToString(" ") { shellQuote(it) }
         val adapterHealthCheck = runtime.managedAdapterHealthCommand ?: ":"
         val adapterInstallCommand = runtime.managedInstallCommand
@@ -2189,7 +2190,7 @@ class AgentRuntimeManager private constructor(
         // installing it globally. Their health command is the authoritative
         // package-graph check; probing `/root/.npm-global` would incorrectly
         // force a reinstall on every switch and bypass the vendor workflow.
-        val allPackagesReady = if (runtime.managedInstallScriptPath != null) {
+        val allPackagesReady = if (runtime.managedInstallScriptPath != null || managedPackages.isEmpty()) {
             commandAvailable
         } else {
             managedPackages.size == 1 ||
@@ -2893,7 +2894,7 @@ class AgentRuntimeManager private constructor(
         // ACP process and will invalidate this health on a genuine failure.
         val runtime = AcpAgentProfileStore.officialRuntime(profile)
         val persistedHealth = acpAgentProfileStore.health(profile.id)
-        if (runtime?.managedAdapterPackage != null &&
+        if (runtime?.isManagedAdapter == true &&
             shouldReuseManagedAcpPreparation(
                 healthStatus = persistedHealth.status,
                 installed = persistedHealth.installed,

@@ -709,7 +709,7 @@ internal class LocalAcpRuntime(
             val officialRuntime = AcpAgentProfileStore.officialRuntime(profile)
             val health = profileStore.health(profile.id)
             if (shouldProbeManagedAcpLaunchCommand(
-                    managedAdapter = officialRuntime?.managedAdapterPackage != null,
+                    managedAdapter = officialRuntime?.isManagedAdapter == true,
                     healthStatus = health.status,
                     installed = health.installed,
                     preparationRevision = health.preparationRevision,
@@ -1622,7 +1622,7 @@ internal class LocalAcpRuntime(
         // Detection must remain read-only. In particular, a managed Harness
         // can only be installed from the explicit `agent/prepare` action;
         // clicking Check must never start npm, node-gyp, or a network download.
-        if (runtime?.managedAdapterPackage != null) {
+        if (runtime?.isManagedAdapter == true) {
             refreshAvailability()
             val health = profileStore.health(profile.id)
             val ready = health.status == AcpAgentHealth.STATUS_ONLINE
@@ -1676,7 +1676,7 @@ internal class LocalAcpRuntime(
         val wasConnected = isConnected
         val managedAdapter = AcpAgentProfileStore
             .officialRuntime(profile)
-            ?.managedAdapterPackage != null
+            ?.isManagedAdapter == true
         // Manager completes explicit package installation before this step.
         // Refresh readiness without turning a session request into an installer.
         if (managedAdapter) {
@@ -1771,7 +1771,7 @@ internal class LocalAcpRuntime(
                 "if command -v $launchExecutable >/dev/null 2>&1; then " +
                     "printf '__OMNI_ACP_AGENT__\\t%s\\tlaunch\\t1\\n' $id; " +
                     "else printf '__OMNI_ACP_AGENT__\\t%s\\tlaunch\\t0\\n' $id; fi"
-            val healthProbe = if (runtime?.managedAdapterPackage != null) {
+            val healthProbe = if (runtime?.isManagedAdapter == true) {
                 val healthCommand = runtime.managedAdapterHealthCommand
                 if (healthCommand == null) {
                     "printf '__OMNI_ACP_AGENT__\\t%s\\thealth\\t1\\n' $id"
@@ -1784,7 +1784,7 @@ internal class LocalAcpRuntime(
             } else {
                 ""
             }
-            val discoveryProbe = if (runtime?.managedAdapterPackage != null) {
+            val discoveryProbe = if (runtime?.isManagedAdapter == true) {
                 ""
             } else {
                 runtime?.discoveryCommand
@@ -1828,7 +1828,7 @@ internal class LocalAcpRuntime(
             val runtime = AcpAgentProfileStore.officialRuntime(profile)
             val launchInstalled = availability["launch"] == true
             val discoveryInstalled = availability["discovery"] == true
-            val managedAdapter = runtime?.managedAdapterPackage != null
+            val managedAdapter = runtime?.isManagedAdapter == true
             val managedHealthCheckPassed = availability["health"]
             val installed = builtIn || launchInstalled ||
                 (!managedAdapter && discoveryInstalled)
