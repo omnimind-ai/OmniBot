@@ -618,6 +618,10 @@ class AgentRuntimeManager private constructor(
                 "agent/config/read" -> return readAgentConfig(ownedArgs)
                 "agent/config/write" -> return writeAgentConfig(ownedArgs)
                 "agent/config/rollback" -> return rollbackAgentConfig(ownedArgs)
+                "agent/auth/login/start" -> return startAgentAuthLogin(ownedArgs)
+                "agent/auth/login/submit" -> return submitAgentAuthLogin(ownedArgs)
+                "agent/auth/login/cancel" -> return cancelAgentAuthLogin(ownedArgs)
+                "agent/auth/logout" -> return logoutAgentAuth(ownedArgs)
                 "model/list" -> if (AcpAgentProfileStore.usesSharedProvider(
                     acpAgentProfileStore.requireProfile(identity.agentId),
                 )) return listAuthoritativeProviderModels()
@@ -1389,6 +1393,73 @@ class AgentRuntimeManager private constructor(
         }
     }
 
+    private val antigravityLoginManager: AntigravityLoginManager by lazy {
+        AntigravityLoginManager(appContext)
+    }
+
+    private suspend fun startAgentAuthLogin(args: Map<String, Any?>): Map<String, Any?> {
+        val agentId = args.stringValue("agentId")
+            ?: throw IllegalArgumentException("agentId is required.")
+        val profile = acpAgentProfileStore.requireProfile(agentId)
+        require(AcpHarnessAdapters.forProfile(profile).configAdapterId == "antigravity") {
+            "Interactive sign-in is not supported for $agentId."
+        }
+        val settingsJson = readTerminalTextFile(ANTIGRAVITY_SETTINGS_JSON_PATH, "antigravity-config-read")
+        val credentialsJson = readTerminalTextFile(ANTIGRAVITY_CREDENTIALS_JSON_PATH, "antigravity-credentials-read")
+        val existing = parseAntigravityConfig(settingsJson = settingsJson, credentialsJson = credentialsJson)
+        val requestedMethod = args.stringValue("authMethod")
+            ?.let(AntigravityAuthMethod::fromId)
+            ?: existing.authMethod
+        val config = existing.copy(
+            authMethod = requestedMethod,
+            gcpProject = args.stringValue("gcpProject") ?: existing.gcpProject,
+            gcpLocation = args.stringValue("gcpLocation") ?: existing.gcpLocation,
+        )
+        antigravityConfigIssue(config)?.let { throw IllegalArgumentException(it) }
+        writeTerminalTextFile(
+            path = ANTIGRAVITY_SETTINGS_JSON_PATH,
+            content = buildAntigravitySettingsJson(config),
+            executorKey = "antigravity-config-write",
+        )
+        return antigravityLoginManager.startLogin(config)
+    }
+
+    private suspend fun submitAgentAuthLogin(args: Map<String, Any?>): Map<String, Any?> {
+        val agentId = args.stringValue("agentId")
+            ?: throw IllegalArgumentException("agentId is required.")
+        val profile = acpAgentProfileStore.requireProfile(agentId)
+        require(AcpHarnessAdapters.forProfile(profile).configAdapterId == "antigravity") {
+            "Interactive sign-in is not supported for $agentId."
+        }
+        val loginId = args.stringValue("loginId")
+        val code = args.stringValue("code")
+            ?: throw IllegalArgumentException("Authorization code is required.")
+        val result = antigravityLoginManager.submitCode(loginId, code)
+        disconnect(agentId)
+        return result
+    }
+
+    private fun cancelAgentAuthLogin(args: Map<String, Any?>): Map<String, Any?> {
+        val loginId = args.stringValue("loginId")
+        return antigravityLoginManager.cancelLogin(loginId)
+    }
+
+    private suspend fun logoutAgentAuth(args: Map<String, Any?>): Map<String, Any?> {
+        val agentId = args.stringValue("agentId")
+            ?: throw IllegalArgumentException("agentId is required.")
+        val profile = acpAgentProfileStore.requireProfile(agentId)
+        require(AcpHarnessAdapters.forProfile(profile).configAdapterId == "antigravity") {
+            "Interactive sign-out is not supported for $agentId."
+        }
+        antigravityLoginManager.cancelLogin(null)
+        disconnect(agentId)
+        isTerminalShellCommandSuccessful(
+            "rm -f '$ANTIGRAVITY_TOKEN_JSON_PATH'",
+            MANAGED_ACP_PROBE_TIMEOUT_MS,
+        )
+        return linkedMapOf("ok" to true, "signedIn" to false)
+    }
+
     private suspend fun writeAgentConfigFiles(
         profile: AcpAgentProfile,
         args: Map<String, Any?>,
@@ -1865,10 +1936,10 @@ class AgentRuntimeManager private constructor(
         val mapping = AgentConfigAdapterRegistry.map(
             AgentProviderMappingInput(
                 agentId = profile.id,
-                provider = sharedProvider,
+                provider = if (usesSharedProvider) sharedProvider else null,
                 model = resolvedModel,
                 harnessAdapter = harnessAdapter,
-                providerProfile = sharedProviderProfile,
+                providerProfile = if (usesSharedProvider) sharedProviderProfile else null,
             )
         )
         // Re-read editable files at process launch; the running process keeps its snapshot.
@@ -1879,6 +1950,30 @@ class AgentRuntimeManager private constructor(
                     ?: "harness-launch-config-read"
             )
         }.orEmpty()
+        if (harnessAdapter.configAdapterId == "antigravity") {
+            val credentialsJson = readTerminalTextFile(
+                path = ANTIGRAVITY_CREDENTIALS_JSON_PATH,
+                executorKey = "antigravity-credentials-read",
+            )
+            val tokenJson = readTerminalTextFile(
+                path = ANTIGRAVITY_TOKEN_JSON_PATH,
+                executorKey = "antigravity-token-read",
+            )
+            val config = parseAntigravityConfig(
+                settingsJson = existingAdapterConfig,
+                credentialsJson = credentialsJson,
+                tokenJson = tokenJson,
+            )
+            antigravityConfigIssue(config)?.let { throw IllegalStateException(it) }
+            if (existingAdapterConfig.isBlank()) {
+                writeTerminalTextFile(
+                    path = ANTIGRAVITY_SETTINGS_JSON_PATH,
+                    content = buildAntigravitySettingsJson(config),
+                    executorKey = "antigravity-config-write",
+                )
+            }
+            return antigravityLaunchEnvironment(config)
+        }
         // Official ACP persistence uses hard-link publication. Android's app
         // sandbox rejects hard links, so install one narrow Node compatibility
         // preload while keeping upstream ACP packages untouched.

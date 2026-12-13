@@ -26,6 +26,14 @@ internal interface AcpHarnessAdapter {
     /** Official adapter metadata extensions; no additional session lifecycle. */
     fun clientCapabilityMeta(base: JsonObject): JsonObject = base
 
+    /** Whether the host should advertise ACP client fs/writeTextFile capability. */
+    val supportsClientFileWrite: Boolean
+        get() = true
+
+    /** Whether the host should advertise ACP client terminal capability. */
+    val supportsClientTerminal: Boolean
+        get() = true
+
     /** Failure declared by the adapter on this owning ACP PromptResponse. */
     fun promptFailure(meta: JsonObject?): String? = null
 
@@ -124,6 +132,17 @@ internal object AcpHarnessAdapters {
                 ?: "omnibot/$model".takeIf { it in available }
     }
 
+    val antigravity: AcpHarnessAdapter = object : AcpHarnessAdapter {
+        override val configAdapterId = "antigravity"
+        // Advertising client fs/writeTextFile swaps agy's diff edits for whole-file
+        // client_edit_file; keep terminal execution inside agy's own runtime as well.
+        override val supportsClientFileWrite = false
+        override val supportsClientTerminal = false
+
+        override fun normalizeStdioLine(line: String): String =
+            normalizeAntigravityStdioLine(line)
+    }
+
     /** Resolve a declarative catalog converter without coupling the runtime
      * lifecycle to a concrete Agent id. Unknown entries use the standard ACP
      * transport and can still participate in session/new and session/prompt. */
@@ -133,6 +152,7 @@ internal object AcpHarnessAdapters {
         "kimi-code" -> kimiCode
         "pi" -> pi
         "open-code" -> openCode
+        "antigravity" -> antigravity
         else -> standard
     }
 

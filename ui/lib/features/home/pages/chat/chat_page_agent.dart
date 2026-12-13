@@ -49,7 +49,8 @@ mixin _ChatPageAgentMixin on _ChatPageStateBase {
     final normalizedAgentId = agentId?.trim() ?? '';
     if (normalizedAgentId.isEmpty ||
         normalizedAgentId == _kRemoteCodexModeAgentId ||
-        normalizedAgentId == 'na-cloud') {
+        normalizedAgentId == 'na-cloud' ||
+        normalizedAgentId == 'antigravity-acp') {
       return false;
     }
     // Every local ACP Agent consumes the app's configured Provider catalog.

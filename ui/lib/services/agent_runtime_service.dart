@@ -1453,6 +1453,9 @@ class AgentRuntimeService {
     String? model,
     String? apiKey,
     String? content,
+    String? authMethod,
+    String? gcpProject,
+    String? gcpLocation,
     int? expectedRevision,
   }) {
     return _invokeMap('agent/config/write', {
@@ -1462,7 +1465,52 @@ class AgentRuntimeService {
       if (model != null) 'model': model,
       if (apiKey != null) 'apiKey': apiKey,
       if (content != null) 'content': content,
+      if (authMethod != null) 'authMethod': authMethod,
+      if (gcpProject != null) 'gcpProject': gcpProject,
+      if (gcpLocation != null) 'gcpLocation': gcpLocation,
       if (expectedRevision != null) 'expectedRevision': expectedRevision,
+    });
+  }
+
+  static Future<Map<String, dynamic>> startAgentAuthLogin(
+    String agentId, {
+    String? authMethod,
+    String? gcpProject,
+    String? gcpLocation,
+  }) {
+    return _invokeMap('agent/auth/login/start', {
+      'agentId': agentId.trim(),
+      if (authMethod != null) 'authMethod': authMethod,
+      if (gcpProject != null) 'gcpProject': gcpProject,
+      if (gcpLocation != null) 'gcpLocation': gcpLocation,
+    });
+  }
+
+  static Future<Map<String, dynamic>> submitAgentAuthLogin(
+    String agentId, {
+    String? loginId,
+    required String code,
+  }) {
+    return _invokeMap('agent/auth/login/submit', {
+      'agentId': agentId.trim(),
+      if (loginId != null && loginId.trim().isNotEmpty) 'loginId': loginId.trim(),
+      'code': code.trim(),
+    });
+  }
+
+  static Future<Map<String, dynamic>> cancelAgentAuthLogin(
+    String agentId, {
+    String? loginId,
+  }) {
+    return _invokeMap('agent/auth/login/cancel', {
+      'agentId': agentId.trim(),
+      if (loginId != null && loginId.trim().isNotEmpty) 'loginId': loginId.trim(),
+    });
+  }
+
+  static Future<Map<String, dynamic>> logoutAgentAuth(String agentId) {
+    return _invokeMap('agent/auth/logout', {
+      'agentId': agentId.trim(),
     });
   }
 

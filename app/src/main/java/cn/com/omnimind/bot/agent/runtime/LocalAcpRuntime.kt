@@ -820,6 +820,7 @@ internal class LocalAcpRuntime(
             )
             nextProtocol.start()
             Log.i(TAG, "ACP protocol started for ${profile.id}; initializing")
+            val harnessAdapter = AcpHarnessAdapters.forProfile(profile)
             val initialized = initializeAgent(
                 client = nextClient,
                 connection = nextConnection,
@@ -827,9 +828,9 @@ internal class LocalAcpRuntime(
                     capabilities = ClientCapabilities(
                         fs = FileSystemCapability(
                             readTextFile = true,
-                            writeTextFile = true
+                            writeTextFile = harnessAdapter.supportsClientFileWrite
                         ),
-                        terminal = true,
+                        terminal = harnessAdapter.supportsClientTerminal,
                         planCapabilities = PlanCapabilities(),
                         elicitation = ElicitationCapabilities(
                             form = ElicitationFormCapabilities(),
@@ -838,7 +839,7 @@ internal class LocalAcpRuntime(
                         // Optional client extensions are negotiated through
                         // the selected adapter; terminal callbacks still own
                         // native tool output.
-                        _meta = AcpHarnessAdapters.forProfile(profile)
+                        _meta = harnessAdapter
                             .clientCapabilityMeta(ACP_CLIENT_CAPABILITY_META)
                     ),
                     implementation = Implementation(
@@ -848,6 +849,26 @@ internal class LocalAcpRuntime(
                     )
                 )
             )
+            val eagerAuthMethod = prepared.environment[OMNIBOT_ANTIGRAVITY_AUTH_METHOD_ENV]
+                ?.trim()
+                ?.takeIf(String::isNotEmpty)
+            if (eagerAuthMethod != null) {
+                try {
+                    nextProtocol.sendRequestRaw(
+                        MethodName("authenticate"),
+                        anyToAcpJson(mapOf("methodId" to eagerAuthMethod)),
+                        null
+                    )
+                } catch (error: Throwable) {
+                    val detail = error.message.orEmpty()
+                    if (detail.contains("-32000") ||
+                        detail.contains("No browser is available here", ignoreCase = true)
+                    ) {
+                        throw IllegalStateException(ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE, error)
+                    }
+                    throw error
+                }
+            }
             Log.i(
                 TAG,
                 "ACP initialized for ${profile.id}: " +
@@ -4468,6 +4489,7 @@ private class AcpProcessConnection(
             try {
                 lineFlow(started).collect {
                     val normalized = harnessAdapter.normalizeStdioLine(it)
+                    if (normalized.isBlank()) return@collect
                     val extension = parseAcpExtensionLine(normalized)
                     if (extension == null) {
                         inputChannel.send(normalized)
