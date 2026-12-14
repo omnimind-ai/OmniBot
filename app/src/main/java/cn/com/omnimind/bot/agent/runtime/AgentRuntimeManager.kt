@@ -1453,8 +1453,12 @@ class AgentRuntimeManager private constructor(
         }
         antigravityLoginManager.cancelLogin(null)
         disconnect(agentId)
+        val removeTokenCommand = ANTIGRAVITY_TOKEN_PATHS.joinToString(
+            separator = " ",
+            prefix = "rm -f ",
+        ) { "'$it'" }
         isTerminalShellCommandSuccessful(
-            "rm -f '$ANTIGRAVITY_TOKEN_JSON_PATH'",
+            removeTokenCommand,
             MANAGED_ACP_PROBE_TIMEOUT_MS,
         )
         return linkedMapOf("ok" to true, "signedIn" to false)
@@ -1955,10 +1959,12 @@ class AgentRuntimeManager private constructor(
                 path = ANTIGRAVITY_CREDENTIALS_JSON_PATH,
                 executorKey = "antigravity-credentials-read",
             )
-            val tokenJson = readTerminalTextFile(
-                path = ANTIGRAVITY_TOKEN_JSON_PATH,
-                executorKey = "antigravity-token-read",
-            )
+            val tokenJson = ANTIGRAVITY_TOKEN_PATHS.firstNotNullOfOrNull { path ->
+                readTerminalTextFile(
+                    path = path,
+                    executorKey = "antigravity-token-read",
+                ).takeIf { it.isNotBlank() }
+            }.orEmpty()
             val config = parseAntigravityConfig(
                 settingsJson = existingAdapterConfig,
                 credentialsJson = credentialsJson,

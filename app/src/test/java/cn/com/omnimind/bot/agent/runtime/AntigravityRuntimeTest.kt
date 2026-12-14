@@ -102,13 +102,14 @@ class AntigravityRuntimeTest {
             providerModels = emptyList(),
         )
         writes.forEach { access.write(it.path, it.content, it.executorKey) }
-        files[ANTIGRAVITY_TOKEN_JSON_PATH] = """{"access_token":"tok"}"""
+        files[ANTIGRAVITY_OAUTH_TOKEN_PATH] = """{"token":{"access_token":"tok"}}"""
 
         val read = AntigravityConfigAdapter.readConfig(input, access)
         assertEquals("antigravity", read["kind"])
         assertEquals("gemini-api-key", read["authMethod"])
         assertEquals("AIza-test-key", read["apiKey"])
         assertEquals(true, read["signedIn"])
+        assertEquals(ANTIGRAVITY_OAUTH_TOKEN_PATH, read["authPath"])
         assertEquals(false, read["usesSharedProvider"])
         assertFalse(files[ANTIGRAVITY_SETTINGS_JSON_PATH].orEmpty().contains("AIza-test-key"))
     }

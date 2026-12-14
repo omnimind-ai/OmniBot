@@ -17,7 +17,12 @@ internal const val ANTIGRAVITY_GEMINI_HOME = "/root/.omnibot/antigravity"
 internal const val ANTIGRAVITY_APP_DATA_DIR = "antigravity-acp"
 internal const val ANTIGRAVITY_ACP_DIR = "$ANTIGRAVITY_GEMINI_HOME/$ANTIGRAVITY_APP_DATA_DIR"
 internal const val ANTIGRAVITY_SETTINGS_JSON_PATH = "$ANTIGRAVITY_ACP_DIR/settings.json"
-internal const val ANTIGRAVITY_TOKEN_JSON_PATH = "$ANTIGRAVITY_ACP_DIR/acp_token.json"
+internal const val ANTIGRAVITY_OAUTH_TOKEN_PATH = "$ANTIGRAVITY_ACP_DIR/antigravity-oauth-token"
+internal const val ANTIGRAVITY_LEGACY_TOKEN_JSON_PATH = "$ANTIGRAVITY_ACP_DIR/acp_token.json"
+internal val ANTIGRAVITY_TOKEN_PATHS = listOf(
+    ANTIGRAVITY_OAUTH_TOKEN_PATH,
+    ANTIGRAVITY_LEGACY_TOKEN_JSON_PATH,
+)
 internal const val ANTIGRAVITY_CREDENTIALS_JSON_PATH = "$ANTIGRAVITY_ACP_DIR/omnibot_credentials.json"
 internal const val ANTIGRAVITY_AUTH_STDOUT_PREFIX =
     "Open the following link to authenticate the ACP server: "
@@ -292,7 +297,9 @@ internal object AntigravityConfigAdapter : AgentConfigAdapter {
     ): Map<String, Any?> {
         val settingsJson = access.read(ANTIGRAVITY_SETTINGS_JSON_PATH, "antigravity-config-read")
         val credentialsJson = access.read(ANTIGRAVITY_CREDENTIALS_JSON_PATH, "antigravity-credentials-read")
-        val tokenJson = access.read(ANTIGRAVITY_TOKEN_JSON_PATH, "antigravity-token-read")
+        val tokenJson = ANTIGRAVITY_TOKEN_PATHS.firstNotNullOfOrNull { path ->
+            access.read(path, "antigravity-token-read").takeIf { it.isNotBlank() }
+        }.orEmpty()
         val config = parseAntigravityConfig(
             settingsJson = settingsJson,
             credentialsJson = credentialsJson,
@@ -307,7 +314,7 @@ internal object AntigravityConfigAdapter : AgentConfigAdapter {
             "gcpLocation" to config.gcpLocation,
             "signedIn" to config.signedIn,
             "configPath" to ANTIGRAVITY_SETTINGS_JSON_PATH,
-            "authPath" to ANTIGRAVITY_TOKEN_JSON_PATH,
+            "authPath" to ANTIGRAVITY_OAUTH_TOKEN_PATH,
             "usesSharedProvider" to false,
         )
     }
