@@ -121,6 +121,19 @@ void main() {
       }
     }
 
+    // Default filter is "Available", placed first before "All" and "Unavailable".
+    expect(
+      tester.getTopLeft(find.text('可用 6')).dx,
+      lessThan(tester.getTopLeft(find.text('全部 9')).dx),
+    );
+    expect(
+      tester.getTopLeft(find.text('全部 9')).dx,
+      lessThan(tester.getTopLeft(find.text('不可用 3')).dx),
+    );
+    expectOrder(['小万', 'Claude Code', 'Codex', 'Pi', 'Z Agent', 'A Agent']);
+    expect(find.text('Na'), findsNothing);
+    await tester.tap(find.text('全部 9'));
+    await tester.pumpAndSettle();
     expectOrder([
       '小万',
       'Na',
@@ -132,10 +145,6 @@ void main() {
       'Z Agent',
       'A Agent',
     ]);
-    await tester.tap(find.text('可用 6'));
-    await tester.pumpAndSettle();
-    expectOrder(['小万', 'Claude Code', 'Codex', 'Pi', 'Z Agent', 'A Agent']);
-    expect(find.text('Na'), findsNothing);
     await tester.tap(find.text('不可用 3'));
     await tester.pumpAndSettle();
     expectOrder(['Na', 'OpenCode', 'Kimi Code']);
@@ -196,6 +205,8 @@ void main() {
             home: const AgentModeSettingPage(embedded: true),
           ),
         );
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('全部'));
         await tester.pumpAndSettle();
         final action = find.byKey(const Key('agent-check-kimi-code-acp'));
         final uninstall = find.byKey(
@@ -286,6 +297,9 @@ void main() {
       tester.getSize(find.byKey(const ValueKey('agent-avatar-Codex'))),
       const Size(44, 44),
     );
+    expect(find.text('Claude Code'), findsNothing);
+    await tester.tap(find.text('全部 2'));
+    await tester.pumpAndSettle();
     expect(
       tester.getTopLeft(find.text('Codex')).dy,
       lessThan(tester.getTopLeft(find.text('Claude Code')).dy),
@@ -523,6 +537,8 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          await tester.tap(find.textContaining('All '));
+          await tester.pumpAndSettle();
           final row = find.byKey(const Key('agent-config-codex-acp'));
           expect(tester.getRect(row).left, 22);
           expect(tester.getRect(row).right, 298);
@@ -621,6 +637,8 @@ void main() {
             home: const AgentModeSettingPage(),
           ),
         );
+        await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('全部'));
         await tester.pumpAndSettle();
         final row = find.byKey(const Key('agent-config-na-cloud'));
         await tester.ensureVisible(row);
@@ -737,6 +755,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await tester.tap(find.textContaining('全部'));
+        await tester.pumpAndSettle();
         expect(find.text(entry.key), findsNothing);
         expect(find.text(entry.value), findsOneWidget);
       },
@@ -784,6 +804,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('全部'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('agent-check-codex-acp')));
       await tester.pumpAndSettle();
       expect(find.text('安装已完成，但助手未能启动'), findsOneWidget);
@@ -791,6 +813,8 @@ void main() {
       expect(find.text('ACP process exited unexpectedly'), findsNothing);
       expect(find.text('助手未能启动，请重试；若仍失败，可重新安装。'), findsOneWidget);
       await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('全部'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('agent-check-codex-acp')));
       await tester.pumpAndSettle();
@@ -816,6 +840,8 @@ void main() {
         home: const AgentModeSettingPage(),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('全部 4'));
     await tester.pumpAndSettle();
 
     expect(find.text('Codex'), findsOneWidget);
@@ -1038,6 +1064,8 @@ void main() {
 
       await tester.pumpWidget(buildPage());
       await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('全部'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('agent-check-kimi-code-acp')));
       await tester.pump();
@@ -1061,6 +1089,8 @@ void main() {
       await tester.pump();
       await tester.pumpWidget(buildPage());
       await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      await tester.tap(find.textContaining('全部'));
       await tester.pump();
       expect(find.text('后台安装 / 升级中'), findsOneWidget);
 
