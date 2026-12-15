@@ -60,7 +60,7 @@ class AgentAdapterCatalogTest {
         val profiles = AcpAgentCatalog.parse(File("src/main/assets/acp/agents.json").readText()) {
             File("src/main/assets/$it").readText()
         }.agents
-        assertEquals(7, profiles.size)
+        assertEquals(8, profiles.size)
         for (profile in profiles) {
             val runtime = requireNotNull(AcpAgentProfileStore.officialRuntime(profile))
             val adapter = runtime.harnessAdapter
@@ -76,6 +76,23 @@ class AgentAdapterCatalogTest {
                 continue
             }
             assertNotNull(profile.id, adapter.configAdapterId)
+            if (profile.id == ANTIGRAVITY_AGENT_ID) {
+                assertFalse(profile.id, runtime.embedded)
+                assertFalse(profile.id, runtime.usesSharedProvider)
+                assertEquals("antigravity", adapter.configAdapterId)
+                val mapping = AgentConfigAdapterRegistry.map(
+                    AgentProviderMappingInput(
+                        agentId = profile.id,
+                        provider = null,
+                        model = null,
+                        harnessAdapter = adapter,
+                    ),
+                )
+                assertEquals(ANTIGRAVITY_GEMINI_HOME, mapping.environment["GEMINI_HOME"])
+                assertEquals("1", mapping.environment["AGY_ACP_FORCE_FILE_STORAGE"])
+                assertEquals(ANTIGRAVITY_SETTINGS_JSON_PATH, mapping.launchConfigPath)
+                continue
+            }
             for ((protocol, wire) in listOf(
                 "openai_compatible" to "chat_completions",
                 "openai_compatible" to "responses",
