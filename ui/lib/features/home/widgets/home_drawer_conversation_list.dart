@@ -1365,6 +1365,7 @@ extension _HomeDrawerConversationList on HomeDrawerState {
       'claude-code-acp' => 'Claude Code',
       'opencode-acp' => 'OpenCode',
       'pi-acp' => 'Pi',
+      'antigravity-acp' => 'Antigravity',
       'deepseek-harness-acp' => 'DeepSeek',
       _ => _humanizeAgentId(agentId),
     };

@@ -136,6 +136,32 @@
         "managedInstallCommand": "npm install -g --no-audit --no-fund --prefix /root/.npm-global --registry=https://registry.npmmirror.com @moonshot-ai/kimi-code@latest || npm install -g --no-audit --no-fund --prefix /root/.npm-global @moonshot-ai/kimi-code@latest",
         "preparationRevision": "kimi-code-acp-v1"
       }
+    },
+    {
+      "id": "antigravity-acp",
+      "name": "Antigravity",
+      "nameEn": "Antigravity",
+      "description": "Google Antigravity 官方 ACP 代理（支持 Gemini 订阅与 API Key）",
+      "descriptionEn": "Google Antigravity official ACP agent (Google account & Gemini API key)",
+      "command": "agy",
+      "arguments": [
+        "acp",
+        "--gemini-dir",
+        "/root/.omnibot/antigravity",
+        "--app-data-dir",
+        "antigravity-acp"
+      ],
+      "builtIn": true,
+      "runtime": {
+        "discoveryCommand": "agy",
+        "managedAdapterHealthCommand": "export PATH=/root/.local/bin:/root/.npm-global/bin:$PATH; command -v agy >/dev/null 2>&1 && AGY_CLI_DISABLE_AUTO_UPDATE=true agy --version >/dev/null 2>&1",
+        "configAdapterId": "antigravity",
+        "usesSharedProvider": false,
+        "terminalPackageId": "antigravity",
+        "managedUninstallStrategy": "antigravity",
+        "managedInstallCommandAsset": "acp/install/antigravity.sh",
+        "preparationRevision": "antigravity-acp-v1"
+      }
     }
   ]
 }

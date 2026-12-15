@@ -1,6 +1,7 @@
 package com.ai.assistance.operit.terminal.setup
 
 import android.content.Context
+import cn.com.omnimind.bot.agent.runtime.ANTIGRAVITY_RUNTIME_HEALTH_COMMAND
 import cn.com.omnimind.bot.agent.runtime.AcpAgentCatalog
 import cn.com.omnimind.bot.agent.runtime.KIMI_CODE_NATIVE_HEALTH_COMMAND
 import cn.com.omnimind.bot.agent.runtime.KIMI_CODE_NPM_INSTALL_COMMAND
@@ -34,6 +35,7 @@ object EnvironmentSetupLogic {
         PackageDefinition("opencode", "opencode --version", "ai"),
         PackageDefinition("kimi", KIMI_CODE_NATIVE_HEALTH_COMMAND, "ai"),
         PackageDefinition("pi", PI_RUNTIME_HEALTH_COMMAND, "ai"),
+        PackageDefinition("antigravity", ANTIGRAVITY_RUNTIME_HEALTH_COMMAND, "ai"),
         PackageDefinition("ssh_client", "ssh -V 2>&1", "ssh"),
         PackageDefinition("sshpass", "sshpass -V 2>&1", "ssh"),
         PackageDefinition("openssh_server", "sshd -V 2>&1", "ssh")
@@ -63,6 +65,7 @@ object EnvironmentSetupLogic {
         "opencode" to listOf("nodejs", "npm", "git", "bash", "curl", "ripgrep"),
         "kimi" to listOf("nodejs", "npm", "git", "bash", "curl", "ripgrep"),
         "pi" to listOf("nodejs", "npm", "git", "bash", "curl", "ripgrep"),
+        "antigravity" to listOf("nodejs", "git", "bash", "curl", "tar", "gzip", "ca-certificates"),
         "python" to listOf("python3"),
         "pip" to listOf("py3-pip"),
         "uv" to listOf("python3", "py3-pip"),
@@ -85,6 +88,7 @@ object EnvironmentSetupLogic {
         "opencode" to listOf("nodejs", "git", "bash", "curl", "ripgrep"),
         "kimi" to listOf("nodejs", "git", "bash", "curl", "ripgrep"),
         "pi" to listOf("nodejs", "git", "bash", "curl", "ripgrep"),
+        "antigravity" to listOf("nodejs", "git", "bash", "curl", "tar", "gzip", "ca-certificates"),
         "python" to listOf("python3"),
         "pip" to listOf("python3-pip"),
         "uv" to listOf("python3", "python3-pip"),
@@ -188,6 +192,11 @@ object EnvironmentSetupLogic {
             commands += harnessInstallCommands["pi"]
                 ?: throw IllegalStateException("The ACP Harness catalog is required to install Pi.")
             commands += "ln -sf /root/.npm-global/bin/omnibot-pi-acp /usr/local/bin/omnibot-pi-acp || true"
+        }
+        if ("antigravity" in requested) {
+            commands += harnessInstallCommands["antigravity"]
+                ?: throw IllegalStateException("The ACP Harness catalog is required to install Antigravity.")
+            commands += "ln -sf /root/.npm-global/bin/agy /usr/local/bin/agy || true"
         }
         if ("openssh_server" in requested) {
             commands += "mkdir -p /var/run/sshd /etc/ssh"
@@ -329,6 +338,11 @@ object EnvironmentSetupLogic {
                     commandCheck = KIMI_CODE_NATIVE_HEALTH_COMMAND,
                     versionCommand = KIMI_CODE_VERSION_COMMAND,
                 )
+                "antigravity" -> buildProbeSnippet(
+                    packageId = packageId,
+                    commandCheck = ANTIGRAVITY_RUNTIME_HEALTH_COMMAND,
+                    versionCommand = "AGY_CLI_DISABLE_AUTO_UPDATE=true agy --version",
+                )
                 "ssh_client" -> buildProbeSnippet(
                     packageId = packageId,
                     commandCheck = "command -v ssh >/dev/null 2>&1",
@@ -417,6 +431,7 @@ object EnvironmentSetupLogic {
             "claude", "claude-code" -> "claude_code"
             "kimi-code", "kimi_code" -> "kimi"
             "pi-acp", "omnibot-pi-acp" -> "pi"
+            "antigravity-acp", "agy" -> "antigravity"
             else -> packageId.trim()
         }
     }

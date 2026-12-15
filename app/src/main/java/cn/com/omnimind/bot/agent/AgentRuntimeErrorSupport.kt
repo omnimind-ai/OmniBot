@@ -157,6 +157,7 @@ internal object AgentRuntimeErrorSupport {
         "collaborationMode/list", "config/read", "agent/list", "agent/refresh",
         "agent/checkUpdates", "agent/save", "agent/delete", "agent/test", "agent/prepare",
         "agent/uninstall", "agent/config/read", "agent/config/write", "agent/config/rollback",
+        "agent/auth/login/start", "agent/auth/login/submit", "agent/auth/login/cancel", "agent/auth/logout",
         "config/na/personal", "config/remote/read", "config/remote/write", "config/remote/test",
         "config/remote/fs/list", "config/remote/fs/read", "config/remote/fs/write",
         "config/remote/fs/move", "config/remote/fs/delete", "providers/list", "providers/set",

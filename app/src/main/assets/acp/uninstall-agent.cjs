@@ -17,6 +17,7 @@ const PLANS = Object.freeze({
   },
   pi: { packages: [], commands: ['omnibot-pi-acp'] },
   'kimi-code': { packages: ['@moonshot-ai/kimi-code'], commands: ['kimi'] },
+  antigravity: { packages: [], commands: ['agy'] },
 });
 
 function stat(file) {
@@ -41,6 +42,8 @@ function layoutFor(root = '/') {
     systemBin: at('/usr/local/bin'),
     piVersions: at('/root/.local/share/omnibot/pi-acp/versions'),
     piInstaller: at('/root/.local/share/omnibot/install-pi-acp.sh'),
+    antigravityRoot: at('/root/.local/share/omnibot/antigravity'),
+    localBin: at('/root/.local/bin'),
   };
 }
 
@@ -92,9 +95,13 @@ function contextFor(strategy, options = {}) {
   const layout = layoutFor(options.root);
   const plan = PLANS[strategy];
   const packageRoots = plan.packages.map((name) => path.join(layout.modules, name));
-  const ownedRoots = strategy === 'pi' ? [layout.piVersions] : packageRoots;
+  const ownedRoots = strategy === 'pi'
+    ? [layout.piVersions]
+    : strategy === 'antigravity'
+      ? [layout.antigravityRoot]
+      : packageRoots;
   const searchPath = options.searchPath ?? (process.env.PATH || '').split(path.delimiter).filter(Boolean);
-  return { strategy, layout, plan, packageRoots, ownedRoots, searchPath: [...new Set([layout.bin, layout.systemBin, ...searchPath])] };
+  return { strategy, layout, plan, packageRoots, ownedRoots, searchPath: [...new Set([layout.bin, layout.localBin, layout.systemBin, ...searchPath])] };
 }
 
 function ownedEntry(context, file, systemLink = false) {
@@ -112,7 +119,7 @@ function ownedEntry(context, file, systemLink = false) {
 
 function managedEntries(context) {
   const entries = [];
-  for (const directory of [context.layout.bin, context.layout.systemBin]) {
+  for (const directory of [context.layout.bin, context.layout.localBin, context.layout.systemBin]) {
     safeParents(context.layout, directory, true);
     if (!stat(directory)) continue;
     for (const name of fs.readdirSync(directory)) {

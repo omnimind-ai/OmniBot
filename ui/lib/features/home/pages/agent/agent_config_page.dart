@@ -9,6 +9,7 @@ import 'package:ui/widgets/glass_popup.dart';
 import 'package:ui/widgets/flclash/popup.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:ui/services/agent_runtime_service.dart';
 import 'package:ui/services/model_provider_config_service.dart';
 import 'package:ui/services/scene_model_config_service.dart';
@@ -36,12 +37,20 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
   late final TextEditingController _commandController;
   late final TextEditingController _argumentsController;
   late final TextEditingController _environmentController;
+  late final TextEditingController _gcpProjectController;
+  late final TextEditingController _gcpLocationController;
+  late final TextEditingController _oauthCodeController;
   final _sharedModelContentKey = GlobalKey();
 
   AcpAgentProfile? _agent;
   String _kind = '';
   String _configPath = '';
   String _authPath = '';
+  String _antigravityAuthMethod = 'oauth-personal';
+  bool _antigravitySignedIn = false;
+  bool _antigravityAuthBusy = false;
+  String? _antigravityLoginId;
+  String? _antigravityAuthUrl;
   int _configRevision = 0;
   bool _loading = true;
   bool _saving = false;
@@ -73,6 +82,9 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
     _commandController = TextEditingController();
     _argumentsController = TextEditingController();
     _environmentController = TextEditingController();
+    _gcpProjectController = TextEditingController();
+    _gcpLocationController = TextEditingController();
+    _oauthCodeController = TextEditingController();
     unawaited(_load());
   }
 
@@ -85,6 +97,9 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
     _commandController.dispose();
     _argumentsController.dispose();
     _environmentController.dispose();
+    _gcpProjectController.dispose();
+    _gcpLocationController.dispose();
+    _oauthCodeController.dispose();
     super.dispose();
   }
 
@@ -120,7 +135,8 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
       });
       if (agent.builtIn &&
           agent.configurationAvailable &&
-          _kind != 'na-cloud') {
+          _kind != 'na-cloud' &&
+          _kind != 'antigravity') {
         unawaited(_loadSharedModelSelection());
       }
     } catch (error) {
@@ -159,6 +175,13 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
     _setText(_modelController, payload['model']?.toString() ?? '');
     _setText(_apiKeyController, payload['apiKey']?.toString() ?? '');
     _setText(_contentController, payload['content']?.toString() ?? '');
+    _setText(_gcpProjectController, payload['gcpProject']?.toString() ?? '');
+    _setText(_gcpLocationController, payload['gcpLocation']?.toString() ?? '');
+    final method = payload['authMethod']?.toString().trim() ?? '';
+    if (method.isNotEmpty) {
+      _antigravityAuthMethod = method;
+    }
+    _antigravitySignedIn = payload['signedIn'] == true;
     _configPath =
         payload['configPath']?.toString() ?? payload['path']?.toString() ?? '';
     _authPath = payload['authPath']?.toString() ?? '';
@@ -304,6 +327,18 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
         case 'codex':
           final payload = await AgentRuntimeService.writeAgentConfig(
             _agent!.id,
+            expectedRevision: _configRevision > 0 ? _configRevision : null,
+          );
+          if (!mounted) return;
+          _syncPayload(payload);
+          break;
+        case 'antigravity':
+          final payload = await AgentRuntimeService.writeAgentConfig(
+            _agent!.id,
+            authMethod: _antigravityAuthMethod,
+            apiKey: _apiKeyController.text.trim(),
+            gcpProject: _gcpProjectController.text.trim(),
+            gcpLocation: _gcpLocationController.text.trim(),
             expectedRevision: _configRevision > 0 ? _configRevision : null,
           );
           if (!mounted) return;
@@ -565,6 +600,7 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
   String get _pageTitle {
     return switch (_kind) {
       'na-cloud' => _text('Na 云端连接', 'Na cloud connection'),
+      'antigravity' => _text('Antigravity 配置', 'Antigravity configuration'),
       'codex' => _text('Codex API 配置', 'Codex API configuration'),
       'json' => _text('Claude Code 配置', 'Claude Code configuration'),
       'jsonc' => _text('OpenCode 配置', 'OpenCode configuration'),
@@ -578,6 +614,10 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
       'na-cloud' => _text(
         'Na 自动使用当前登录账号连接你的云端空间。模型与使用额度由平台管理。',
         'Na connects to your workspace using your signed-in account. The platform manages models and usage.',
+      ),
+      'antigravity' => _text(
+        '通过官方 Antigravity CLI (agy acp) 运行 Gemini 模型，支持 Google 账号订阅或 Gemini API Key。',
+        'Runs Gemini models through the official Antigravity CLI (agy acp) using your Google account or Gemini API key.',
       ),
       'codex' => _text(
         '默认直接复用统一 Provider；这里仅查看或覆盖官方 Codex 文件，保存后下一次启动 ACP 时生效。',
@@ -602,11 +642,336 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
   Widget _buildEditor() {
     return switch (_kind) {
       'na-cloud' => _buildNaConnectionEditor(),
+      'antigravity' => _buildAntigravityEditor(),
       'codex' => _buildCodexEditor(),
       'json' || 'jsonc' => _buildRawFileEditor(),
       'profile' => _buildProfileEditor(),
       _ => Text(_text('没有可编辑的配置。', 'No editable configuration.')),
     };
+  }
+
+  bool get _antigravityUsesBrowser =>
+      _antigravityAuthMethod == 'oauth-personal' ||
+      _antigravityAuthMethod == 'oauth-business';
+
+  bool get _antigravityUsesApiKey =>
+      _antigravityAuthMethod == 'gemini-api-key' ||
+      _antigravityAuthMethod == 'agent-platform';
+
+  bool get _antigravityUsesGcp =>
+      _antigravityAuthMethod == 'oauth-business' ||
+      _antigravityAuthMethod == 'agent-platform';
+
+  Future<void> _startAntigravityLogin() async {
+    final agent = _agent;
+    if (agent == null || _antigravityAuthBusy) return;
+    setState(() {
+      _antigravityAuthBusy = true;
+      _error = null;
+    });
+    try {
+      final result = await AgentRuntimeService.startAgentAuthLogin(
+        agent.id,
+        authMethod: _antigravityAuthMethod,
+        gcpProject: _gcpProjectController.text.trim(),
+        gcpLocation: _gcpLocationController.text.trim(),
+      );
+      if (!mounted) return;
+      final authUrl = result['authorizationUrl']?.toString().trim() ?? '';
+      final loginId = result['loginId']?.toString().trim();
+      setState(() {
+        _antigravityLoginId = loginId;
+        _antigravityAuthUrl = authUrl.isNotEmpty ? authUrl : null;
+        _oauthCodeController.clear();
+      });
+      if (authUrl.isNotEmpty) {
+        final uri = Uri.tryParse(authUrl);
+        if (uri != null) {
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+        }
+      }
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString();
+      setState(() => _error = message);
+      showToast(message, type: ToastType.error);
+    } finally {
+      if (mounted) setState(() => _antigravityAuthBusy = false);
+    }
+  }
+
+  Future<void> _submitAntigravityLoginCode() async {
+    final agent = _agent;
+    final code = _oauthCodeController.text.trim();
+    if (agent == null || _antigravityAuthBusy || code.isEmpty) return;
+    setState(() {
+      _antigravityAuthBusy = true;
+      _error = null;
+    });
+    try {
+      await AgentRuntimeService.submitAgentAuthLogin(
+        agent.id,
+        loginId: _antigravityLoginId,
+        code: code,
+      );
+      if (!mounted) return;
+      setState(() {
+        _antigravitySignedIn = true;
+        _antigravityLoginId = null;
+        _antigravityAuthUrl = null;
+        _oauthCodeController.clear();
+        _changed = true;
+      });
+      showToast(
+        _text('Antigravity 登录成功。', 'Signed in to Antigravity.'),
+        type: ToastType.success,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString();
+      setState(() => _error = message);
+      showToast(message, type: ToastType.error);
+    } finally {
+      if (mounted) setState(() => _antigravityAuthBusy = false);
+    }
+  }
+
+  Future<void> _cancelAntigravityLogin() async {
+    final agent = _agent;
+    if (agent == null) return;
+    final loginId = _antigravityLoginId;
+    setState(() {
+      _antigravityLoginId = null;
+      _antigravityAuthUrl = null;
+      _oauthCodeController.clear();
+    });
+    unawaited(AgentRuntimeService.cancelAgentAuthLogin(agent.id, loginId: loginId));
+  }
+
+  Future<void> _logoutAntigravity() async {
+    final agent = _agent;
+    if (agent == null || _antigravityAuthBusy) return;
+    setState(() {
+      _antigravityAuthBusy = true;
+      _error = null;
+    });
+    try {
+      await AgentRuntimeService.logoutAgentAuth(agent.id);
+      if (!mounted) return;
+      setState(() {
+        _antigravitySignedIn = false;
+        _antigravityLoginId = null;
+        _antigravityAuthUrl = null;
+        _changed = true;
+      });
+      showToast(
+        _text('已退出 Antigravity 登录。', 'Signed out of Antigravity.'),
+        type: ToastType.success,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final message = error.toString();
+      setState(() => _error = message);
+      showToast(message, type: ToastType.error);
+    } finally {
+      if (mounted) setState(() => _antigravityAuthBusy = false);
+    }
+  }
+
+  Widget _buildAntigravityEditor() {
+    final palette = context.omniPalette;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _text('认证方式', 'Authentication method'),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: palette.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          key: const Key('antigravity-auth-method'),
+          initialValue: _antigravityAuthMethod,
+          decoration: const InputDecoration(border: OutlineInputBorder()),
+          items: [
+            DropdownMenuItem(
+              value: 'oauth-personal',
+              child: Text(_text('Google 账号（订阅额度）', 'Google account (OAuth)')),
+            ),
+            DropdownMenuItem(
+              value: 'gemini-api-key',
+              child: Text(_text('Gemini API Key', 'Gemini API key')),
+            ),
+            DropdownMenuItem(
+              value: 'oauth-business',
+              child: Text(_text('Gemini Enterprise', 'Gemini Enterprise')),
+            ),
+            DropdownMenuItem(
+              value: 'agent-platform',
+              child: Text(_text('Agent Platform', 'Agent Platform')),
+            ),
+          ],
+          onChanged: _saving || _antigravityAuthBusy
+              ? null
+              : (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _antigravityAuthMethod = value;
+                    _error = null;
+                  });
+                },
+        ),
+        if (_antigravityUsesGcp) ...[
+          const SizedBox(height: 14),
+          TextField(
+            key: const Key('antigravity-gcp-project'),
+            controller: _gcpProjectController,
+            enabled: !_saving && !_antigravityAuthBusy,
+            decoration: InputDecoration(
+              labelText: _text('GCP Project', 'GCP Project'),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('antigravity-gcp-location'),
+            controller: _gcpLocationController,
+            enabled: !_saving && !_antigravityAuthBusy,
+            decoration: InputDecoration(
+              labelText: _text('GCP Location', 'GCP Location'),
+              hintText: 'us-central1',
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ],
+        if (_antigravityUsesApiKey) ...[
+          const SizedBox(height: 14),
+          TextField(
+            key: const Key('antigravity-api-key'),
+            controller: _apiKeyController,
+            enabled: !_saving && !_antigravityAuthBusy,
+            obscureText: _obscureApiKey,
+            decoration: InputDecoration(
+              labelText: _antigravityAuthMethod == 'gemini-api-key'
+                  ? 'Gemini API Key'
+                  : 'Google API Key',
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                onPressed: () => setState(() => _obscureApiKey = !_obscureApiKey),
+                icon: Icon(
+                  _obscureApiKey ? LucideIcons.eye : LucideIcons.eyeOff,
+                  size: 18,
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (_antigravityUsesBrowser) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Icon(
+                _antigravitySignedIn ? LucideIcons.circleCheck : LucideIcons.circleAlert,
+                size: 16,
+                color: _antigravitySignedIn
+                    ? const Color(0xFF2E9E5B)
+                    : palette.textSecondary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _antigravitySignedIn
+                      ? _text('已登录 Google 账号', 'Signed in with Google')
+                      : _text('尚未登录，请先完成 Google 授权', 'Not signed in yet'),
+                  style: TextStyle(fontSize: 13, color: palette.textPrimary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                key: const Key('antigravity-oauth-start'),
+                onPressed: _antigravityAuthBusy ? null : _startAntigravityLogin,
+                icon: _antigravityAuthBusy
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(LucideIcons.externalLink, size: 16),
+                label: Text(
+                  _antigravitySignedIn
+                      ? _text('重新登录', 'Sign in again')
+                      : _text('登录 Google 账号', 'Sign in with Google'),
+                ),
+              ),
+              if (_antigravitySignedIn)
+                OutlinedButton.icon(
+                  key: const Key('antigravity-oauth-logout'),
+                  onPressed: _antigravityAuthBusy ? null : _logoutAntigravity,
+                  icon: const Icon(LucideIcons.logOut, size: 16),
+                  label: Text(_text('退出登录', 'Sign out')),
+                ),
+            ],
+          ),
+          if (_antigravityLoginId != null) ...[
+            const SizedBox(height: 14),
+            Text(
+              _text(
+                '请在浏览器完成 Google 登录后，将页面显示的授权码或回调链接粘贴到下方：',
+                'Finish Google sign-in in your browser, then paste the authorization code or callback URL below:',
+              ),
+              style: TextStyle(fontSize: 12, color: palette.textSecondary),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const Key('antigravity-oauth-code'),
+              controller: _oauthCodeController,
+              enabled: !_antigravityAuthBusy,
+              decoration: InputDecoration(
+                labelText: _text('授权码 / 回调链接', 'Authorization code / callback URL'),
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                FilledButton(
+                  key: const Key('antigravity-oauth-submit'),
+                  onPressed: _antigravityAuthBusy ? null : _submitAntigravityLoginCode,
+                  child: Text(_text('完成登录', 'Complete sign-in')),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                  key: const Key('antigravity-oauth-cancel'),
+                  onPressed: _antigravityAuthBusy ? null : _cancelAntigravityLogin,
+                  child: Text(_text('取消', 'Cancel')),
+                ),
+                if (_antigravityAuthUrl != null) ...[
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () {
+                      final uri = Uri.tryParse(_antigravityAuthUrl!);
+                      if (uri != null) {
+                        unawaited(launchUrl(uri, mode: LaunchMode.externalApplication));
+                      }
+                    },
+                    child: Text(_text('重新打开链接', 'Reopen link')),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ],
+      ],
+    );
   }
 
   Widget _buildNaConnectionEditor() {

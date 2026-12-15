@@ -422,6 +422,7 @@ class EnvironmentSetupLogicTest {
                         harnessInstallCommands = mapOf(
                             "opencode" to File("src/main/assets/acp/install/opencode.sh").readText(),
                             "pi" to File("src/main/assets/acp/install/pi.sh").readText(),
+                            "antigravity" to File("src/main/assets/acp/install/antigravity.sh").readText(),
                         ),
                     )
                     val script = EnvironmentSetupLogic.buildSetupScript(

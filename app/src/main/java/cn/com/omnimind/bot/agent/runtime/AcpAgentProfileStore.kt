@@ -58,7 +58,7 @@ internal data class AcpAgentProfile(
                 negotiated = agentHealth.capabilities,
             ),
             "discoveryCommand" to runtime?.discoveryCommand,
-            "managedAdapter" to (runtime?.managedAdapterPackage != null),
+            "managedAdapter" to (runtime?.isManagedAdapter == true),
             "uninstallable" to (builtIn && runtime?.managedUninstallStrategy != null),
         )
     }
@@ -150,7 +150,11 @@ internal data class AcpOfficialRuntime(
      * what an installed Harness can do.
      */
     val declaredCapabilities: Map<String, Any?> = emptyMap(),
-)
+) {
+    /** True when this Harness has a host-managed installer (npm package or custom install script). */
+    val isManagedAdapter: Boolean
+        get() = managedAdapterPackage != null || !managedInstallCommand.isNullOrBlank()
+}
 
 /**
  * ACP Agent registry inspired by AionUi's managed-agent catalog:
@@ -642,6 +646,7 @@ internal class AcpAgentProfileStore(context: Context) {
     companion object {
         const val CODEX_AGENT_ID = "codex-acp"
         const val KIMI_CODE_AGENT_ID = "kimi-code-acp"
+        const val ANTIGRAVITY_AGENT_ID = "antigravity-acp"
         const val XIAOWAN_AGENT_ID = "xiaowan-acp"
 
         /**

@@ -52,6 +52,7 @@ class AgentBrandIcon extends StatelessWidget {
       brandColor: Color(0xFFD97757),
     ),
     'opencode-acp': _AgentBrand('assets/agents/opencode.svg'),
+    'antigravity-acp': _AgentBrand('assets/provider_icons/google.svg'),
     // Historical conversations retain the retired Agent's visual identity.
     'deepseek-harness-acp': _AgentBrand(
       'assets/provider_icons/deepseek.svg',
@@ -73,6 +74,7 @@ class AgentBrandIcon extends StatelessWidget {
       'opencode' || 'open-code' || 'opencode-acp' => 'opencode-acp',
       'na' || 'na-cloud' => 'na-cloud',
       'pi' || 'pi-acp' || 'omnibot-pi-acp' => 'pi-acp',
+      'antigravity' || 'antigravity-acp' || 'agy' => 'antigravity-acp',
       'deepseek' ||
       'deepseek-acp' ||
       'deepseek-harness' ||

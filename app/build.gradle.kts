@@ -203,8 +203,8 @@ android {
         minSdk = 29
         targetSdk = 37
         // Keep the Android version code monotonic for installable updates.
-        versionCode = 22
-        versionName = "0.7.0.6"
+        versionCode = 23
+        versionName = "0.7.0.7"
         buildConfigField("String", "IMAGE_BASE_URL", buildConfigString(omnibotImageBaseUrl))
         buildConfigField("String", "CLOUD_URL", buildConfigString(omnibotCloudUrl))
         buildConfigField("String", "IMAGE_MODEL", buildConfigString(omnibotImageModel))

@@ -204,6 +204,7 @@ internal object AgentConfigAdapterRegistry {
         "kimi-code" to KimiCodeConfigAdapter,
         "pi" to PiConfigAdapter,
         "open-code" to OpenCodeConfigAdapter,
+        "antigravity" to AntigravityConfigAdapter,
     )
 
     fun supportsHostManagedResponses(adapter: AcpHarnessAdapter): Boolean =

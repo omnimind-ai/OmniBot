@@ -23,7 +23,7 @@ import 'package:ui/widgets/navigation/open_container.dart';
 import 'package:ui/widgets/settings_detail_sheet.dart';
 import 'package:ui/widgets/settings_ui.dart';
 
-enum _AgentFilter { all, available, unavailable }
+enum _AgentFilter { available, all, unavailable }
 
 class AgentModeSettingPage extends StatefulWidget {
   const AgentModeSettingPage({
@@ -45,7 +45,7 @@ class AgentModeSettingPage extends StatefulWidget {
 class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     with FlClashPageLoadMixin {
   AcpAgentCatalog? _catalog;
-  _AgentFilter _filter = _AgentFilter.all;
+  _AgentFilter _filter = _AgentFilter.available;
   String _query = '';
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
@@ -823,13 +823,13 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
         keyPrefix: 'agent-filter',
         options: [
           OmniSegmentedOption(
-            value: _AgentFilter.all,
-            label: '${_text('全部', 'All')} ${_countFor(_AgentFilter.all)}',
-          ),
-          OmniSegmentedOption(
             value: _AgentFilter.available,
             label:
                 '${_text('可用', 'Available')} ${_countFor(_AgentFilter.available)}',
+          ),
+          OmniSegmentedOption(
+            value: _AgentFilter.all,
+            label: '${_text('全部', 'All')} ${_countFor(_AgentFilter.all)}',
           ),
           OmniSegmentedOption(
             value: _AgentFilter.unavailable,
