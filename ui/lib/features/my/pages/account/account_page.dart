@@ -973,12 +973,12 @@ class _AccountPageState extends State<AccountPage> {
   @override
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
-    final content = Stack(
+    Widget buildContent(BuildContext bodyContext) => Stack(
       children: [
         if (widget.fitAuthContent)
-          _buildBody()
+          _buildBody(bodyContext)
         else
-          Positioned.fill(child: _buildBody()),
+          Positioned.fill(child: _buildBody(bodyContext)),
         if (_busy)
           Positioned.fill(
             child: ColoredBox(
@@ -992,20 +992,25 @@ class _AccountPageState extends State<AccountPage> {
       return ColoredBox(
         key: const ValueKey('account-auth-only-surface'),
         color: Colors.transparent,
-        child: content,
+        child: buildContent(context),
       );
     }
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: CommonAppBar(
         title: _text('账号与 AI 服务', 'Account & AI service'),
         primary: true,
+        frostedBackdrop: true,
       ),
-      body: OmniContentWidth(child: content),
+      body: Builder(
+        builder: (bodyContext) =>
+            OmniContentWidth(child: buildContent(bodyContext)),
+      ),
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(BuildContext bodyContext) {
     if (_loading) {
       return SizedBox(
         height: widget.fitAuthContent ? 280 : null,
@@ -1014,17 +1019,17 @@ class _AccountPageState extends State<AccountPage> {
     }
     final session = _session;
     if (session == null) return _buildErrorState();
-    if (!session.configured) return _buildNotConfigured();
+    if (!session.configured) return _buildNotConfigured(bodyContext);
     if (!session.credentialStorageAvailable) {
-      return _buildCredentialStorageUnavailable();
+      return _buildCredentialStorageUnavailable(bodyContext);
     }
     if (!session.cloudServiceAccessAllowed) {
-      return _buildCloudServiceBlocked(session);
+      return _buildCloudServiceBlocked(bodyContext, session);
     }
-    if (!session.signedIn) return _buildAuthForm();
+    if (!session.signedIn) return _buildAuthForm(bodyContext);
     if (_overview == null) return _buildErrorState();
     if (widget.authOnly) return _buildAuthenticatedAuthState(_overview!);
-    return _buildSignedIn(_overview!);
+    return _buildSignedIn(bodyContext, _overview!);
   }
 
   Widget _buildAuthenticatedAuthState(AccountOverview overview) {
@@ -1096,15 +1101,16 @@ class _AccountPageState extends State<AccountPage> {
     );
   }
 
-  Widget _buildNotConfigured() {
+  Widget _buildNotConfigured(BuildContext bodyContext) {
     return SafeArea(
       top: false,
       bottom: false,
       child: ListView(
         shrinkWrap: widget.fitAuthContent,
         padding: edgeToEdgeScrollPadding(
-          context,
+          bodyContext,
           const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          includeTop: !widget.authOnly,
         ),
         children: [
           SettingsSectionTitle(label: _text('账号', 'Account')),
@@ -1143,15 +1149,16 @@ class _AccountPageState extends State<AccountPage> {
     );
   }
 
-  Widget _buildCredentialStorageUnavailable() {
+  Widget _buildCredentialStorageUnavailable(BuildContext bodyContext) {
     return SafeArea(
       top: false,
       bottom: false,
       child: ListView(
         shrinkWrap: widget.fitAuthContent,
         padding: edgeToEdgeScrollPadding(
-          context,
+          bodyContext,
           const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          includeTop: !widget.authOnly,
         ),
         children: [
           SettingsSectionTitle(label: _text('账号', 'Account')),
@@ -1200,7 +1207,10 @@ class _AccountPageState extends State<AccountPage> {
     );
   }
 
-  Widget _buildCloudServiceBlocked(AccountSessionState session) {
+  Widget _buildCloudServiceBlocked(
+    BuildContext bodyContext,
+    AccountSessionState session,
+  ) {
     final policyKnown = session.cloudServicePolicyKnown;
     final minimumVersion = session.minimumVersion;
     final currentVersion = session.currentVersion.isEmpty
@@ -1224,8 +1234,9 @@ class _AccountPageState extends State<AccountPage> {
         key: const ValueKey('account-cloud-service-version-gate'),
         shrinkWrap: widget.fitAuthContent,
         padding: edgeToEdgeScrollPadding(
-          context,
+          bodyContext,
           const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          includeTop: !widget.authOnly,
         ),
         children: [
           SettingsSectionTitle(
@@ -1320,7 +1331,10 @@ class _AccountPageState extends State<AccountPage> {
     });
   }
 
-  Widget _buildAuthForm() {
+  Widget _buildAuthForm(BuildContext bodyContext) {
+    final topInset = widget.authOnly
+        ? 0.0
+        : MediaQuery.paddingOf(bodyContext).top;
     return SafeArea(
       top: false,
       bottom: false,
@@ -1332,7 +1346,7 @@ class _AccountPageState extends State<AccountPage> {
           Padding(
             padding: widget.fitAuthContent
                 ? const EdgeInsets.fromLTRB(20, 12, 20, 0)
-                : const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                : EdgeInsets.fromLTRB(18, topInset + 10, 18, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1628,7 +1642,7 @@ class _AccountPageState extends State<AccountPage> {
     onChanged: _selectAuthMode,
   );
 
-  Widget _buildSignedIn(AccountOverview overview) {
+  Widget _buildSignedIn(BuildContext bodyContext, AccountOverview overview) {
     final settings = overview.settings;
     final platformQuota = settings.platform;
     final String? quotaSubtitle = !settings.platformAvailable
@@ -1648,11 +1662,13 @@ class _AccountPageState extends State<AccountPage> {
       top: false,
       bottom: false,
       child: RefreshIndicator(
+        edgeOffset: MediaQuery.paddingOf(bodyContext).top,
         onRefresh: _loadAccount,
         child: ListView(
           padding: edgeToEdgeScrollPadding(
-            context,
+            bodyContext,
             const EdgeInsets.fromLTRB(16, 12, 16, 28),
+            includeTop: !widget.authOnly,
           ),
           children: [
             OmniSettingsGroup(

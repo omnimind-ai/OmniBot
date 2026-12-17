@@ -245,12 +245,14 @@ class _RemoteMcpServersPageState extends State<RemoteMcpServersPage>
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: CommonAppBar(
         title: Localizations.localeOf(context).languageCode == 'en'
             ? 'MCP Tools'
             : 'MCP 工具',
         primary: true,
+        frostedBackdrop: true,
       ),
       floatingActionButton: OmniGlassFloatingActionButton(
         builder: (context, glass) => FloatingActionButton(
@@ -267,33 +269,37 @@ class _RemoteMcpServersPageState extends State<RemoteMcpServersPage>
           child: const Icon(LucideIcons.plus),
         ),
       ),
-      body: OmniContentWidth(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : _servers.isEmpty
-            ? _buildEmpty()
-            : RefreshIndicator(
-                onRefresh: _loadServers,
-                child: ListView(
-                  padding: edgeToEdgeScrollPadding(
-                    context,
-                    const EdgeInsets.fromLTRB(22, 12, 22, 32),
-                  ),
-                  children: [
-                    SettingsSectionTitle(
-                      label:
-                          Localizations.localeOf(context).languageCode == 'en'
-                          ? 'Remote Services'
-                          : '远端服务',
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _servers.isEmpty
+              ? _buildEmpty()
+              : RefreshIndicator(
+                  edgeOffset: MediaQuery.paddingOf(bodyContext).top,
+                  onRefresh: _loadServers,
+                  child: ListView(
+                    padding: edgeToEdgeScrollPadding(
+                      bodyContext,
+                      const EdgeInsets.fromLTRB(22, 12, 22, 32),
+                      includeTop: true,
                     ),
-                    for (int index = 0; index < _servers.length; index++) ...[
-                      _buildServerCard(_servers[index]),
-                      if (index != _servers.length - 1)
-                        const SizedBox(height: 12),
+                    children: [
+                      SettingsSectionTitle(
+                        label:
+                            Localizations.localeOf(context).languageCode == 'en'
+                            ? 'Remote Services'
+                            : '远端服务',
+                      ),
+                      for (int index = 0; index < _servers.length; index++) ...[
+                        _buildServerCard(_servers[index]),
+                        if (index != _servers.length - 1)
+                          const SizedBox(height: 12),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }

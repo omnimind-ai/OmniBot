@@ -54,17 +54,24 @@ class _PermissionGuidePageState extends State<PermissionGuidePage> {
     final topics = PermissionGuideRepository.topicsForBrand(_selectedBrand);
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: context.omniPalette.pageBackground,
-      appBar: const CommonAppBar(title: '权限开通指引', primary: true),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: OmniContentWidth(
-          child: ListView(
-            padding: edgeToEdgeScrollPadding(
-              context,
-              const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            ),
+      appBar: const CommonAppBar(
+        title: '权限开通指引',
+        primary: true,
+        frostedBackdrop: true,
+      ),
+      body: Builder(
+        builder: (bodyContext) => SafeArea(
+          top: false,
+          bottom: false,
+          child: OmniContentWidth(
+            child: ListView(
+              padding: edgeToEdgeScrollPadding(
+                bodyContext,
+                const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                includeTop: true,
+              ),
             children: [
               _buildHeroCard(brandInfo),
               const SizedBox(height: 16),
@@ -87,6 +94,7 @@ class _PermissionGuidePageState extends State<PermissionGuidePage> {
           ),
         ),
       ),
+    ),
     );
   }
 

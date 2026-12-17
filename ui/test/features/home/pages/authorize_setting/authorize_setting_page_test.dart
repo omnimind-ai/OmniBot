@@ -185,6 +185,7 @@ void main() {
       await tester.pumpAndSettle();
       final entry = find.text('局域网访问');
       await tester.scrollUntilVisible(entry, 120);
+      await Scrollable.ensureVisible(tester.element(entry), alignment: 0.5);
       await tester.pumpAndSettle();
       final tile = find.ancestor(
         of: entry,

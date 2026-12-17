@@ -982,8 +982,15 @@ class _CustomLoadingWidgetState extends State<_CustomLoadingWidget> {
 /// `SafeArea(bottom: false)`: the viewport can then extend behind the gesture
 /// navigation handle, while the final item can still scroll to a safe resting
 /// position above it.
-EdgeInsets edgeToEdgeScrollPadding(BuildContext context, EdgeInsets padding) {
+EdgeInsets edgeToEdgeScrollPadding(
+  BuildContext context,
+  EdgeInsets padding, {
+  bool includeTop = false,
+}) {
   return padding.copyWith(
+    top: includeTop
+        ? padding.top + MediaQuery.paddingOf(context).top
+        : padding.top,
     bottom: padding.bottom + MediaQuery.viewPaddingOf(context).bottom,
   );
 }

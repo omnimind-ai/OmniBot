@@ -143,17 +143,24 @@ class _HomeSettingPageState extends State<HomeSettingPage> {
     final palette = context.omniPalette;
     final settings = HomeGreetingSettingsService.notifier.value;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
-      appBar: CommonAppBar(title: context.trLegacy('首页设置'), primary: true),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: ListView(
-            padding: edgeToEdgeScrollPadding(
-              context,
-              const EdgeInsets.fromLTRB(22, 12, 22, 32),
-            ),
+      appBar: CommonAppBar(
+        title: context.trLegacy('首页设置'),
+        primary: true,
+        frostedBackdrop: true,
+      ),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: ListView(
+              padding: edgeToEdgeScrollPadding(
+                bodyContext,
+                const EdgeInsets.fromLTRB(22, 12, 22, 32),
+                includeTop: true,
+              ),
             children: [
               OmniSettingsGroup(
                 title: context.trLegacy('首页问候'),
@@ -207,6 +214,7 @@ class _HomeSettingPageState extends State<HomeSettingPage> {
           ),
         ),
       ),
+    ),
     );
   }
 

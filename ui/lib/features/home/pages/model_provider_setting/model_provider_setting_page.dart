@@ -673,10 +673,12 @@ class _ModelProviderSettingPageState extends State<ModelProviderSettingPage>
     final filteredProfiles = _filteredProfiles;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: CommonAppBar(
         title: context.l10n.settingsModelProviderTitle,
         primary: true,
+        frostedBackdrop: true,
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
@@ -691,17 +693,19 @@ class _ModelProviderSettingPageState extends State<ModelProviderSettingPage>
           ),
         ],
       ),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: edgeToEdgeScrollPadding(
-                    context,
-                    const EdgeInsets.fromLTRB(18, 10, 18, 28),
-                  ),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: edgeToEdgeScrollPadding(
+                      bodyContext,
+                      const EdgeInsets.fromLTRB(18, 10, 18, 28),
+                      includeTop: true,
+                    ),
                   children: [
                     if (displayProfiles.length > 2) ...[
                       OmniSettingsSearchField(
@@ -775,6 +779,7 @@ class _ModelProviderSettingPageState extends State<ModelProviderSettingPage>
                     ],
                   ],
                 ),
+          ),
         ),
       ),
     );

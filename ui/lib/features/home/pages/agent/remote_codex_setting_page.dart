@@ -313,22 +313,26 @@ class _RemoteCodexSettingPageState extends State<RemoteCodexSettingPage> {
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: CommonAppBar(
         title: _text('远程 PC Bridge', 'Remote PC Bridge'),
         primary: true,
+        frostedBackdrop: true,
       ),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: edgeToEdgeScrollPadding(
-                    context,
-                    const EdgeInsets.fromLTRB(22, 12, 22, 28),
-                  ),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: edgeToEdgeScrollPadding(
+                      bodyContext,
+                      const EdgeInsets.fromLTRB(22, 12, 22, 28),
+                      includeTop: true,
+                    ),
                   children: [
                     SettingsSectionTitle(
                       label: _text('Codex 远程运行', 'Remote Codex runtime'),
@@ -485,6 +489,7 @@ class _RemoteCodexSettingPageState extends State<RemoteCodexSettingPage> {
                     ],
                   ],
                 ),
+          ),
         ),
       ),
     );

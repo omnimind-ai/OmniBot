@@ -755,11 +755,13 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
         if (!didPop && widget.active && _searchVisible) _closeSearch();
       },
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         backgroundColor: palette.pageBackground,
         appBar: OmniRootToolbar(
           title: 'Agents',
           primary: true,
           showBackButton: !widget.embedded,
+          frostedBackdrop: true,
           search: OmniRootToolbarSearch(
             searching: _searchVisible,
             onSearch: _openSearch,
@@ -782,30 +784,36 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
             ),
           ],
         ),
-        body: OmniContentWidth(
-          child: SafeArea(
-            top: false,
-            bottom: false,
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null && (_catalog?.agents.isEmpty ?? true)
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_error!, textAlign: TextAlign.center),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            onPressed: _load,
-                            child: Text(_text('重试', 'Retry')),
-                          ),
-                        ],
+        body: Builder(
+          builder: (bodyContext) => OmniContentWidth(
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null && (_catalog?.agents.isEmpty ?? true)
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_error!, textAlign: TextAlign.center),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: _load,
+                              child: Text(_text('重试', 'Retry')),
+                            ),
+                          ],
+                        ),
                       ),
+                    )
+                  : _buildList(
+                      bodyContext: bodyContext,
+                      managed: managed,
+                      custom: custom,
                     ),
-                  )
-                : _buildList(managed: managed, custom: custom),
+            ),
           ),
         ),
       ),
@@ -813,6 +821,7 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
   }
 
   Widget _buildList({
+    required BuildContext bodyContext,
     required List<AcpAgentProfile> managed,
     required List<AcpAgentProfile> custom,
   }) {
@@ -898,8 +907,9 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     return ListView.separated(
       key: const PageStorageKey('agent-settings-list'),
       padding: edgeToEdgeScrollPadding(
-        context,
+        bodyContext,
         const EdgeInsets.fromLTRB(22, 10, 22, 32),
+        includeTop: true,
       ),
       itemCount: sections.length,
       separatorBuilder: (_, _) => const SizedBox(height: 26),

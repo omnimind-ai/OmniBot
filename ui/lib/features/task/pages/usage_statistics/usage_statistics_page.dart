@@ -24,22 +24,27 @@ class UsageStatisticsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: OmniRootToolbar(
         title: LegacyTextLocalizer.localize('轨迹'),
         primary: true,
         showBackButton: !embedded,
+        frostedBackdrop: true,
       ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: OmniContentWidth(
-          child: SingleChildScrollView(
-            padding: edgeToEdgeScrollPadding(
-              context,
-              const EdgeInsets.only(top: 10, bottom: 32),
+      body: Builder(
+        builder: (bodyContext) => SafeArea(
+          top: false,
+          bottom: false,
+          child: OmniContentWidth(
+            child: SingleChildScrollView(
+              padding: edgeToEdgeScrollPadding(
+                bodyContext,
+                const EdgeInsets.only(top: 10, bottom: 32),
+                includeTop: true,
+              ),
+              child: ActivityDashboardCard(active: active),
             ),
-            child: ActivityDashboardCard(active: active),
           ),
         ),
       ),

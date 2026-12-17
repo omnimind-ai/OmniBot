@@ -452,30 +452,33 @@ class _AboutPageState extends State<AboutPage> {
     final palette = context.omniPalette;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: CommonAppBar(
         title: context.l10n.settingsAboutTitle,
         primary: true,
+        frostedBackdrop: true,
       ),
       body: OmniContentWidth(
         child: SafeArea(
           top: false,
           bottom: false,
           child: LayoutBuilder(
-            builder: (context, constraints) {
+            builder: (bodyContext, constraints) {
               final compact = constraints.maxHeight < 760;
               return Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
                   child: SingleChildScrollView(
                     padding: edgeToEdgeScrollPadding(
-                      context,
+                      bodyContext,
                       EdgeInsets.fromLTRB(
                         16,
                         compact ? 8 : 16,
                         16,
                         compact ? 20 : 32,
                       ),
+                      includeTop: true,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

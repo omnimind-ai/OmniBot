@@ -206,19 +206,23 @@ class _WorkspaceMemorySettingPageState extends State<WorkspaceMemorySettingPage>
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: CommonAppBar(
         title: context.l10n.workspaceMemoryTitle,
         primary: true,
+        frostedBackdrop: true,
       ),
-      body: OmniContentWidth(
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: edgeToEdgeScrollPadding(
-                  context,
-                  const EdgeInsets.fromLTRB(22, 12, 22, 32),
-                ),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: edgeToEdgeScrollPadding(
+                    bodyContext,
+                    const EdgeInsets.fromLTRB(22, 12, 22, 32),
+                    includeTop: true,
+                  ),
                 children: [
                   SettingsSectionTitle(
                     label: context.l10n.workspaceMemoryCapability,
@@ -301,6 +305,7 @@ class _WorkspaceMemorySettingPageState extends State<WorkspaceMemorySettingPage>
                   ),
                 ],
               ),
+        ),
       ),
     );
   }

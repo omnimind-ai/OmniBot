@@ -1017,30 +1017,36 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
     ];
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: _pageBackground,
       appBar: CommonAppBar(
         title: context.l10n.settingsAlpineTitle,
         primary: true,
+        frostedBackdrop: true,
       ),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: RefreshIndicator(
-            onRefresh: () async {
-              if (_isDistributionSwitching || _isDistributionLoading) return;
-              await _refreshInventory();
-              await _refreshAutoStartTasks();
-            },
-            child: ListView.separated(
-              scrollCacheExtent: const ScrollCacheExtent.pixels(0),
-              padding: edgeToEdgeScrollPadding(
-                context,
-                const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: RefreshIndicator(
+              edgeOffset: MediaQuery.paddingOf(bodyContext).top,
+              onRefresh: () async {
+                if (_isDistributionSwitching || _isDistributionLoading) return;
+                await _refreshInventory();
+                await _refreshAutoStartTasks();
+              },
+              child: ListView.separated(
+                scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+                padding: edgeToEdgeScrollPadding(
+                  bodyContext,
+                  const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                  includeTop: true,
+                ),
+                itemCount: sections.length,
+                separatorBuilder: (context, index) => const SizedBox(height: 28),
+                itemBuilder: (context, index) => sections[index](),
               ),
-              itemCount: sections.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 28),
-              itemBuilder: (context, index) => sections[index](),
             ),
           ),
         ),

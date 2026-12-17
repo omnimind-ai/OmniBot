@@ -488,10 +488,12 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
         if (!didPop) _close();
       },
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         backgroundColor: palette.pageBackground,
         appBar: CommonAppBar(
           title: _agent?.name ?? _text('Agent 配置', 'Agent configuration'),
           primary: true,
+          frostedBackdrop: true,
           onBackPressed: _close,
           actions: [
             if (_agent?.builtIn == false)
@@ -502,21 +504,23 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
               ),
           ],
         ),
-        body: OmniContentWidth(
-          child: SafeArea(
-            top: false,
-            bottom: false,
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null && _agent == null
-                ? _ErrorState(error: _error!, onRetry: _load)
-                : _agent?.configurationAvailable == false
-                ? _buildManagedAccountNotice()
-                : ListView(
-                    padding: edgeToEdgeScrollPadding(
-                      context,
-                      const EdgeInsets.fromLTRB(22, 12, 22, 28),
-                    ),
+        body: Builder(
+          builder: (bodyContext) => OmniContentWidth(
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null && _agent == null
+                  ? _ErrorState(error: _error!, onRetry: _load)
+                  : _agent?.configurationAvailable == false
+                  ? _buildManagedAccountNotice()
+                  : ListView(
+                      padding: edgeToEdgeScrollPadding(
+                        bodyContext,
+                        const EdgeInsets.fromLTRB(22, 12, 22, 28),
+                        includeTop: true,
+                      ),
                     children: [
                       SettingsSectionTitle(
                         label: _pageTitle,
@@ -565,6 +569,7 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
                       ],
                     ],
                   ),
+            ),
           ),
         ),
       ),

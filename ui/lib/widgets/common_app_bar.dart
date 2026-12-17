@@ -6,6 +6,7 @@ import 'package:ui/theme/theme_context.dart';
 import 'package:ui/widgets/ai_generated_badge.dart';
 import 'package:ui/widgets/omni_circle_button.dart';
 import 'package:ui/widgets/omni_adaptive_layout.dart';
+import 'package:ui/widgets/omni_top_bar_backdrop.dart';
 
 /// 通用 AppBar 组件
 ///
@@ -60,6 +61,9 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// 标题是否居中
   final bool centerTitle;
 
+  /// 是否在透明顶栏后绘制统一的渐进毛玻璃渐隐层（配合 `extendBodyBehindAppBar: true` 使用）
+  final bool frostedBackdrop;
+
   const CommonAppBar({
     super.key,
     this.title,
@@ -77,6 +81,7 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.backgroundColor,
     this.primary = false,
     this.centerTitle = true,
+    this.frostedBackdrop = false,
   });
 
   @override
@@ -87,8 +92,9 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
     final palette = context.omniPalette;
     final resolvedTitleColor = titleStyle?.color ?? palette.textPrimary;
     final resolvedBackIconColor = backIconColor ?? resolvedTitleColor;
-    final resolvedBackgroundColor =
-        backgroundColor ?? Theme.of(context).appBarTheme.backgroundColor;
+    final resolvedBackgroundColor = frostedBackdrop
+        ? Colors.transparent
+        : (backgroundColor ?? Theme.of(context).appBarTheme.backgroundColor);
     final resolvedLeading =
         leading ??
         (showLeading
@@ -105,7 +111,7 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     final resolvedActions = actions ?? (trailing == null ? null : [trailing!]);
 
-    return OmniContentWidth(
+    final bar = OmniContentWidth(
       child: AppBar(
         // Elastic controls may paint below the toolbar while being pulled.
         clipBehavior: Clip.none,
@@ -146,6 +152,20 @@ class CommonAppBar extends StatelessWidget implements PreferredSizeWidget {
                   )),
         actions: resolvedActions,
       ),
+    );
+    if (!frostedBackdrop) return bar;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: -OmniTopBarBackdrop.fadeOverflow,
+          child: IgnorePointer(child: OmniTopBarBackdrop()),
+        ),
+        bar,
+      ],
     );
   }
 }

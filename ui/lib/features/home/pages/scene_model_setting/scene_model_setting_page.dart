@@ -1019,22 +1019,26 @@ class _SceneModelSettingPageState extends State<SceneModelSettingPage>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: _pageBackground,
       appBar: CommonAppBar(
         title: context.l10n.settingsSceneModelTitle,
         primary: true,
+        frostedBackdrop: true,
       ),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  padding: edgeToEdgeScrollPadding(
-                    context,
-                    const EdgeInsets.fromLTRB(22, 12, 22, 24),
-                  ),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: edgeToEdgeScrollPadding(
+                      bodyContext,
+                      const EdgeInsets.fromLTRB(22, 12, 22, 24),
+                      includeTop: true,
+                    ),
                   children: [
                     SettingsSectionTitle(
                       label: context.l10n.sceneModelMapping,
@@ -1092,6 +1096,7 @@ class _SceneModelSettingPageState extends State<SceneModelSettingPage>
                     _buildVoiceSection(),
                   ],
                 ),
+          ),
         ),
       ),
     );

@@ -148,22 +148,30 @@ class _OpenWithOmnibotSettingPageState
     ];
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
-      appBar: CommonAppBar(title: context.trLegacy('使用小万打开'), primary: true),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: ListView.separated(
-            padding: edgeToEdgeScrollPadding(
-              context,
-              const EdgeInsets.fromLTRB(22, 12, 22, 32),
+      appBar: CommonAppBar(
+        title: context.trLegacy('使用小万打开'),
+        primary: true,
+        frostedBackdrop: true,
+      ),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: ListView.separated(
+              padding: edgeToEdgeScrollPadding(
+                bodyContext,
+                const EdgeInsets.fromLTRB(22, 12, 22, 32),
+                includeTop: true,
+              ),
+              itemCount: sections.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 22),
+              itemBuilder: (context, index) {
+                return _buildSettingsSection(sections[index]);
+              },
             ),
-            itemCount: sections.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 22),
-            itemBuilder: (context, index) {
-              return _buildSettingsSection(sections[index]);
-            },
           ),
         ),
       ),

@@ -154,20 +154,28 @@ class _FeedbackPageState extends State<FeedbackPage> {
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: CommonAppBar(
         title: _text('我要反馈', 'Send feedback'),
         primary: true,
+        frostedBackdrop: true,
       ),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          child: _reference != null
-              ? _success()
-              : Form(
-                  key: _form,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            child: _reference != null
+                ? _success()
+                : Form(
+                    key: _form,
+                    child: ListView(
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        MediaQuery.paddingOf(bodyContext).top + 12,
+                        16,
+                        28,
+                      ),
                     children: [
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -378,6 +386,7 @@ class _FeedbackPageState extends State<FeedbackPage> {
                     ],
                   ),
                 ),
+          ),
         ),
       ),
     );

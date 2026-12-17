@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui/theme/app_theme.dart';
+import 'package:ui/widgets/common_app_bar.dart';
 import 'package:ui/widgets/omni_root_toolbar.dart';
 
 void main() {
@@ -151,6 +152,112 @@ void main() {
     expect(focus.hasFocus, isFalse);
     await tester.tap(find.byKey(const Key('menu')));
     expect(menuCalls, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('frosted backdrop preserves toolbar metrics and lets body scroll behind', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: const OmniRootToolbar(
+            title: '设置',
+            frostedBackdrop: true,
+          ),
+          body: Builder(
+            builder: (bodyContext) => ListView(
+              padding: EdgeInsets.only(
+                top: MediaQuery.paddingOf(bodyContext).top + 10,
+              ),
+              children: const [
+                SizedBox(
+                  key: Key('first-item'),
+                  height: 120,
+                  child: Text('First'),
+                ),
+                SizedBox(height: 1200),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OmniTopBarBackdrop), findsOneWidget);
+    expect(tester.getSize(find.byType(OmniRootToolbar)).height, 96);
+    expect(tester.getTopLeft(find.byKey(const Key('first-item'))).dy, 106);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    // Content scrolls smoothly up behind the floating toolbar instead of
+    // clipping at its bottom edge (96).
+    expect(
+      tester.getTopLeft(find.byKey(const Key('first-item'))).dy,
+      lessThan(96),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CommonAppBar shares OmniTopBarBackdrop when frostedBackdrop is enabled', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          extendBodyBehindAppBar: true,
+          appBar: const CommonAppBar(
+            title: '外观设置',
+            primary: true,
+            frostedBackdrop: true,
+          ),
+          body: Builder(
+            builder: (bodyContext) => ListView(
+              padding: EdgeInsets.only(
+                top: MediaQuery.paddingOf(bodyContext).top + 12,
+              ),
+              children: const [
+                SizedBox(key: Key('sub-item'), height: 120, child: Text('Row')),
+                SizedBox(height: 1200),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OmniTopBarBackdrop), findsOneWidget);
+    expect(
+      tester.widget<AppBar>(find.byType(AppBar)).backgroundColor,
+      Colors.transparent,
+    );
+    expect(tester.getTopLeft(find.byKey(const Key('sub-item'))).dy, 100);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.byKey(const Key('sub-item'))).dy,
+      lessThan(88),
+    );
     expect(tester.takeException(), isNull);
   });
 }

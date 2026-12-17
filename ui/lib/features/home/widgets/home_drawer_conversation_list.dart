@@ -101,14 +101,20 @@ extension _HomeDrawerConversationList on HomeDrawerState {
     );
   }
 
-  Widget _buildSearchConversationBody(List<_ConversationSearchResult> results) {
+  Widget _buildSearchConversationBody(
+    List<_ConversationSearchResult> results, {
+    double topPadding = 0,
+  }) {
     if (results.isEmpty) {
       return _isSearching
           ? _buildSearchingConversationState()
           : _buildEmptySearchResult();
     }
     return ListView.builder(
-      padding: EdgeInsets.only(bottom: _conversationListBottomPadding),
+      padding: EdgeInsets.only(
+        top: topPadding,
+        bottom: _conversationListBottomPadding,
+      ),
       itemCount: results.length + 1,
       itemBuilder: (context, index) => index == 0
           ? _buildSearchResultHeader(results.length)
@@ -120,8 +126,9 @@ extension _HomeDrawerConversationList on HomeDrawerState {
   }
 
   Widget _buildConversationTimelineBody(
-    List<_ConversationSearchResult> results,
-  ) {
+    List<_ConversationSearchResult> results, {
+    double topPadding = 0,
+  }) {
     final chatOnlyResults = <_ConversationSearchResult>[];
     final omniAiResults = <_ConversationSearchResult>[];
     for (final result in results) {
@@ -183,6 +190,8 @@ extension _HomeDrawerConversationList on HomeDrawerState {
     // 所有区块共用同一个滚动列表：任何区块展开条目过多时整体滚动，不再溢出。
     return CustomScrollView(
       slivers: [
+        if (topPadding > 0)
+          SliverToBoxAdapter(child: SizedBox(height: topPadding)),
         ...sections,
         if (widget.homePage)
           SliverToBoxAdapter(
