@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:ui/theme/theme_context.dart';
+import 'package:ui/widgets/flclash/liquid_glass.dart';
 
 import 'drag_back.dart';
 
@@ -289,6 +290,7 @@ class _RenderPageFade extends RenderProxyBox {
   Color _color;
   bool _opaque;
   bool _visible = true;
+  final _pauseCaptureLayer = LayerHandle<LiquidGlassPauseCaptureLayer>();
 
   set opacity(Animation<double> value) {
     if (identical(value, _opacity)) {
@@ -341,23 +343,43 @@ class _RenderPageFade extends RenderProxyBox {
   }
 
   @override
+  void dispose() {
+    _pauseCaptureLayer.layer = null;
+    super.dispose();
+  }
+
+  @override
   void paint(PaintingContext context, Offset offset) {
     final opacity = _opacity.value;
     if (child == null || opacity == 0) {
+      _pauseCaptureLayer.layer = null;
       return;
     }
     if (opacity == 1) {
+      _pauseCaptureLayer.layer = null;
       super.paint(context, offset);
       return;
     }
-    if (_opaque) {
-      context.canvas.drawRect(offset & size, Paint()..color = _color);
+    void paintFaded(PaintingContext context, Offset offset) {
+      if (_opaque) {
+        context.canvas.drawRect(offset & size, Paint()..color = _color);
+      }
+      super.paint(context, offset);
+      context.canvas.drawRect(
+        offset & size,
+        Paint()..color = _color.withValues(alpha: _color.a * (1 - opacity)),
+      );
     }
-    super.paint(context, offset);
-    context.canvas.drawRect(
-      offset & size,
-      Paint()..color = _color.withValues(alpha: _color.a * (1 - opacity)),
-    );
+
+    if (!needsCompositing) {
+      _pauseCaptureLayer.layer = null;
+      paintFaded(context, offset);
+      return;
+    }
+    final pauseLayer = _pauseCaptureLayer.layer ??=
+        LiquidGlassPauseCaptureLayer();
+    pauseLayer.paused = true;
+    context.pushLayer(pauseLayer, paintFaded, offset);
   }
 
   @override

@@ -7,13 +7,12 @@ import 'package:ui/theme/theme_context.dart';
 /// Shared stepless progressive frosted blur and smooth surface veil behind
 /// floating top bars (`OmniRootToolbar`, `CommonAppBar`, `HomeSearchHeader`).
 ///
-/// On Impeller, composes horizontal and vertical separable variable-radius
-/// Gaussian passes (29 x 29 = 841 effective taps) parameterized by the bar's
-/// physical pixel height so the blur ramps smoothly from max at the top down
-/// to exact `0.0` before the bottom clip edge — zero horizontal seam and zero
-/// sparse-tap ghosting. On backends without `ImageFilter.shader` support (or
-/// before the shader finishes loading), falls back to the seamless gradient
-/// veil alone.
+/// On Impeller, composes a single-tap vertical feather mask shader over
+/// Impeller's native hardware-downsampled Gaussian `ImageFilter.blur`, so the
+/// frost ramps smoothly from full blur at the top down to exact `0.0` before
+/// the bottom clip edge with minimal GPU memory bandwidth. While the owning
+/// route is transitioning, falls back to the seamless gradient veil alone to
+/// avoid redundant offscreen passes during route motion.
 class OmniTopBarBackdrop extends StatefulWidget {
   const OmniTopBarBackdrop({super.key});
 
@@ -22,7 +21,12 @@ class OmniTopBarBackdrop extends StatefulWidget {
   static const double fadeOverflow = 16;
 
   static const String _shaderAsset = 'shaders/top_bar_progressive_blur.frag';
-  static const double _maxBlurRadiusDp = 8.0;
+  static const double _blurSigmaDp = 7.0;
+  static final ui.ImageFilter _nativeBlur = ui.ImageFilter.blur(
+    sigmaX: _blurSigmaDp,
+    sigmaY: _blurSigmaDp,
+    tileMode: TileMode.clamp,
+  );
 
   static ui.FragmentProgram? _program;
   static Future<void>? _loading;
@@ -48,34 +52,54 @@ class OmniTopBarBackdrop extends StatefulWidget {
 }
 
 class _OmniTopBarBackdropState extends State<OmniTopBarBackdrop> {
-  ui.FragmentShader? _horizontalShader;
-  ui.FragmentShader? _verticalShader;
+  ui.FragmentShader? _maskShader;
+  Animation<double>? _routeAnimation;
+  bool _routeAnimating = false;
 
   @override
   void initState() {
     super.initState();
     OmniTopBarBackdrop._listeners.add(_handleShaderReady);
     OmniTopBarBackdrop._ensureLoaded();
-    _syncShaders();
+    _syncShader();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.animation;
+    if (!identical(animation, _routeAnimation)) {
+      _routeAnimation?.removeStatusListener(_handleRouteStatus);
+      _routeAnimation = animation;
+      _routeAnimation?.addStatusListener(_handleRouteStatus);
+      _routeAnimating = animation?.status.isAnimating ?? false;
+    }
+  }
+
+  void _handleRouteStatus(AnimationStatus status) {
+    final animating = status.isAnimating;
+    if (animating == _routeAnimating || !mounted) return;
+    setState(() {
+      _routeAnimating = animating;
+    });
   }
 
   void _handleShaderReady() {
     if (!mounted) return;
-    setState(_syncShaders);
+    setState(_syncShader);
   }
 
-  void _syncShaders() {
+  void _syncShader() {
     final program = OmniTopBarBackdrop._program;
-    if (program == null || _horizontalShader != null) return;
-    _horizontalShader = program.fragmentShader();
-    _verticalShader = program.fragmentShader();
+    if (program == null || _maskShader != null) return;
+    _maskShader = program.fragmentShader();
   }
 
   @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_handleRouteStatus);
     OmniTopBarBackdrop._listeners.remove(_handleShaderReady);
-    _horizontalShader?.dispose();
-    _verticalShader?.dispose();
+    _maskShader?.dispose();
     super.dispose();
   }
 
@@ -103,45 +127,35 @@ class _OmniTopBarBackdropState extends State<OmniTopBarBackdrop> {
       ),
     );
 
-    final horizontal = _horizontalShader;
-    final vertical = _verticalShader;
-    if (horizontal == null ||
-        vertical == null ||
+    final maskShader = _maskShader;
+    if (_routeAnimating ||
+        maskShader == null ||
         !ui.ImageFilter.isShaderFilterSupported) {
       return veil;
     }
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    final maxRadiusPx = OmniTopBarBackdrop._maxBlurRadiusDp * dpr;
     return LayoutBuilder(
       builder: (context, constraints) {
         final barHeightPx = constraints.maxHeight.isFinite
             ? constraints.maxHeight * dpr
             : 120.0 * dpr;
-        horizontal
-          ..setFloat(2, maxRadiusPx)
-          ..setFloat(3, 1.0)
-          ..setFloat(4, 0.0)
-          ..setFloat(5, barHeightPx);
-        vertical
-          ..setFloat(2, maxRadiusPx)
-          ..setFloat(3, 0.0)
-          ..setFloat(4, 1.0)
-          ..setFloat(5, barHeightPx);
+        maskShader.setFloat(2, barHeightPx);
 
         final filter = ui.ImageFilter.compose(
           outer: ui.ImageFilter.shader(
-            vertical,
-            filterQuality: FilterQuality.medium,
+            maskShader,
+            filterQuality: FilterQuality.low,
           ),
-          inner: ui.ImageFilter.shader(
-            horizontal,
-            filterQuality: FilterQuality.medium,
-          ),
+          inner: OmniTopBarBackdrop._nativeBlur,
         );
 
         return ClipRect(
-          child: BackdropFilter(filter: filter, child: veil),
+          child: BackdropFilter(
+            filter: filter,
+            blendMode: BlendMode.srcOver,
+            child: veil,
+          ),
         );
       },
     );

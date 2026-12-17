@@ -192,6 +192,13 @@ class _RenderLiquidGlassFade extends RenderProxyBox {
 
 class _LiquidGlassFadeLayer extends OpacityLayer {}
 
+/// Marks a transitioning route subtree so [LiquidGlassHost] skips per-frame
+/// offscreen backdrop recaptures inside it while the route is moving or
+/// fading. Panes inside fall back to their cached frost finish until settled.
+class LiquidGlassPauseCaptureLayer extends ContainerLayer {
+  bool paused = false;
+}
+
 /// Dims what it covers by [color], under [child], as a modal barrier does. An
 /// even scrim blurs to itself, so a pane above takes it from the shader rather
 /// than its capture, and a scrim fading renews none.
@@ -524,6 +531,10 @@ class _LiquidGlassHostLayer extends ContainerLayer {
               chain.toSet(),
             ),
           );
+        case final LiquidGlassPauseCaptureLayer pause when pause.paused:
+          // Panes inside a moving/fading route skip live backdrop recapture
+          // and draw via their cached zero-cost frost finish until settled.
+          break;
         case final ContainerLayer container:
           final offscreen = _drawsOffscreen(container);
           _gather(
@@ -978,6 +989,10 @@ class _Replay {
           _veil = under == null
               ? veil.color
               : Color.alphaBlend(veil.color, under);
+        case final LiquidGlassPauseCaptureLayer pause when pause.paused:
+          // Panes inside a moving/fading route skip live backdrop recapture
+          // and draw via their cached zero-cost frost finish until settled.
+          break;
         case final ContainerLayer container:
           reached = _walk(container, root: false);
       }
