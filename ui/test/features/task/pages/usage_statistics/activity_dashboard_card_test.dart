@@ -394,8 +394,10 @@ void main() {
       );
       expect(find.text('123456'), findsOneWidget);
       expect(reads, 1);
-      await tester.ensureVisible(find.byKey(const ValueKey('activity-view-1')));
-      await tester.tap(find.byKey(const ValueKey('activity-view-1')));
+      final tokenTab = find.byKey(const ValueKey('activity-view-1'));
+      await Scrollable.ensureVisible(tester.element(tokenTab), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(tokenTab);
       await tester.pumpAndSettle();
       final legend = tester.getRect(
         find.byKey(const ValueKey('activity-model-legend')),
@@ -403,7 +405,7 @@ void main() {
       expect(legend.height, greaterThan(28));
       expect(legend.width, lessThanOrEqualTo(600 - 44));
       final lastBar = find.byKey(ValueKey('activity-token-week-${weeks - 1}'));
-      await tester.ensureVisible(lastBar);
+      await Scrollable.ensureVisible(tester.element(lastBar), alignment: 0.5);
       await tester.pumpAndSettle();
       expect(lastBar.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
