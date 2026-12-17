@@ -80,14 +80,21 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  Future<void> confirmUninstall(WidgetTester tester, String id) async {
-    final action = find.byKey(Key('agent-uninstall-$id'));
+  Future<void> openAgentMenu(WidgetTester tester, String id) async {
+    final more = find.byKey(Key('agent-more-$id'));
     // The page admits its catalog read after the landing frame. An unrelated
     // install keeps animating, so wait for the row instead of pumpAndSettle.
-    for (var frame = 0; frame < 10 && action.evaluate().isEmpty; frame++) {
+    for (var frame = 0; frame < 10 && more.evaluate().isEmpty; frame++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    await tester.tap(action);
+    await tester.tap(more);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+  }
+
+  Future<void> confirmUninstall(WidgetTester tester, String id) async {
+    await openAgentMenu(tester, id);
+    await tester.tap(find.byKey(Key('agent-uninstall-$id')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(Key('agent-uninstall-confirm-action-$id')));
@@ -96,7 +103,7 @@ void main() {
   }
 
   testWidgets(
-    'only installed managed agents with native capability show uninstall',
+    'only installed managed agents with native capability show uninstall in overflow menu',
     (tester) async {
       const supported = [
         'pi-acp',
@@ -122,20 +129,31 @@ void main() {
       size(tester, height: 3000);
       await tester.pumpWidget(page());
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('全部 '));
-      await tester.pumpAndSettle();
+      // Uninstall is tucked inside the overflow menu rather than cluttering rows.
       for (final id in [...supported, 'disabled', 'version-only']) {
-        expect(find.byKey(Key('agent-uninstall-$id')), findsOneWidget);
-      }
-      for (final id in [
-        'missing',
-        'xiaowan-acp',
-        'na-cloud',
-        'custom',
-        'old-catalog',
-      ]) {
-        expect(find.byKey(Key('agent-config-$id')), findsOneWidget);
         expect(find.byKey(Key('agent-uninstall-$id')), findsNothing);
+        expect(find.byKey(Key('agent-more-$id')), findsOneWidget);
+      }
+      await openAgentMenu(tester, 'pi-acp');
+      expect(find.byKey(const Key('agent-uninstall-pi-acp')), findsOneWidget);
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('agent-more-third-party-toggle')));
+      await tester.pumpAndSettle();
+      for (final id in ['missing', 'xiaowan-acp', 'na-cloud']) {
+        expect(find.byKey(Key('agent-config-$id')), findsOneWidget);
+        expect(find.byKey(Key('agent-more-$id')), findsNothing);
+        expect(find.byKey(Key('agent-uninstall-$id')), findsNothing);
+      }
+      for (final id in ['custom', 'old-catalog']) {
+        expect(find.byKey(Key('agent-config-$id')), findsOneWidget);
+        if (find.byKey(Key('agent-more-$id')).evaluate().isNotEmpty) {
+          await openAgentMenu(tester, id);
+          expect(find.byKey(Key('agent-uninstall-$id')), findsNothing);
+          await tester.tapAt(const Offset(4, 4));
+          await tester.pumpAndSettle();
+        }
       }
       expect(tester.takeException(), isNull);
     },
@@ -164,6 +182,7 @@ void main() {
       size(tester);
       await tester.pumpWidget(page());
       await tester.pumpAndSettle();
+      await openAgentMenu(tester, 'pi-acp');
       await tester.tap(find.byKey(const Key('agent-uninstall-pi-acp')));
       await tester.pumpAndSettle();
       expect(find.text('卸载当前终端环境中的程序，保留配置、登录信息和历史记录。'), findsOneWidget);
@@ -179,13 +198,13 @@ void main() {
         find.byKey(const Key('agent-uninstall-result-close-pi-acp')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('全部 '));
+      await tester.tap(find.byKey(const Key('agent-more-third-party-toggle')));
       await tester.pumpAndSettle();
       expect(find.text('未安装'), findsOneWidget);
       expect(find.text('安装'), findsOneWidget);
       expect(find.textContaining('1.0.0'), findsNothing);
       expect(find.byKey(const Key('agent-upgrade-all')), findsNothing);
-      expect(find.byKey(const Key('agent-uninstall-pi-acp')), findsNothing);
+      expect(find.byKey(const Key('agent-more-pi-acp')), findsNothing);
       expect(calls.where((call) => call.method == 'agent/delete'), isEmpty);
       expect(calls.where((call) => call.method == 'agent/select'), isEmpty);
       expect(tester.takeException(), isNull);
@@ -258,11 +277,11 @@ void main() {
         'agent': agent('pi-acp', installed: false),
       });
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('全部 '));
+      await tester.tap(find.byKey(const Key('agent-more-third-party-toggle')));
       await tester.pumpAndSettle();
       expect(find.text('未安装'), findsOneWidget);
       expect(find.byKey(const Key('agent-check-pi-acp')), findsOneWidget);
-      expect(find.byKey(const Key('agent-uninstall-pi-acp')), findsNothing);
+      expect(find.byKey(const Key('agent-more-pi-acp')), findsNothing);
       expect(
         find.byKey(const Key('agent-uninstall-result-pi-acp')),
         findsNothing,
@@ -337,6 +356,7 @@ void main() {
     size(tester);
     await tester.pumpWidget(page());
     await tester.pumpAndSettle();
+    await openAgentMenu(tester, 'pi-acp');
     await tester.tap(find.byKey(const Key('agent-uninstall-pi-acp')));
     await tester.pumpAndSettle();
     expect(find.text('请刷新 Agent 列表后重试。'), findsOneWidget);
@@ -394,8 +414,10 @@ void main() {
     size(tester, width: 320, height: 1100);
     await tester.pumpWidget(page(english: true, textScale: 1.3));
     await tester.pumpAndSettle();
-    expect(find.text('Uninstall'), findsOneWidget);
+    expect(find.text('Uninstall'), findsNothing);
     expect(find.text('Update'), findsOneWidget);
+    await openAgentMenu(tester, 'Custom Long Agent Name');
+    expect(find.text('Uninstall'), findsOneWidget);
     await tester.tap(
       find.byKey(const Key('agent-uninstall-Custom Long Agent Name')),
     );
