@@ -90,29 +90,29 @@ class AppBackgroundVisualProfile {
 
   Color get primaryTextColor =>
       customPrimaryTextColor ??
-      (usesLightText ? const Color(0xFFF4F8FE) : const Color(0xFF353E53));
+      (usesLightText ? const Color(0xFFF4F8FE) : const Color(0xFF161616));
 
   Color get secondaryTextColor => customPrimaryTextColor != null
       ? customPrimaryTextColor!.withValues(alpha: 0.82)
       : usesLightText
       ? const Color(0xFFD5E3F2)
-      : const Color(0xFF617390);
+      : const Color(0xFF6E6E73);
 
   Color get subtleTextColor => customPrimaryTextColor != null
       ? customPrimaryTextColor!.withValues(alpha: 0.64)
       : usesLightText
       ? const Color(0xFFB4C4D8)
-      : const Color(0xFF9DA9BB);
+      : const Color(0xFF8E8E93);
 
   Color get appBarIconColor =>
-      usesLightText ? const Color(0xFFF4F8FE) : const Color(0xFF4A5872);
+      usesLightText ? const Color(0xFFF4F8FE) : const Color(0xFF161616);
 
   Color get islandBorderColor => usesLightText
       ? Colors.white.withValues(alpha: 0.18)
-      : const Color(0xFFD9E6FB);
+      : const Color(0xFFEBEBEF);
 
   Color get userBubbleColor =>
-      usesLightText ? const Color(0x3322344B) : const Color(0xE6F1F8FF);
+      usesLightText ? const Color(0x3322344B) : const Color(0xE6EFEFF2);
 
   Color get attachmentSurfaceColor =>
       usesLightText ? const Color(0x33283D58) : const Color(0xFFE4EEFF);
