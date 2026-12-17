@@ -136,7 +136,16 @@ class OmniCircleButton extends StatelessWidget {
                   minimumSize: Size.square(size),
                   maximumSize: Size.square(size),
                   padding: EdgeInsets.zero,
-                  shape: const CircleBorder(),
+                  shape: CircleBorder(
+                    side: !glass && !context.isDarkTheme && surfaceOpacity > 0
+                        ? BorderSide(
+                            color: palette.borderSubtle.withValues(
+                              alpha: palette.borderSubtle.a * surfaceOpacity,
+                            ),
+                            width: 0.75,
+                          )
+                        : BorderSide.none,
+                  ),
                   tapTargetSize: tapTargetSize,
                   splashFactory: surfaceOpacity < 1
                       ? NoSplash.splashFactory

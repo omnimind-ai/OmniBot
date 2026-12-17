@@ -388,7 +388,12 @@ class OmniGlassCard extends StatelessWidget {
     } else {
       card = Material(
         color: context.omniPalette.surfacePrimary,
-        shape: RoundedRectangleBorder(borderRadius: radius),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: context.isDarkTheme
+              ? BorderSide.none
+              : BorderSide(color: context.omniPalette.borderSubtle, width: 0.75),
+        ),
         clipBehavior: Clip.antiAlias,
         child: content,
       );

@@ -18,15 +18,23 @@ val fullGitCommitHash: Provider<String> =
 val gitCommitDate: Provider<String> =
     providers.exec { commandLine("git", "show", "-s", "--format=%cI", "HEAD") }.standardOutput.asText.map { it.trim() }
 
-val termuxPackageBaseUrl = "https://packages.termux.dev/apt/termux-main"
+val termuxPackageBaseUrls = listOf(
+    "https://packages-cf.termux.dev/apt/termux-main",
+    "https://packages.termux.dev/apt/termux-main",
+    "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main",
+)
 val bundledRuntimeDir = layout.projectDirectory.dir("src/main/embedded-terminal-runtime")
 val prootDebFileName = "proot_5.1.107.77_aarch64.deb"
 val prootDebFile = bundledRuntimeDir.file(prootDebFileName)
 val prootDebChecksum = "f2cd07bafbebf625c62931994120d469934a8925a831f6e049bb08f91889a00d"
-val libtallocDebUrl = "$termuxPackageBaseUrl/pool/main/libt/libtalloc/libtalloc_2.5.0_aarch64.deb"
+val libtallocDebUrls = termuxPackageBaseUrls.map {
+    "$it/pool/main/libt/libtalloc/libtalloc_2.5.0_aarch64.deb"
+}
 val libtallocDebChecksum = "556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7"
-val alpineMiniRootfsUrl =
-    "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.0-aarch64.tar.gz"
+val alpineMiniRootfsUrls = listOf(
+    "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.0-aarch64.tar.gz",
+    "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.0-aarch64.tar.gz",
+)
 val alpineMiniRootfsChecksum = "f31202c4070c4ef7de9e157e1bd01cb4da3a2150035d74ea5372c5e86f1efac1"
 val terminalRuntimeManifestUrl = providers.gradleProperty("OMNIBOT_TERMINAL_RUNTIME_MANIFEST_URL")
     .orElse(providers.environmentVariable("OMNIBOT_TERMINAL_RUNTIME_MANIFEST_URL"))
@@ -108,7 +116,11 @@ fun sha256(file: File): String {
     return BigInteger(1, digest.digest()).toString(16).padStart(64, '0')
 }
 
-fun downloadRuntimeFile(localPath: String, remoteUrl: String, expectedChecksum: String? = null) {
+fun downloadRuntimeFile(
+    localPath: String,
+    remoteUrls: List<String>,
+    expectedChecksum: String? = null
+) {
     val file = file(localPath)
     if (file.exists()) {
         val checksum = sha256(file)
@@ -117,27 +129,41 @@ fun downloadRuntimeFile(localPath: String, remoteUrl: String, expectedChecksum: 
     }
 
     file.parentFile?.mkdirs()
-    val digest = MessageDigest.getInstance("SHA-256")
-    val connection = URI(remoteUrl).toURL().openConnection()
-    connection.getInputStream().use { input ->
-        file.outputStream().use { output ->
-            val buffer = ByteArray(8192)
-            while (true) {
-                val readBytes = input.read(buffer)
-                if (readBytes < 0) break
-                output.write(buffer, 0, readBytes)
-                digest.update(buffer, 0, readBytes)
+    val errors = mutableListOf<String>()
+    for (remoteUrl in remoteUrls) {
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val connection = URI(remoteUrl).toURL().openConnection().apply {
+                connectTimeout = 15_000
+                readTimeout = 30_000
             }
+            connection.getInputStream().use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val readBytes = input.read(buffer)
+                        if (readBytes < 0) break
+                        output.write(buffer, 0, readBytes)
+                        digest.update(buffer, 0, readBytes)
+                    }
+                }
+            }
+            val checksum = BigInteger(1, digest.digest()).toString(16).padStart(64, '0')
+            if (expectedChecksum != null && checksum != expectedChecksum) {
+                file.delete()
+                throw GradleException(
+                    "Wrong checksum for $remoteUrl:\nExpected: $expectedChecksum\nActual:   $checksum"
+                )
+            }
+            return
+        } catch (error: Exception) {
+            file.delete()
+            errors.add("$remoteUrl -> ${error.javaClass.simpleName}: ${error.message}")
         }
     }
-    var checksum = BigInteger(1, digest.digest()).toString(16)
-    while (checksum.length < 64) checksum = "0$checksum"
-    if (expectedChecksum != null && checksum != expectedChecksum) {
-        file.delete()
-        throw GradleException(
-            "Wrong checksum for $remoteUrl:\nExpected: $expectedChecksum\nActual:   $checksum"
-        )
-    }
+    throw GradleException(
+        "Failed to download runtime file $localPath from all mirrors:\n${errors.joinToString("\n")}"
+    )
 }
 
 fun copyVerifiedRuntimeFile(source: File, target: File, expectedChecksum: String? = null) {
@@ -219,19 +245,15 @@ val prepareEmbeddedTerminalRuntime = tasks.register("prepareEmbeddedTerminalRunt
     val jniOutputDir = layout.buildDirectory.dir("generated/jniLibs/embeddedTerminalRuntime")
     inputs.file(prootDebFile).withPropertyName("prootDebFile")
     inputs.property("prootDebChecksum", prootDebChecksum)
-    inputs.property("libtallocDebUrl", libtallocDebUrl)
+    inputs.property("libtallocDebUrls", libtallocDebUrls)
     inputs.property("libtallocDebChecksum", libtallocDebChecksum)
-    inputs.property("alpineMiniRootfsUrl", alpineMiniRootfsUrl)
+    inputs.property("alpineMiniRootfsUrls", alpineMiniRootfsUrls)
     inputs.property("alpineMiniRootfsChecksum", alpineMiniRootfsChecksum)
     outputs.dir(outputDir)
     outputs.dir(jniOutputDir)
     doLast {
         val root = outputDir.get().asFile
         val jniRoot = jniOutputDir.get().asFile
-        root.deleteRecursively()
-        jniRoot.deleteRecursively()
-        root.mkdirs()
-        jniRoot.mkdirs()
         val workDir = temporaryDir.apply {
             deleteRecursively()
             mkdirs()
@@ -246,6 +268,27 @@ val prepareEmbeddedTerminalRuntime = tasks.register("prepareEmbeddedTerminalRunt
         val prootPackageRoot = workDir.resolve("proot")
         unpackDebData(prootDeb, prootPackageRoot)
         val prootPrefix = prootPackageRoot.resolve("data/data/com.termux/files/usr")
+
+        val libtallocDeb = workDir.resolve("libtalloc.deb")
+        downloadRuntimeFile(
+            localPath = libtallocDeb.absolutePath,
+            remoteUrls = libtallocDebUrls,
+            expectedChecksum = libtallocDebChecksum
+        )
+        val libtallocPackageRoot = workDir.resolve("libtalloc")
+        unpackDebData(libtallocDeb, libtallocPackageRoot)
+
+        val alpineTarGz = workDir.resolve("alpine.tar.gz")
+        downloadRuntimeFile(
+            localPath = alpineTarGz.absolutePath,
+            remoteUrls = alpineMiniRootfsUrls,
+            expectedChecksum = alpineMiniRootfsChecksum
+        )
+
+        root.deleteRecursively()
+        jniRoot.deleteRecursively()
+        root.mkdirs()
+        jniRoot.mkdirs()
         copyRuntimeFile(
             source = prootPrefix.resolve("bin/proot"),
             target = root.resolve("proot"),
@@ -261,25 +304,15 @@ val prepareEmbeddedTerminalRuntime = tasks.register("prepareEmbeddedTerminalRunt
             target = jniRoot.resolve("arm64-v8a/libproot-loader32.so"),
             executable = true
         )
-
-        val libtallocDeb = workDir.resolve("libtalloc.deb")
-        downloadRuntimeFile(
-            localPath = libtallocDeb.absolutePath,
-            remoteUrl = libtallocDebUrl,
-            expectedChecksum = libtallocDebChecksum
-        )
-        val libtallocPackageRoot = workDir.resolve("libtalloc")
-        unpackDebData(libtallocDeb, libtallocPackageRoot)
         copyRuntimeFile(
             source = libtallocPackageRoot.resolve("data/data/com.termux/files/usr/lib/libtalloc.so.2.5.0"),
             target = root.resolve("libtalloc.so.2"),
             executable = false
         )
-
-        downloadRuntimeFile(
-            localPath = root.resolve("alpine.tar.gz").absolutePath,
-            remoteUrl = alpineMiniRootfsUrl,
-            expectedChecksum = alpineMiniRootfsChecksum
+        copyRuntimeFile(
+            source = alpineTarGz,
+            target = root.resolve("alpine.tar.gz"),
+            executable = false
         )
     }
 }

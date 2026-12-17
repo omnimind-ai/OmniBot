@@ -115,7 +115,7 @@ def export_splash_background(infix, dark, source_note):
     layer = ET.Element("layer-list")
     bg_item = ET.SubElement(layer, "item")
     shape = ET.SubElement(bg_item, "shape", attrs(shape="rectangle"))
-    ET.SubElement(shape, "solid", attrs(color="#151617" if dark else "#F4F7FB"))
+    ET.SubElement(shape, "solid", attrs(color="#151617" if dark else "#FFFFFF"))
     suffix = "_dark" if dark else ""
     ET.SubElement(
         layer,
@@ -148,7 +148,10 @@ def export_variant(svg_path, infix, export_animators=False):
 
     min_x, min_y, width, height = source.get("viewBox").split()
     for suffix, dark, palette in [
-        ("", False, {"#2C7FEB": "@color/omni_brand_primary_light"}),
+        ("", False, {
+            "#2C7FEB": "@color/omni_brand_primary_light",
+            "#F4F7FB": "#FFFFFF",
+        }),
         ("_dark", True, {
             "#2C7FEB": "@color/omni_brand_primary_dark",
             "#F4F7FB": "#151617",

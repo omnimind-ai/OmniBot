@@ -25,8 +25,9 @@ void performOmniSelectionHaptic() {
 
 /// Unified surface decoration used across settings groups and cards.
 ///
-/// Uses a plain rounded surface over the page background. Borders are opt-in;
-/// fine inset dividers provide separation inside a group.
+/// Uses a plain rounded surface over the page background. In light mode, where
+/// the page canvas and primary surface share pure white, a subtle hairline
+/// border preserves group boundaries unless an explicit border is provided.
 BoxDecoration omniSettingsSurfaceDecoration(
   BuildContext context, {
   Color? color,
@@ -34,12 +35,14 @@ BoxDecoration omniSettingsSurfaceDecoration(
   double borderRadius = 22,
 }) {
   final palette = context.omniPalette;
+  final resolvedBorderColor =
+      borderColor ?? (context.isDarkTheme ? null : palette.borderSubtle);
   return BoxDecoration(
     color: color ?? palette.surfacePrimary,
     borderRadius: BorderRadius.circular(borderRadius),
-    border: borderColor == null
+    border: resolvedBorderColor == null
         ? null
-        : Border.all(color: borderColor, width: 0.75),
+        : Border.all(color: resolvedBorderColor, width: 0.75),
   );
 }
 
@@ -49,11 +52,14 @@ ShapeBorder omniSettingsSurfaceShape(
   Color? borderColor,
   double borderRadius = 22,
 }) {
+  final resolvedBorderColor =
+      borderColor ??
+      (context.isDarkTheme ? null : context.omniPalette.borderSubtle);
   return RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(borderRadius),
-    side: borderColor == null
+    side: resolvedBorderColor == null
         ? BorderSide.none
-        : BorderSide(color: borderColor, width: 0.75),
+        : BorderSide(color: resolvedBorderColor, width: 0.75),
   );
 }
 
