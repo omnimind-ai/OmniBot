@@ -751,6 +751,9 @@ MarkdownStyleSheet buildOmnibotMarkdownStyleSheet(
 
   return MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
     p: baseStyle.copyWith(height: 1.5),
+    strong: baseStyle.copyWith(fontWeight: FontWeight.w700, color: baseColor),
+    em: baseStyle.copyWith(fontStyle: FontStyle.italic, color: baseColor),
+    listBullet: baseStyle.copyWith(color: baseColor),
     h1: headingStyle(24),
     h2: headingStyle(20),
     h3: headingStyle(18),

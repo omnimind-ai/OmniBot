@@ -508,18 +508,25 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
-      appBar: CommonAppBar(title: context.l10n.appearanceTitle, primary: true),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: ListView.builder(
-            scrollCacheExtent: const ScrollCacheExtent.pixels(0),
-            padding: edgeToEdgeScrollPadding(
-              context,
-              const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            ),
+      appBar: CommonAppBar(
+        title: context.l10n.appearanceTitle,
+        primary: true,
+        frostedBackdrop: true,
+      ),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: ListView.builder(
+              scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+              padding: edgeToEdgeScrollPadding(
+                bodyContext,
+                const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                includeTop: true,
+              ),
             itemCount: _showPetAppearanceSettings ? 6 : 5,
             itemBuilder: (context, index) => switch (index) {
               0 => _buildInterfaceSettings(),
@@ -568,6 +575,7 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
           ),
         ),
       ),
+    ),
     );
   }
 

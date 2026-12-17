@@ -4,6 +4,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:ui/theme/theme_context.dart';
+import 'package:ui/widgets/flclash/liquid_glass.dart';
 
 import 'drag_back.dart';
 
@@ -47,22 +48,28 @@ mixin SharedXPageRouteMixin<T> on PageRoute<T>, DragBackRouteMixin<T> {
   ) {
     final surface = context.omniPalette.pageBackground;
     final dragging = isDragBackActive;
+    final gestureUncovered = navigator!.userGestureInProgress;
     return dragBackDetector(
       dragBackSlide(
         context,
         animation,
-        SharedXPageTransition(
-          animation: dragging ? kAlwaysCompleteAnimation : animation,
-          secondaryAnimation: dragging
-              ? kAlwaysDismissedAnimation
-              : secondaryAnimation,
-          color: surface,
-          slide: SharedXPageTransition.pageSlide,
-          overSettledPage: _overSettledPage,
-          uncoveredByGesture: navigator!.userGestureInProgress,
-          child: ColoredBox(
-            color: backdropOf(surface, dragging: dragging),
-            child: child,
+        _TransitionGlassPause(
+          animation: animation,
+          secondaryAnimation: secondaryAnimation,
+          forcePaused: dragging || gestureUncovered,
+          child: SharedXPageTransition(
+            animation: dragging ? kAlwaysCompleteAnimation : animation,
+            secondaryAnimation: dragging
+                ? kAlwaysDismissedAnimation
+                : secondaryAnimation,
+            color: surface,
+            slide: SharedXPageTransition.pageSlide,
+            overSettledPage: _overSettledPage,
+            uncoveredByGesture: gestureUncovered,
+            child: ColoredBox(
+              color: backdropOf(surface, dragging: dragging),
+              child: child,
+            ),
           ),
         ),
       ),
@@ -365,5 +372,128 @@ class _RenderPageFade extends RenderProxyBox {
     if (_visible) {
       super.visitChildrenForSemantics(visitor);
     }
+  }
+}
+
+/// Keeps [LiquidGlassHost] from recapturing panes inside a sliding route for
+/// the entire route transition (including the slide tail after fade reaches
+/// 1.0 and interactive pointer drags), releasing immediately once settled.
+class _TransitionGlassPause extends SingleChildRenderObjectWidget {
+  const _TransitionGlassPause({
+    required this.animation,
+    required this.secondaryAnimation,
+    required this.forcePaused,
+    super.child,
+  });
+
+  final Animation<double> animation;
+  final Animation<double> secondaryAnimation;
+  final bool forcePaused;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTransitionGlassPause(
+        animation: animation,
+        secondaryAnimation: secondaryAnimation,
+        forcePaused: forcePaused,
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderTransitionGlassPause renderObject,
+  ) {
+    renderObject
+      ..animation = animation
+      ..secondaryAnimation = secondaryAnimation
+      ..forcePaused = forcePaused;
+  }
+}
+
+class _RenderTransitionGlassPause extends RenderProxyBox {
+  _RenderTransitionGlassPause({
+    required this._animation,
+    required this._secondaryAnimation,
+    required this._forcePaused,
+  });
+
+  final _pauseLayer = LayerHandle<LiquidGlassPauseCaptureLayer>();
+
+  Animation<double> _animation;
+  set animation(Animation<double> value) {
+    if (identical(value, _animation)) return;
+    if (attached) {
+      _animation.removeStatusListener(_handleStatus);
+      value.addStatusListener(_handleStatus);
+    }
+    _animation = value;
+    _syncPaused();
+  }
+
+  Animation<double> _secondaryAnimation;
+  set secondaryAnimation(Animation<double> value) {
+    if (identical(value, _secondaryAnimation)) return;
+    if (attached) {
+      _secondaryAnimation.removeStatusListener(_handleStatus);
+      value.addStatusListener(_handleStatus);
+    }
+    _secondaryAnimation = value;
+    _syncPaused();
+  }
+
+  bool _forcePaused;
+  set forcePaused(bool value) {
+    if (value == _forcePaused) return;
+    _forcePaused = value;
+    _syncPaused();
+  }
+
+  bool _paused = false;
+
+  bool get _shouldPause =>
+      _forcePaused ||
+      _animation.status.isAnimating ||
+      _secondaryAnimation.status.isAnimating;
+
+  void _handleStatus(AnimationStatus _) => _syncPaused();
+
+  void _syncPaused() {
+    final next = _shouldPause;
+    if (next == _paused) return;
+    _paused = next;
+    markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _animation.addStatusListener(_handleStatus);
+    _secondaryAnimation.addStatusListener(_handleStatus);
+    _paused = _shouldPause;
+  }
+
+  @override
+  void detach() {
+    _animation.removeStatusListener(_handleStatus);
+    _secondaryAnimation.removeStatusListener(_handleStatus);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _pauseLayer.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!_paused || !needsCompositing) {
+      _pauseLayer.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    final layer = _pauseLayer.layer ??= LiquidGlassPauseCaptureLayer();
+    layer.paused = true;
+    context.pushLayer(layer, super.paint, offset);
   }
 }

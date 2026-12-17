@@ -16,6 +16,8 @@ import 'package:ui/services/scene_model_config_service.dart';
 import 'package:ui/theme/theme_context.dart';
 import 'package:ui/utils/ui.dart';
 import 'package:ui/widgets/common_app_bar.dart';
+import 'package:ui/widgets/omni_circle_button.dart';
+import 'package:ui/widgets/omni_menu.dart';
 import 'package:ui/widgets/settings_detail_sheet.dart';
 import 'package:ui/widgets/settings_section_title.dart';
 import 'package:ui/widgets/settings_ui.dart';
@@ -43,6 +45,7 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
   final _sharedModelContentKey = GlobalKey();
 
   AcpAgentProfile? _agent;
+  String? _distributionId;
   String _kind = '';
   String _configPath = '';
   String _authPath = '';
@@ -125,6 +128,7 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
       _syncPayload(payload);
       setState(() {
         _agent = agent;
+        _distributionId = catalog.distributionId;
         _kind = !agent.configurationAvailable
             ? ''
             : agent.builtIn
@@ -472,6 +476,179 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
     }
   }
 
+  bool get _canManageBuiltInPackage {
+    final agent = _agent;
+    if (agent == null || !agent.builtIn || !agent.managedAdapter) return false;
+    return agent.installed == true ||
+        agent.packageVersion?.installedVersion != null;
+  }
+
+  Future<void> _openManagedPackageMenu(BuildContext anchorContext) async {
+    final agent = _agent;
+    if (agent == null || _saving) return;
+    final renderBox = anchorContext.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.hasSize) return;
+    final topLeft = renderBox.localToGlobal(Offset.zero);
+    final anchor = topLeft & renderBox.size;
+    final palette = context.omniPalette;
+    final selected = await showOmniMenu<String>(
+      context: context,
+      sourceContext: anchorContext,
+      anchor: anchor,
+      width: 200,
+      items: [
+        OmniPopupMenuItem<String>(
+          key: Key('agent-config-reinstall-${agent.id}'),
+          value: 'reinstall',
+          child: Row(
+            children: [
+              Icon(LucideIcons.rotateCw, size: 16, color: palette.textSecondary),
+              const SizedBox(width: 10),
+              Expanded(child: Text(_text('重新安装', 'Reinstall'))),
+            ],
+          ),
+        ),
+        if (agent.uninstallable)
+          OmniPopupMenuItem<String>(
+            key: Key('agent-config-uninstall-${agent.id}'),
+            value: 'uninstall',
+            destructive: true,
+            child: Row(
+              children: [
+                Icon(
+                  LucideIcons.trash2,
+                  size: 16,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(_text('卸载', 'Uninstall'))),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (!mounted || selected == null) return;
+    if (selected == 'reinstall') {
+      await _reinstallManagedAgent(agent);
+    } else if (selected == 'uninstall') {
+      await _uninstallManagedAgent(agent);
+    }
+  }
+
+  Future<void> _reinstallManagedAgent(AcpAgentProfile agent) async {
+    if (_saving ||
+        AgentRuntimeService.agentPackageOperations.containsKey(agent.id)) {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final result = await AgentRuntimeService.prepareAgentInBackground(
+        agent.id,
+        force: true,
+        distributionId: _distributionId,
+      );
+      if (!mounted) return;
+      _changed = true;
+      await _load();
+      if (!mounted) return;
+      final ok = result['ok'] == true;
+      showToast(
+        ok
+            ? _text('重新安装完成', 'Reinstalled')
+            : formatAgentRuntimeErrorForUser(
+                result['error'],
+                english: _english,
+                fallback: _text(
+                  '重新安装未完成，请检查网络后重试。',
+                  'Reinstallation did not finish. Check your connection and try again.',
+                ),
+              ),
+        type: ok ? ToastType.success : ToastType.error,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showToast(
+        formatAgentRuntimeErrorForUser(error, english: _english),
+        type: ToastType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _uninstallManagedAgent(AcpAgentProfile agent) async {
+    if (_saving ||
+        !agent.uninstallable ||
+        AgentRuntimeService.agentPackageOperations.containsKey(agent.id)) {
+      return;
+    }
+    final distributionId = _distributionId?.trim();
+    if (distributionId == null || distributionId.isEmpty) {
+      showToast(
+        _text('无法确认当前终端环境，请刷新后重试。', 'Could not determine the active terminal environment.'),
+        type: ToastType.error,
+      );
+      return;
+    }
+    final confirmed = await showSettingsDetailSheet<bool>(
+      context: context,
+      builder: (sheetContext) => SettingsDetailSheet(
+        title: _text('卸载 ${agent.name}？', 'Uninstall ${agent.name}?'),
+        body: Text(
+          _text(
+            '卸载当前终端环境中的程序，保留配置、登录信息和历史记录。',
+            'Removes the program from the current terminal environment. Configuration, sign-in information, and history are kept.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            style: settingsDetailSheetActionStyle(sheetContext),
+            onPressed: () => Navigator.of(sheetContext).pop(false),
+            child: Text(_text('取消', 'Cancel')),
+          ),
+          TextButton(
+            style: settingsDetailSheetActionStyle(
+              sheetContext,
+              foregroundColor: const Color(0xFFE05252),
+            ),
+            onPressed: () => Navigator.of(sheetContext).pop(true),
+            child: Text(_text('卸载', 'Uninstall')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      final result = await AgentRuntimeService.uninstallAgentInBackground(
+        agent.id,
+        distributionId: distributionId,
+      );
+      if (!mounted) return;
+      if (result['ok'] == true) {
+        showToast(_text('${agent.name} 已卸载', '${agent.name} uninstalled'));
+        Navigator.of(context).pop(true);
+        return;
+      }
+      showToast(
+        formatAgentRuntimeErrorForUser(
+          result['error'],
+          english: _english,
+          fallback: _text('卸载未完成，请重试。', 'Uninstall did not finish. Try again.'),
+        ),
+        type: ToastType.error,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      showToast(
+        formatAgentRuntimeErrorForUser(error, english: _english),
+        type: ToastType.error,
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   void _close() {
     Navigator.of(context).pop(_changed);
   }
@@ -488,10 +665,12 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
         if (!didPop) _close();
       },
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         backgroundColor: palette.pageBackground,
         appBar: CommonAppBar(
           title: _agent?.name ?? _text('Agent 配置', 'Agent configuration'),
           primary: true,
+          frostedBackdrop: true,
           onBackPressed: _close,
           actions: [
             if (_agent?.builtIn == false)
@@ -500,23 +679,41 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
                 onPressed: _saving ? null : _deleteCustomAgent,
                 icon: const Icon(LucideIcons.trash2),
               ),
+            if (_canManageBuiltInPackage)
+              Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: Center(
+                  child: Builder(
+                    builder: (buttonContext) => OmniCircleButton(
+                      key: Key('agent-config-more-${widget.agentId}'),
+                      icon: LucideIcons.ellipsis,
+                      tooltip: _text('更多操作', 'More actions'),
+                      onPressed: _saving
+                          ? null
+                          : () => _openManagedPackageMenu(buttonContext),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
-        body: OmniContentWidth(
-          child: SafeArea(
-            top: false,
-            bottom: false,
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null && _agent == null
-                ? _ErrorState(error: _error!, onRetry: _load)
-                : _agent?.configurationAvailable == false
-                ? _buildManagedAccountNotice()
-                : ListView(
-                    padding: edgeToEdgeScrollPadding(
-                      context,
-                      const EdgeInsets.fromLTRB(22, 12, 22, 28),
-                    ),
+        body: Builder(
+          builder: (bodyContext) => OmniContentWidth(
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null && _agent == null
+                  ? _ErrorState(error: _error!, onRetry: _load)
+                  : _agent?.configurationAvailable == false
+                  ? _buildManagedAccountNotice()
+                  : ListView(
+                      padding: edgeToEdgeScrollPadding(
+                        bodyContext,
+                        const EdgeInsets.fromLTRB(22, 12, 22, 28),
+                        includeTop: true,
+                      ),
                     children: [
                       SettingsSectionTitle(
                         label: _pageTitle,
@@ -565,6 +762,7 @@ class _AgentConfigPageState extends State<AgentConfigPage> {
                       ],
                     ],
                   ),
+            ),
           ),
         ),
       ),

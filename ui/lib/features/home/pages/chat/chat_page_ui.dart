@@ -1021,9 +1021,7 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
       child: ChatHistoryLoadingTransition(
         isLoading: _isConversationHistoryLoading,
         textColor:
-            !appearanceConfig.isActive &&
-                appearanceConfig.chatTextColorMode !=
-                    AppBackgroundTextColorMode.custom
+            !appearanceConfig.isActive && !visualProfile.usesCustomTextColor
             ? context.omniPalette.textSecondary
             : visualProfile.secondaryTextColor,
         child: ChatMessageList(

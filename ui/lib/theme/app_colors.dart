@@ -10,7 +10,7 @@ class AppColors {
   static const Color gradientAux = Color(0xFF777777);
   static const Color iconPrimary = Color(0xFF161616);
   static const Color buttonPrimary = Color(0xFF161616);
-  static const Color buttonSmall = Color(0xFFF0F0F0);
+  static const Color buttonSmall = Color(0xFFF5F5F7);
 
   // IP 色系
   static const Color ipBluePurple = Color(0xFF4658FF);
@@ -46,7 +46,7 @@ class AppColors {
 
   // 背景色
   static const Color white = Colors.white;
-  static const Color background = Color(0xFFF6F6F6);
+  static const Color background = Color(0xFFFFFFFF);
 
   // 品牌渐变（基于设计系统）
   static const LinearGradient primaryGradient = LinearGradient(

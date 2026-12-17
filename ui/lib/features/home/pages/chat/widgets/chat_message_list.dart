@@ -700,8 +700,7 @@ class _ChatMessageListState extends State<ChatMessageList> {
       _historyAnchorEntryKey = null;
       final usePaletteText =
           !widget.appearanceConfig.isActive &&
-          widget.appearanceConfig.chatTextColorMode !=
-              AppBackgroundTextColorMode.custom;
+          !widget.visualProfile.usesCustomTextColor;
       final greeting = ChatEmptyGreeting(
         primaryTextColor: usePaletteText
             ? context.omniPalette.textPrimary

@@ -560,28 +560,33 @@ class _AuthorizeSettingPageState extends State<AuthorizeSettingPage>
     final sections = _buildSections();
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: _pageBackground,
       appBar: CommonAppBar(
         title: context.l10n.authorizePageTitle,
         primary: true,
+        frostedBackdrop: true,
       ),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: ListView.separated(
-            padding: edgeToEdgeScrollPadding(
-              context,
-              const EdgeInsets.fromLTRB(22, 12, 22, 32),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: ListView.separated(
+              padding: edgeToEdgeScrollPadding(
+                bodyContext,
+                const EdgeInsets.fromLTRB(22, 12, 22, 32),
+                includeTop: true,
+              ),
+              itemCount: sections.length + 1,
+              separatorBuilder: (_, __) => const SizedBox(height: 22),
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return _buildOverview();
+                }
+                return _buildSettingsSection(sections[index - 1]);
+              },
             ),
-            itemCount: sections.length + 1,
-            separatorBuilder: (_, __) => const SizedBox(height: 22),
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return _buildOverview();
-              }
-              return _buildSettingsSection(sections[index - 1]);
-            },
           ),
         ),
       ),

@@ -65,10 +65,22 @@ class _ChatHistoryLoadingTransitionState
     }
   }
 
+  bool get _waitingForRouteEntrance {
+    if (_reduceMotion) return false;
+    if (!_revealController.isDismissed) return false;
+    final routeStatus = _routeAnimation?.status;
+    return routeStatus == AnimationStatus.forward ||
+        routeStatus == AnimationStatus.dismissed;
+  }
+
   void _handleRouteStatus(AnimationStatus status) {
     if (status == AnimationStatus.completed ||
         status == AnimationStatus.reverse) {
+      final wasWaiting = _revealController.isDismissed && !widget.isLoading;
       _revealWhenReady();
+      if (wasWaiting && mounted) {
+        setState(() {});
+      }
     }
   }
 
@@ -143,14 +155,16 @@ class _ChatHistoryLoadingTransitionState
       ),
     );
 
+    final mountContent = !widget.isLoading && !_waitingForRouteEntrance;
     return AnimatedBuilder(
       animation: _reveal,
-      // Do not even mount the timeline while the selected history is pending.
-      child: widget.isLoading ? null : widget.child,
+      // Do not mount or lay out the heavy timeline while history is pending or
+      // while the home-to-chat route entrance is still sliding in.
+      child: mountContent ? widget.child : null,
       builder: (context, child) => Stack(
         fit: StackFit.expand,
         children: [
-          if (child != null)
+          if (!widget.isLoading)
             FadeTransition(
               key: const ValueKey('chat-history-content'),
               opacity: _reveal,
@@ -158,7 +172,7 @@ class _ChatHistoryLoadingTransitionState
                 ignoring: _reveal.value == 0,
                 child: ExcludeSemantics(
                   excluding: _reveal.value == 0,
-                  child: child,
+                  child: child ?? const SizedBox.shrink(),
                 ),
               ),
             ),

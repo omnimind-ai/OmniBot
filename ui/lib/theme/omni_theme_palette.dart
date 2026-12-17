@@ -43,22 +43,22 @@ class OmniThemePalette extends ThemeExtension<OmniThemePalette> {
   });
 
   static const OmniThemePalette light = OmniThemePalette(
-    pageBackground: Color(0xFFF6F6F6),
+    pageBackground: Color(0xFFFFFFFF),
     surfacePrimary: Color(0xFFFFFFFF),
-    surfaceSecondary: Color(0xFFF0F0F0),
-    surfaceElevated: Color(0xFFE7E7E7),
-    borderSubtle: Color(0xFFE4E4E4),
-    borderStrong: Color(0xFFCECECE),
+    surfaceSecondary: Color(0xFFF5F5F7),
+    surfaceElevated: Color(0xFFEFEFF2),
+    borderSubtle: Color(0xFFEBEBEF),
+    borderStrong: Color(0xFFD6D6DC),
     textPrimary: Color(0xFF161616),
-    textSecondary: Color(0xFF777777),
-    textTertiary: Color(0xFF929292),
+    textSecondary: Color(0xFF6E6E73),
+    textTertiary: Color(0xFF8E8E93),
     accentPrimary: Color(0xFF161616),
     brandPrimary: Color(0xFF2C7FEB),
     brandSurface: Color(0xFFE6EDFF),
-    segmentTrack: Color(0xFFF0F0F0),
+    segmentTrack: Color(0xFFF2F2F5),
     segmentThumb: Color(0xFFFFFFFF),
     overlayScrim: Color(0x4D000000),
-    previewFallback: Color(0xFFF6F6F6),
+    previewFallback: Color(0xFFFFFFFF),
     shadowColor: Color(0x0D000000),
   );
 

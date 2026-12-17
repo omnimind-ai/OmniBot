@@ -76,6 +76,7 @@ flutter:
 
   shaders:
     - shaders/liquid_glass.frag
+    - shaders/top_bar_progressive_blur.frag
 
   # To add Flutter specific assets to your application, add an assets section,
   # like this:

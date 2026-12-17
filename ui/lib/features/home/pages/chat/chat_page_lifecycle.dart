@@ -145,7 +145,6 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
     _omniLinkEventSubscription = OmniLinkPluginService.events.listen(
       _handleOmniLinkEvent,
     );
-    unawaited(_refreshAgentRuntimeStatus());
 
     _inputFocusNode.addListener(_onFocusChange);
     _messageController.addListener(_handleSlashCommandInput);

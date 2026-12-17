@@ -313,26 +313,31 @@ class _SettingsPageState extends State<SettingsPage> with FlClashPageLoadMixin {
     final sections = _buildSections(workspaceMemorySubtitle);
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: OmniRootToolbar(
         title: context.l10n.settingsTitle,
         primary: true,
         showBackButton: !widget.embedded,
+        frostedBackdrop: true,
       ),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: ListView.separated(
-            padding: edgeToEdgeScrollPadding(
-              context,
-              const EdgeInsets.fromLTRB(22, 10, 22, 32),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: ListView.separated(
+              padding: edgeToEdgeScrollPadding(
+                bodyContext,
+                const EdgeInsets.fromLTRB(22, 10, 22, 32),
+                includeTop: true,
+              ),
+              itemCount: sections.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 26),
+              itemBuilder: (context, index) {
+                return _buildSettingsSection(sections[index]);
+              },
             ),
-            itemCount: sections.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 26),
-            itemBuilder: (context, index) {
-              return _buildSettingsSection(sections[index]);
-            },
           ),
         ),
       ),

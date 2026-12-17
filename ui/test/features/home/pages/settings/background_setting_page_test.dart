@@ -43,6 +43,14 @@ class _SvgTestAssetBundle extends CachingAssetBundle {
   }
 }
 
+Future<void> scrollToCenter(WidgetTester tester, Finder finder) async {
+  await Scrollable.ensureVisible(
+    tester.element(finder),
+    alignment: 0.5,
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -132,7 +140,7 @@ void main() {
     expect(StorageService.getAppIconVariant(), AppIconVariant.sparkle);
 
     final wave = iconChoice(AppIconVariant.wave);
-    await tester.ensureVisible(wave);
+    await scrollToCenter(tester, wave);
     await tester.pumpAndSettle();
     await tester.tap(wave);
     await tester.pumpAndSettle();
@@ -167,7 +175,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final dot = iconChoice(AppIconVariant.dot);
-    await tester.ensureVisible(dot);
+    await scrollToCenter(tester, dot);
     await tester.pumpAndSettle();
     await tester.tap(dot);
     await tester.pumpAndSettle();
@@ -189,7 +197,7 @@ void main() {
       delta,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
+    await scrollToCenter(tester, target);
   }
 
   testWidgets(
@@ -212,7 +220,7 @@ void main() {
             .value,
         LiquidGlassQuality.ultra,
       );
-      await tester.ensureVisible(quality);
+      await scrollToCenter(tester, quality);
       await tester.pumpAndSettle();
       await tester.tap(quality);
       await tester.pumpAndSettle();
@@ -222,7 +230,7 @@ void main() {
         StorageService.getString(LiquidGlassController.qualityKey),
         'standard',
       );
-      await tester.ensureVisible(toggle);
+      await scrollToCenter(tester, toggle);
       await tester.pumpAndSettle();
       await tester.tap(toggle);
       await tester.pumpAndSettle();
@@ -272,7 +280,7 @@ void main() {
       final quality = find.byKey(
         const ValueKey('appearance-liquid-glass-quality'),
       );
-      await tester.ensureVisible(quality);
+      await scrollToCenter(tester, quality);
       await tester.pumpAndSettle();
       expect(quality.hitTestable(), findsOneWidget);
       expect(find.text('Ícone do app'), findsOneWidget);
@@ -280,7 +288,7 @@ void main() {
       expect(find.text('Onda Sonora'), findsOneWidget);
       for (final variant in AppIconVariant.values) {
         final choice = iconChoice(variant);
-        await tester.ensureVisible(choice);
+        await scrollToCenter(tester, choice);
         await tester.pumpAndSettle();
         expect(choice.hitTestable(), findsOneWidget);
       }
@@ -311,7 +319,7 @@ void main() {
       final header = find
           .descendant(of: card, matching: find.byType(InkWell))
           .first;
-      await tester.ensureVisible(header);
+      await scrollToCenter(tester, header);
       await tester.pumpAndSettle();
       await tester.tap(header);
       await tester.pumpAndSettle();

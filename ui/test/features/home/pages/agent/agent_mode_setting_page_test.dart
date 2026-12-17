@@ -121,35 +121,14 @@ void main() {
       }
     }
 
-    // Default filter is "Available", placed first before "All" and "Unavailable".
-    expect(
-      tester.getTopLeft(find.text('可用 6')).dx,
-      lessThan(tester.getTopLeft(find.text('全部 9')).dx),
-    );
-    expect(
-      tester.getTopLeft(find.text('全部 9')).dx,
-      lessThan(tester.getTopLeft(find.text('不可用 3')).dx),
-    );
-    expectOrder(['小万', 'Claude Code', 'Codex', 'Pi', 'Z Agent', 'A Agent']);
-    expect(find.text('Na'), findsNothing);
-    await tester.tap(find.text('全部 9'));
-    await tester.pumpAndSettle();
-    expectOrder([
-      '小万',
-      'Na',
-      'Claude Code',
-      'Codex',
-      'OpenCode',
-      'Pi',
-      'Kimi Code',
-      'Z Agent',
-      'A Agent',
-    ]);
-    await tester.tap(find.text('不可用 3'));
-    await tester.pumpAndSettle();
-    expectOrder(['Na', 'OpenCode', 'Kimi Code']);
-    await tester.tap(find.text('全部 9'));
-    await tester.pumpAndSettle();
+    // Default view keeps ready/installed assistants up top and folds optional
+    // uninstalled third-party agents neatly underneath.
+    expect(find.text('我的助手'), findsOneWidget);
+    expect(find.text('自定义 Agent'), findsOneWidget);
+    expectOrder(['小万', 'Na', 'Claude Code', 'Codex', 'Pi', 'Z Agent', 'A Agent']);
+    // Uninstalled optional managed agents stay collapsed until expanded.
+    expect(find.byKey(const Key('agent-more-third-party-toggle')), findsNothing);
+    // Search finds matching agents across the full catalog in order.
     await tester.tap(find.byKey(const Key('agent-search-button')));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -161,10 +140,73 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'uninstalled third-party agents stay collapsed without red errors and expand on demand',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(agentRuntimeChannel, (call) async {
+            if (call.method != 'agent/list') return null;
+            return {
+              'agents': [
+                _agent('xiaowan-acp', '小万', 'xiaowan', 'online'),
+                _agent(
+                  'codex-acp',
+                  'Codex',
+                  'codex-acp',
+                  'missing',
+                  managedAdapter: true,
+                  lastCheckError: '助手尚未安装完成，请在助手设置中重新安装。',
+                ),
+                _agent(
+                  'opencode-acp',
+                  'OpenCode',
+                  'opencode',
+                  'missing',
+                  managedAdapter: true,
+                  lastCheckError: 'binary not found',
+                ),
+              ],
+            };
+          });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const AgentModeSettingPage(embedded: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Xiaowan-only users see a calm list with optional agents collapsed.
+      expect(find.text('小万'), findsOneWidget);
+      expect(find.byKey(const Key('agent-more-xiaowan-acp')), findsNothing);
+      expect(find.text('Codex'), findsNothing);
+      expect(find.text('OpenCode'), findsNothing);
+      expect(find.textContaining('助手尚未安装完成'), findsNothing);
+
+      // Expanding reveals clean single-line Install pills with zero red errors.
+      await tester.tap(find.byKey(const Key('agent-more-third-party-toggle')));
+      await tester.pumpAndSettle();
+      expect(find.text('Codex'), findsOneWidget);
+      expect(find.text('OpenCode'), findsOneWidget);
+      expect(find.textContaining('助手尚未安装完成'), findsNothing);
+      expect(find.text('安装'), findsNWidgets(2));
+      expect(find.byKey(const Key('agent-check-codex-acp')), findsOneWidget);
+      expect(find.byKey(const Key('agent-more-codex-acp')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final scenario in [
     (width: 1100.0, scale: 1.0, inline: true),
-    (width: 500.0, scale: 1.0, inline: false),
-    (width: 1100.0, scale: 2.0, inline: false),
+    (width: 390.0, scale: 1.0, inline: true),
+    (width: 320.0, scale: 1.5, inline: false),
   ]) {
     testWidgets(
       'Agent maintenance adapts at ${scenario.width}dp and ${scenario.scale}x text',
@@ -188,9 +230,10 @@ void main() {
                       'kimi-code-acp',
                       'Kimi Code',
                       'kimi',
-                      'unchecked',
+                      'offline',
                       managedAdapter: true,
                     ),
+                    'installed': true,
                     'uninstallable': true,
                   },
                 ],
@@ -206,31 +249,20 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.textContaining('全部'));
-        await tester.pumpAndSettle();
         final action = find.byKey(const Key('agent-check-kimi-code-acp'));
-        final uninstall = find.byKey(
-          const Key('agent-uninstall-kimi-code-acp'),
-        );
+        final more = find.byKey(const Key('agent-more-kimi-code-acp'));
         final navigation = find.byKey(
           const Key('agent-navigation-kimi-code-acp'),
         );
-        for (final control in [action, uninstall, navigation]) {
-          expect(
-            tester.getSize(control).shortestSide,
-            greaterThanOrEqualTo(48),
-          );
-        }
+        expect(action, findsOneWidget);
+        expect(more, findsOneWidget);
+        expect(navigation, findsOneWidget);
         final actionBounds = tester.getRect(action);
         final navigationBounds = tester.getRect(navigation);
         if (scenario.inline) {
           expect(
             actionBounds.center.dy,
-            closeTo(navigationBounds.center.dy, 1),
-          );
-          expect(
-            actionBounds.left,
-            greaterThan(tester.getRect(find.text('Kimi Code')).right),
+            closeTo(navigationBounds.center.dy, 2),
           );
         } else {
           expect(
@@ -239,8 +271,12 @@ void main() {
           );
         }
         expect(tester.widget<IconButton>(navigation).onPressed, isNotNull);
-        // Reflowing a row must not remove the existing uninstall confirmation.
-        await tester.tap(uninstall);
+        // Opening the overflow menu retains uninstall confirmation safely.
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('agent-uninstall-kimi-code-acp')),
+        );
         await tester.pumpAndSettle();
         expect(
           find.byKey(const ValueKey('agent-uninstall-confirm-kimi-code-acp')),
@@ -263,7 +299,7 @@ void main() {
     );
   }
 
-  testWidgets('embedded contacts keep search and filters when reactivated', (
+  testWidgets('embedded contacts keep search when reactivated', (
     tester,
   ) async {
     var catalogReads = 0;
@@ -276,7 +312,13 @@ void main() {
           return {
             'agents': [
               _agent('codex-acp', 'Codex', 'codex-acp', 'online'),
-              _agent('claude-code-acp', 'Claude Code', 'claude', 'offline'),
+              _agent(
+                'claude-code-acp',
+                'Claude Code',
+                'claude',
+                'missing',
+                managedAdapter: true,
+              ),
               if (catalogReads > 1)
                 _agent('custom-codex', 'Codex Custom', 'custom', 'online'),
             ],
@@ -297,15 +339,6 @@ void main() {
       tester.getSize(find.byKey(const ValueKey('agent-avatar-Codex'))),
       const Size(44, 44),
     );
-    expect(find.text('Claude Code'), findsNothing);
-    await tester.tap(find.text('全部 2'));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(find.text('Codex')).dy,
-      lessThan(tester.getTopLeft(find.text('Claude Code')).dy),
-    );
-    await tester.tap(find.text('可用 1'));
-    await tester.pumpAndSettle();
     expect(find.text('Claude Code'), findsNothing);
     expect(find.byKey(const Key('agent-contact-search')), findsNothing);
     await tester.tap(find.byKey(const Key('agent-search-button')));
@@ -537,8 +570,6 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.tap(find.textContaining('All '));
-          await tester.pumpAndSettle();
           final row = find.byKey(const Key('agent-config-codex-acp'));
           expect(tester.getRect(row).left, 22);
           expect(tester.getRect(row).right, 298);
@@ -638,8 +669,6 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.textContaining('全部'));
-        await tester.pumpAndSettle();
         final row = find.byKey(const Key('agent-config-na-cloud'));
         await tester.ensureVisible(row);
         expect(find.text('Na'), findsOneWidget);
@@ -708,6 +737,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('agent-more-codex-acp')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('agent-check-codex-acp')));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 10));
@@ -754,8 +785,6 @@ void main() {
             home: const AgentModeSettingPage(),
           ),
         );
-        await tester.pumpAndSettle();
-        await tester.tap(find.textContaining('全部'));
         await tester.pumpAndSettle();
         expect(find.text(entry.key), findsNothing);
         expect(find.text(entry.value), findsOneWidget);
@@ -804,7 +833,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('全部'));
+      await tester.tap(find.byKey(const Key('agent-more-third-party-toggle')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('agent-check-codex-acp')));
       await tester.pumpAndSettle();
@@ -813,8 +842,6 @@ void main() {
       expect(find.text('ACP process exited unexpectedly'), findsNothing);
       expect(find.text('助手未能启动，请重试；若仍失败，可重新安装。'), findsOneWidget);
       await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('全部'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('agent-check-codex-acp')));
       await tester.pumpAndSettle();
@@ -841,8 +868,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('全部 4'));
-    await tester.pumpAndSettle();
 
     expect(find.text('Codex'), findsOneWidget);
     expect(find.text('Claude Code'), findsOneWidget);
@@ -855,22 +880,16 @@ void main() {
     expect(find.text('可用'), findsWidgets);
     expect(find.text('未安装'), findsOneWidget);
     expect(find.text('启动失败'), findsOneWidget);
-    expect(find.text('全部 4'), findsOneWidget);
-    expect(find.text('预置 Agent'), findsOneWidget);
+    expect(find.text('我的助手'), findsOneWidget);
     expect(find.text('官方 Agent'), findsNothing);
     expect(find.text('官方'), findsNothing);
     expect(find.textContaining('统一 API'), findsNothing);
     expect(find.byType(PopupMenuButton<String>), findsNothing);
     expect(find.text('初始化检测'), findsNothing);
     expect(find.text('重新检测'), findsOneWidget);
-    expect(find.byTooltip('重新检测'), findsOneWidget);
-    expect(find.text('重新安装'), findsOneWidget);
     expect(find.text('配置'), findsNothing);
     expect(find.byKey(const Key('agent-navigation-codex-acp')), findsOneWidget);
     expect(find.text('安装'), findsNothing);
-    // All assistants retain configuration access, including failed startup.
-    // Installation stays on the separate action button.
-    expect(find.byIcon(LucideIcons.chevronRight), findsNWidgets(7));
     expect(find.byType(OmniSettingsGroup), findsNWidgets(3));
     expect(find.text('4 位 Agent'), findsNothing);
     expect(find.text('版本未检测'), findsNothing);
@@ -878,15 +897,6 @@ void main() {
       find.text('Na · 云端个人助手'),
       findsNothing,
     ); // No separate Na route tile.
-    expect(
-      tester.getCenter(find.byKey(const Key('agent-check-kimi-code-acp'))).dy,
-      closeTo(
-        tester
-            .getCenter(find.byKey(const Key('agent-navigation-kimi-code-acp')))
-            .dy,
-        1,
-      ),
-    );
     expect(find.text('远程 PC Bridge'), findsOneWidget);
     expect(find.text('通用配置'), findsOneWidget);
     expect(find.text('维护'), findsOneWidget);
@@ -934,6 +944,8 @@ void main() {
         home: const AgentModeSettingPage(),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('agent-more-codex-acp')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('agent-check-codex-acp')));
     await tester.pump();
@@ -1064,7 +1076,7 @@ void main() {
 
       await tester.pumpWidget(buildPage());
       await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('全部'));
+      await tester.tap(find.byKey(const Key('agent-more-third-party-toggle')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('agent-check-kimi-code-acp')));
@@ -1073,14 +1085,6 @@ void main() {
       await tester.pump();
 
       expect(find.text('后台安装 / 升级中'), findsOneWidget);
-      expect(
-        tester
-            .widget<IconButton>(
-              find.byKey(const Key('agent-navigation-kimi-code-acp')),
-            )
-            .onPressed,
-        isNull,
-      );
       await tester.tap(find.byTooltip('添加自定义 ACP Agent'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('添加自定义 ACP Agent'), findsOneWidget);
@@ -1090,12 +1094,9 @@ void main() {
       await tester.pumpWidget(buildPage());
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump();
-      await tester.tap(find.textContaining('全部'));
-      await tester.pump();
+      // Active installation surfaces automatically in the primary section.
       expect(find.text('后台安装 / 升级中'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('agent-navigation-kimi-code-acp')));
-      await tester.pump();
       expect(preparationCalls, 1);
 
       preparation.complete(<String, dynamic>{

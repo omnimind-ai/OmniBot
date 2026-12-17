@@ -10,6 +10,7 @@ import 'package:ui/theme/app_theme_mode.dart';
 import 'package:ui/theme/omni_theme_palette.dart';
 import 'package:ui/theme/theme_context.dart';
 import 'package:ui/widgets/common_app_bar.dart';
+import 'package:ui/widgets/settings_ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -195,5 +196,40 @@ void main() {
       tester.widget<Container>(find.byKey(const ValueKey('surface'))).color,
       OmniThemePalette.light.surfacePrimary,
     );
+  });
+
+  testWidgets('light theme uses pure white canvas with hairline card borders', (
+    tester,
+  ) async {
+    expect(OmniThemePalette.light.pageBackground, const Color(0xFFFFFFFF));
+    expect(AppTheme.lightTheme.scaffoldBackgroundColor, const Color(0xFFFFFFFF));
+
+    for (final (theme, expectBorder) in [
+      (AppTheme.lightTheme, true),
+      (AppTheme.darkTheme, false),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: const Scaffold(
+            body: OmniSettingsCard(child: Text('Sample')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final material = tester.widget<Material>(
+        find.descendant(
+          of: find.byType(OmniSettingsCard),
+          matching: find.byType(Material),
+        ),
+      );
+      final shape = material.shape! as RoundedRectangleBorder;
+      if (expectBorder) {
+        expect(shape.side.color, OmniThemePalette.light.borderSubtle);
+        expect(shape.side.width, greaterThan(0));
+      } else {
+        expect(shape.side, BorderSide.none);
+      }
+    }
   });
 }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:ui/theme/theme_context.dart';
+import 'package:ui/widgets/flclash/liquid_glass.dart';
 
 import 'deferred_push.dart';
 import 'drag_back.dart';
@@ -602,6 +603,7 @@ class _RenderContainerTransition extends RenderBox
 
   final _clipLayer = LayerHandle<ContainerLayer>();
   final _closedTransformLayer = LayerHandle<TransformLayer>();
+  final _pauseCaptureLayer = LayerHandle<LiquidGlassPauseCaptureLayer>();
 
   void _handleStatus(AnimationStatus _) => markNeedsPaint();
 
@@ -633,6 +635,7 @@ class _RenderContainerTransition extends RenderBox
   void dispose() {
     _clipLayer.layer = null;
     _closedTransformLayer.layer = null;
+    _pauseCaptureLayer.layer = null;
     super.dispose();
   }
 
@@ -676,12 +679,24 @@ class _RenderContainerTransition extends RenderBox
       _clipLayer.layer = null;
       _closedTransformLayer.layer = null;
       context.canvas.drawRect(offset & size, Paint()..color = _settledColor);
-      context.paintChild(_open!, offset);
+      if (_route.isDragBackActive && needsCompositing) {
+        final pauseLayer = _pauseCaptureLayer.layer ??=
+            LiquidGlassPauseCaptureLayer();
+        pauseLayer.paused = true;
+        context.pushLayer(
+          pauseLayer,
+          (context, offset) => context.paintChild(_open!, offset),
+          offset,
+        );
+      } else {
+        _pauseCaptureLayer.layer = null;
+        context.paintChild(_open!, offset);
+      }
       return;
     }
     final path = _route._shapeTween.lerp(_route._progress)?.getOuterPath(rect);
-    final color = Paint()
-      ..color = Color.lerp(_closedColor, _openColor, _route._fade)!;
+    final fade = _route._fade;
+    final color = Paint()..color = Color.lerp(_closedColor, _openColor, fade)!;
     if (path == null) {
       context.canvas.drawRect(rect.shift(offset), color);
     } else {
@@ -690,7 +705,7 @@ class _RenderContainerTransition extends RenderBox
     void paintContents(PaintingContext context, Offset offset) {
       final closed = _closed;
       final transform = _closedTransform(rect);
-      if (closed != null && transform != null) {
+      if (fade < 1 && closed != null && transform != null) {
         _closedTransformLayer.layer = context.pushTransform(
           closed.needsCompositing,
           offset,
@@ -701,7 +716,24 @@ class _RenderContainerTransition extends RenderBox
       } else {
         _closedTransformLayer.layer = null;
       }
-      context.paintChild(_open!, offset + rect.topLeft);
+      if (fade > 0) {
+        if (needsCompositing) {
+          final pauseLayer = _pauseCaptureLayer.layer ??=
+              LiquidGlassPauseCaptureLayer();
+          pauseLayer.paused = true;
+          context.pushLayer(
+            pauseLayer,
+            (context, offset) =>
+                context.paintChild(_open!, offset + rect.topLeft),
+            offset,
+          );
+        } else {
+          _pauseCaptureLayer.layer = null;
+          context.paintChild(_open!, offset + rect.topLeft);
+        }
+      } else {
+        _pauseCaptureLayer.layer = null;
+      }
     }
 
     final oldLayer = _clipLayer.layer;

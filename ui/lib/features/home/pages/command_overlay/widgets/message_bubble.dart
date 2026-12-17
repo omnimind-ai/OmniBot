@@ -102,8 +102,7 @@ class MessageBubble extends StatelessWidget {
   double get _chatTextScale => resolvedChatTextScale(appearanceConfig);
 
   bool _usesThemeDrivenText() {
-    return !appearanceConfig.isActive &&
-        appearanceConfig.chatTextColorMode != AppBackgroundTextColorMode.custom;
+    return !appearanceConfig.isActive && !visualProfile.usesCustomTextColor;
   }
 
   Color _resolvedAiPrimaryTextColor(BuildContext context) {

@@ -29,10 +29,14 @@ class ChatComposerSurface extends StatelessWidget {
       curve: Curves.easeOutCubic,
       child: child,
       builder: (context, progress, child) {
+        final borderSide = context.isDarkTheme
+            ? BorderSide.none
+            : BorderSide(color: palette.borderSubtle, width: 0.75);
         final shape = ShapeBorder.lerp(
-          const StadiumBorder(),
-          const RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(20)),
+          StadiumBorder(side: borderSide),
+          RoundedRectangleBorder(
+            borderRadius: const BorderRadius.all(Radius.circular(20)),
+            side: borderSide,
           ),
           progress,
         )!;

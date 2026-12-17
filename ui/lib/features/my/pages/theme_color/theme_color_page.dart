@@ -14,15 +14,23 @@ class ThemeColorPage extends StatelessWidget {
     final palette = context.omniPalette;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
-      appBar: CommonAppBar(title: context.l10n.themeModeTitle, primary: true),
-      body: OmniContentWidth(
-        child: ListView(
-          padding: edgeToEdgeScrollPadding(
-            context,
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      appBar: CommonAppBar(
+        title: context.l10n.themeModeTitle,
+        primary: true,
+        frostedBackdrop: true,
+      ),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: ListView(
+            padding: edgeToEdgeScrollPadding(
+              bodyContext,
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              includeTop: true,
+            ),
+            children: [const ThemeModeSettingCard()],
           ),
-          children: [const ThemeModeSettingCard()],
         ),
       ),
     );

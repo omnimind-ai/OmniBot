@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ui/widgets/omni_adaptive_layout.dart';
-import 'package:ui/widgets/omni_circle_button.dart';
 import 'package:ui/widgets/omni_glass.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui/core/router/go_router_manager.dart';
@@ -17,13 +16,13 @@ import 'package:ui/theme/theme_context.dart';
 import 'package:ui/utils/ui.dart';
 import 'package:ui/widgets/agent_brand_icon.dart';
 import 'package:ui/widgets/flclash/page_activity.dart';
+import 'package:ui/widgets/omni_menu.dart';
 import 'package:ui/widgets/omni_root_toolbar.dart';
-import 'package:ui/widgets/omni_segmented_slider.dart';
 import 'package:ui/widgets/navigation/open_container.dart';
 import 'package:ui/widgets/settings_detail_sheet.dart';
 import 'package:ui/widgets/settings_ui.dart';
 
-enum _AgentFilter { available, all, unavailable }
+enum _AgentMenuAction { primaryAction, uninstall }
 
 class AgentModeSettingPage extends StatefulWidget {
   const AgentModeSettingPage({
@@ -45,7 +44,7 @@ class AgentModeSettingPage extends StatefulWidget {
 class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     with FlClashPageLoadMixin {
   AcpAgentCatalog? _catalog;
-  _AgentFilter _filter = _AgentFilter.available;
+  bool _moreAgentsExpanded = false;
   String _query = '';
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode();
@@ -370,36 +369,30 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
         : null;
   }
 
+  bool _isUninstalledAgent(AcpAgentProfile agent) =>
+      agent.status == 'missing' ||
+      (agent.managedAdapter &&
+          agent.installed == false &&
+          agent.status != 'online');
+
+  bool _isOptionalThirdParty(AcpAgentProfile agent) =>
+      agent.builtIn &&
+      agent.managedAdapter &&
+      !_packageOperations.containsKey(agent.id) &&
+      _isUninstalledAgent(agent);
+
   List<AcpAgentProfile> get _visibleAgents {
     final normalizedQuery = _query.trim().toLowerCase();
     return (_catalog?.agents ?? const <AcpAgentProfile>[])
         .where((agent) {
-          final matchesQuery =
-              normalizedQuery.isEmpty ||
-              [
-                agent.name,
-                agent.description,
-                agent.command,
-              ].join(' ').toLowerCase().contains(normalizedQuery);
-          if (!matchesQuery) return false;
-          return switch (_filter) {
-            _AgentFilter.all => true,
-            _AgentFilter.available => agent.status == 'online',
-            _AgentFilter.unavailable => agent.status != 'online',
-          };
+          if (normalizedQuery.isEmpty) return true;
+          return [
+            agent.name,
+            agent.description,
+            agent.command,
+          ].join(' ').toLowerCase().contains(normalizedQuery);
         })
         .toList(growable: false);
-  }
-
-  int _countFor(_AgentFilter filter) {
-    final agents = _catalog?.agents ?? const <AcpAgentProfile>[];
-    return switch (filter) {
-      _AgentFilter.all => agents.length,
-      _AgentFilter.available =>
-        agents.where((agent) => agent.status == 'online').length,
-      _AgentFilter.unavailable =>
-        agents.where((agent) => agent.status != 'online').length,
-    };
   }
 
   Future<void> _test(AcpAgentProfile agent) async {
@@ -746,8 +739,19 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
     final agents = _visibleAgents;
-    // Grouping and filtering preserve the shared catalog's display order.
-    final managed = agents.where((agent) => agent.builtIn).toList();
+    final searching = _query.trim().isNotEmpty;
+    // Grouping preserves the shared catalog's display order.
+    // Built-in optional third-party agents that are not installed stay tucked
+    // in a collapsible section so Xiaowan-only users see a calm, clean list.
+    final activeBuiltIn = agents
+        .where(
+          (agent) =>
+              agent.builtIn && (searching || !_isOptionalThirdParty(agent)),
+        )
+        .toList();
+    final optionalThirdParty = searching
+        ? const <AcpAgentProfile>[]
+        : agents.where(_isOptionalThirdParty).toList();
     final custom = agents.where((agent) => !agent.builtIn).toList();
     return PopScope(
       canPop: !widget.active || !_searchVisible,
@@ -755,11 +759,13 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
         if (!didPop && widget.active && _searchVisible) _closeSearch();
       },
       child: Scaffold(
+        extendBodyBehindAppBar: true,
         backgroundColor: palette.pageBackground,
         appBar: OmniRootToolbar(
           title: 'Agents',
           primary: true,
           showBackButton: !widget.embedded,
+          frostedBackdrop: true,
           search: OmniRootToolbarSearch(
             searching: _searchVisible,
             onSearch: _openSearch,
@@ -782,30 +788,37 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
             ),
           ],
         ),
-        body: OmniContentWidth(
-          child: SafeArea(
-            top: false,
-            bottom: false,
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null && (_catalog?.agents.isEmpty ?? true)
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_error!, textAlign: TextAlign.center),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            onPressed: _load,
-                            child: Text(_text('重试', 'Retry')),
-                          ),
-                        ],
+        body: Builder(
+          builder: (bodyContext) => OmniContentWidth(
+            child: SafeArea(
+              top: false,
+              bottom: false,
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _error != null && (_catalog?.agents.isEmpty ?? true)
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_error!, textAlign: TextAlign.center),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: _load,
+                              child: Text(_text('重试', 'Retry')),
+                            ),
+                          ],
+                        ),
                       ),
+                    )
+                  : _buildList(
+                      bodyContext: bodyContext,
+                      activeBuiltIn: activeBuiltIn,
+                      optionalThirdParty: optionalThirdParty,
+                      custom: custom,
                     ),
-                  )
-                : _buildList(managed: managed, custom: custom),
+            ),
           ),
         ),
       ),
@@ -813,43 +826,25 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
   }
 
   Widget _buildList({
-    required List<AcpAgentProfile> managed,
+    required BuildContext bodyContext,
+    required List<AcpAgentProfile> activeBuiltIn,
+    required List<AcpAgentProfile> optionalThirdParty,
     required List<AcpAgentProfile> custom,
   }) {
     final sections = <Widget>[
-      OmniSegmentedSlider<_AgentFilter>(
-        value: _filter,
-        height: 38 * MediaQuery.textScalerOf(context).scale(12.5) / 12.5,
-        keyPrefix: 'agent-filter',
-        options: [
-          OmniSegmentedOption(
-            value: _AgentFilter.available,
-            label:
-                '${_text('可用', 'Available')} ${_countFor(_AgentFilter.available)}',
-          ),
-          OmniSegmentedOption(
-            value: _AgentFilter.all,
-            label: '${_text('全部', 'All')} ${_countFor(_AgentFilter.all)}',
-          ),
-          OmniSegmentedOption(
-            value: _AgentFilter.unavailable,
-            label:
-                '${_text('不可用', 'Unavailable')} ${_countFor(_AgentFilter.unavailable)}',
-          ),
-        ],
-        onChanged: (value) => setState(() => _filter = value),
-      ),
-      if (managed.isNotEmpty)
+      if (activeBuiltIn.isNotEmpty)
         _buildContactSection(
-          title: _text('预置 Agent', 'Built-in Agents'),
-          agents: managed,
+          title: _text('我的助手', 'My Assistants'),
+          agents: activeBuiltIn,
         ),
       if (custom.isNotEmpty)
         _buildContactSection(
           title: _text('自定义 Agent', 'Custom Agents'),
           agents: custom,
         ),
-      if (managed.isEmpty && custom.isEmpty)
+      if (optionalThirdParty.isNotEmpty)
+        _buildOptionalThirdPartySection(optionalThirdParty),
+      if (activeBuiltIn.isEmpty && optionalThirdParty.isEmpty && custom.isEmpty)
         OmniSettingsCard(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 32),
           child: Column(
@@ -870,7 +865,7 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
               ),
               const SizedBox(height: 6),
               Text(
-                _text('换个关键词或筛选条件试试', 'Try a different keyword or filter'),
+                _text('换个关键词试试', 'Try a different keyword'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 12,
@@ -898,12 +893,57 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     return ListView.separated(
       key: const PageStorageKey('agent-settings-list'),
       padding: edgeToEdgeScrollPadding(
-        context,
+        bodyContext,
         const EdgeInsets.fromLTRB(22, 10, 22, 32),
+        includeTop: true,
       ),
       itemCount: sections.length,
       separatorBuilder: (_, _) => const SizedBox(height: 26),
       itemBuilder: (_, index) => sections[index],
+    );
+  }
+
+  Widget _buildOptionalThirdPartySection(List<AcpAgentProfile> agents) {
+    final palette = context.omniPalette;
+    final previewNames = agents.take(2).map((agent) => agent.name).join('、');
+    final subtitle = _english
+        ? '${agents.length} available to install on demand'
+        : agents.length <= 2
+        ? '$previewNames 可按需安装'
+        : '$previewNames 等 ${agents.length} 个可按需安装';
+    return OmniSettingsGroup(
+      title: _text('扩展助手', 'Optional Agents'),
+      translateTitle: false,
+      dividerIndent: _moreAgentsExpanded ? 76 : 54,
+      children: [
+        OmniSettingsTile(
+          tileKey: const Key('agent-more-third-party-toggle'),
+          icon: LucideIcons.blocks,
+          title: _text('更多第三方 Agent', 'More third-party Agents'),
+          subtitle: subtitle,
+          translateText: false,
+          showChevron: false,
+          trailing: AnimatedRotation(
+            turns: _moreAgentsExpanded ? 0.5 : 0.0,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            child: Icon(
+              LucideIcons.chevronDown,
+              size: 18,
+              color: palette.textTertiary,
+            ),
+          ),
+          onTap: () =>
+              setState(() => _moreAgentsExpanded = !_moreAgentsExpanded),
+        ),
+        if (_moreAgentsExpanded)
+          for (var index = 0; index < agents.length; index++)
+            _buildAgentTile(
+              agents[index],
+              first: false,
+              last: index == agents.length - 1,
+            ),
+      ],
     );
   }
 
@@ -928,38 +968,142 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     title: _text('通用配置', 'General'),
     translateTitle: false,
     children: [
-      OmniSettingsTile(
+      _buildGeneralSettingsRow(
+        openKey: const ValueKey('agent-open-shared-model'),
         tileKey: const Key('agent-shared-model'),
         icon: LucideIcons.bot,
         title: _text('默认模型', 'Default model'),
         subtitle: _sharedModelLabel.isEmpty
             ? _text('尚未配置统一模型', 'No shared model configured')
             : _sharedModelLabel,
-        translateText: false,
-        onTap: () async {
-          await GoRouterManager.pushForResult<Object?>(
-            '/home/scene_model_setting',
-          );
-          if (mounted) await _loadSharedModel();
-        },
+        route: '/home/scene_model_setting',
+        first: true,
+        last: false,
+        onReturned: _loadSharedModel,
       ),
-      OmniSettingsTile(
+      _buildGeneralSettingsRow(
+        openKey: const ValueKey('agent-open-remote-bridge'),
         tileKey: const Key('agent-remote-bridge'),
         icon: LucideIcons.monitorSmartphone,
         title: _text('远程 PC Bridge', 'Remote PC Bridge'),
         subtitle: _remoteBridgeEnabled
             ? _text('已启用', 'Enabled')
             : _text('未启用', 'Not enabled'),
-        translateText: false,
-        onTap: () async {
-          await GoRouterManager.pushForResult<Object?>(
-            '/home/remote_codex_setting',
-          );
-          if (mounted) await _loadRemoteBridge();
-        },
+        route: '/home/remote_codex_setting',
+        first: false,
+        last: true,
+        onReturned: _loadRemoteBridge,
       ),
     ],
   );
+
+  Widget _buildGeneralSettingsRow({
+    required Key openKey,
+    required Key tileKey,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String route,
+    required bool first,
+    required bool last,
+    required Future<void> Function() onReturned,
+  }) {
+    final rowShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: first ? const Radius.circular(22) : Radius.zero,
+        bottom: last ? const Radius.circular(22) : Radius.zero,
+      ),
+    );
+    return OmniOpenContainer(
+      key: openKey,
+      closedBuilder: (rowContext, open) => Material(
+        color: rowContext.omniPalette.surfacePrimary,
+        shape: rowShape,
+        clipBehavior: Clip.antiAlias,
+        child: OmniSettingsTile(
+          tileKey: tileKey,
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+          translateText: false,
+          onTap: open,
+        ),
+      ),
+      onOpen: (source) => GoRouterManager.pushForResult<Object?>(
+        route,
+        extra: {omniContainerExtraKey: source},
+      ),
+      onClosed: (_) {
+        if (mounted) unawaited(onReturned());
+      },
+    );
+  }
+
+  Future<void> _openAgentMenu(
+    BuildContext anchorContext,
+    AcpAgentProfile agent, {
+    required String? primaryLabel,
+    required VoidCallback? onPrimary,
+    required bool canUninstall,
+  }) async {
+    final renderBox = anchorContext.findRenderObject() as RenderBox?;
+    if (renderBox == null || !renderBox.hasSize) return;
+    final topLeft = renderBox.localToGlobal(Offset.zero);
+    final anchor = topLeft & renderBox.size;
+    final palette = context.omniPalette;
+    final items = <PopupMenuEntry<_AgentMenuAction>>[
+      if (primaryLabel != null && onPrimary != null)
+        OmniPopupMenuItem<_AgentMenuAction>(
+          key: Key('agent-check-${agent.id}'),
+          value: _AgentMenuAction.primaryAction,
+          child: Row(
+            children: [
+              Icon(
+                agent.managedAdapter
+                    ? LucideIcons.rotateCw
+                    : LucideIcons.refreshCw,
+                size: 16,
+                color: palette.textSecondary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(primaryLabel)),
+            ],
+          ),
+        ),
+      if (canUninstall)
+        OmniPopupMenuItem<_AgentMenuAction>(
+          key: Key('agent-uninstall-${agent.id}'),
+          value: _AgentMenuAction.uninstall,
+          destructive: true,
+          child: Row(
+            children: [
+              Icon(
+                LucideIcons.trash2,
+                size: 16,
+                color: Theme.of(context).colorScheme.error,
+              ),
+              const SizedBox(width: 10),
+              Expanded(child: Text(_text('卸载', 'Uninstall'))),
+            ],
+          ),
+        ),
+    ];
+    if (items.isEmpty) return;
+    final selected = await showOmniMenu<_AgentMenuAction>(
+      context: context,
+      sourceContext: anchorContext,
+      anchor: anchor,
+      width: 200,
+      items: items,
+    );
+    if (!mounted || selected == null) return;
+    switch (selected) {
+      case _AgentMenuAction.primaryAction:
+        onPrimary?.call();
+      case _AgentMenuAction.uninstall:
+        await _uninstall(agent);
+    }
+  }
 
   Widget _buildAgentTile(
     AcpAgentProfile agent, {
@@ -967,39 +1111,66 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     required bool last,
   }) {
     final palette = context.omniPalette;
+    final isUninstalled = _isUninstalledAgent(agent);
     final status = _statusPresentation(
       agent.status,
       _english,
       palette.textTertiary,
     );
     final statusColor = agent.enabled ? status.color : palette.textTertiary;
+    // Uninstalled optional agents are a normal neutral state, never an error.
     final hasError =
-        (agent.lastCheckError ?? '').isNotEmpty && agent.status != 'online';
+        !isUninstalled &&
+        (agent.lastCheckError ?? '').isNotEmpty &&
+        agent.status != 'online';
     final canTest =
         agent.enabled && (agent.status != 'missing' || agent.managedAdapter);
     final operation = _packageOperations[agent.id];
     final changingPackage = operation != null;
     final queued = AgentRuntimeService.queuedAgentIds.contains(agent.id);
     final busy = agent.id == _busyAgentId || changingPackage;
+    final isInstalled =
+        agent.installed == true ||
+        agent.packageVersion?.installedVersion != null;
     final canUninstall =
         agent.builtIn &&
         agent.managedAdapter &&
         agent.uninstallable &&
-        (agent.installed == true ||
-            agent.packageVersion?.installedVersion != null);
+        isInstalled;
+    final updateAvailable =
+        agent.managedAdapter && agent.packageVersion?.updateAvailable == true;
     final testLabel = agent.managedAdapter
-        ? agent.packageVersion?.updateAvailable == true
+        ? updateAvailable
               ? _text('升级', 'Update')
-              : agent.installed == true ||
-                    agent.packageVersion?.installedVersion != null
+              : isInstalled
               ? _text('重新安装', 'Reinstall')
               : _text('安装', 'Install')
         : _text('重新检测', 'Check again');
     final action = agent.managedAdapter ? _prepare : _test;
-    final needsAttention =
-        agent.status != 'online' ||
-        agent.packageVersion?.updateAvailable == true ||
-        agent.packageVersion?.error != null;
+    final showInlinePrimaryPill =
+        canTest &&
+        !busy &&
+        (isUninstalled ||
+            updateAvailable ||
+            agent.status == 'offline' ||
+            agent.packageVersion?.error != null ||
+            (hasError && agent.status != 'online'));
+    // Tuck low-frequency maintenance ("Reinstall" / "Check again" / "Uninstall")
+    // into a quiet overflow menu instead of cluttering the primary list.
+    // Built-in core assistants (Xiaowan / Na) stay free of overflow buttons
+    // when healthy.
+    final menuPrimaryLabel =
+        !showInlinePrimaryPill &&
+            canTest &&
+            agent.id != 'xiaowan-acp' &&
+            agent.id != 'na-cloud'
+        ? testLabel
+        : null;
+    final showOverflowMenu =
+        !busy && (menuPrimaryLabel != null || canUninstall);
+    final showChevron =
+        !isUninstalled &&
+        (agent.id == 'na-cloud' || agent.configurationAvailable);
     Widget buildTile(VoidCallback? onTap) => _AgentContactTile(
       tileKey: Key('agent-config-${agent.id}'),
       leading: AgentBrandIcon(
@@ -1008,7 +1179,11 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
         fallbackColor: palette.accentPrimary,
       ),
       title: agent.name,
-      statusColor: changingPackage ? const Color(0xFFE3A52B) : statusColor,
+      statusColor: changingPackage
+          ? const Color(0xFFE3A52B)
+          : isUninstalled
+          ? null
+          : statusColor,
       statusLabel: changingPackage
           ? operation == AgentPackageOperation.uninstall
                 ? queued
@@ -1024,8 +1199,9 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
           ? agent.description
           : null,
       detailText:
-          agent.packageVersion?.updateAvailable == true ||
-              agent.packageVersion?.error != null
+          !isUninstalled &&
+              (agent.packageVersion?.updateAvailable == true ||
+                  agent.packageVersion?.error != null)
           ? _versionSummary(agent)
           : null,
       detailIsError: agent.packageVersion?.error != null,
@@ -1035,17 +1211,25 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
               installation: agent.installed == false,
             )
           : null,
-      actionLabel: canTest ? testLabel : null,
-      actionKey: Key('agent-check-${agent.id}'),
-      quietAction: !needsAttention,
-      onAction: canTest ? () => action(agent) : null,
-      secondaryActionLabel: canUninstall ? _text('卸载', 'Uninstall') : null,
-      secondaryActionKey: Key('agent-uninstall-${agent.id}'),
-      onSecondaryAction: canUninstall ? () => _uninstall(agent) : null,
-      navigationLabel: agent.id == 'na-cloud' || agent.configurationAvailable
-          ? _text('配置', 'Configure')
+      primaryPillLabel: showInlinePrimaryPill ? testLabel : null,
+      primaryPillKey: showInlinePrimaryPill
+          ? Key('agent-check-${agent.id}')
           : null,
-      navigationKey: Key('agent-navigation-${agent.id}'),
+      primaryPillEmphasized: updateAvailable,
+      onPrimaryPill: showInlinePrimaryPill ? () => action(agent) : null,
+      moreButtonKey: showOverflowMenu ? Key('agent-more-${agent.id}') : null,
+      moreTooltip: _text('更多操作', 'More actions'),
+      onMore: showOverflowMenu
+          ? (anchorContext) => _openAgentMenu(
+              anchorContext,
+              agent,
+              primaryLabel: menuPrimaryLabel,
+              onPrimary: menuPrimaryLabel != null ? () => action(agent) : null,
+              canUninstall: canUninstall,
+            )
+          : null,
+      navigationLabel: showChevron ? _text('配置', 'Configure') : null,
+      navigationKey: showChevron ? Key('agent-navigation-${agent.id}') : null,
       busy: busy,
       onTap: onTap,
     );
@@ -1427,7 +1611,8 @@ class _AddCustomAgentDialogState extends State<_AddCustomAgentDialog> {
 }
 
 /// The contact identity follows the settings group's spacing and typography.
-/// Healthy rows keep maintenance quiet; attention states retain explicit actions.
+/// Rows stay single-line and quiet: optional installs show a soft inline pill,
+/// while reinstall/uninstall live inside the overflow menu and detail screen.
 class _AgentContactTile extends StatelessWidget {
   const _AgentContactTile({
     required this.leading,
@@ -1440,13 +1625,13 @@ class _AgentContactTile extends StatelessWidget {
     this.errorText,
     this.detailText,
     this.detailIsError = false,
-    this.actionLabel,
-    this.actionKey,
-    this.onAction,
-    this.quietAction = false,
-    this.secondaryActionLabel,
-    this.secondaryActionKey,
-    this.onSecondaryAction,
+    this.primaryPillLabel,
+    this.primaryPillKey,
+    this.primaryPillEmphasized = false,
+    this.onPrimaryPill,
+    this.moreButtonKey,
+    this.moreTooltip,
+    this.onMore,
     this.navigationLabel,
     this.navigationKey,
     this.busy = false,
@@ -1462,13 +1647,13 @@ class _AgentContactTile extends StatelessWidget {
   final String? errorText;
   final String? detailText;
   final bool detailIsError;
-  final String? actionLabel;
-  final Key? actionKey;
-  final VoidCallback? onAction;
-  final bool quietAction;
-  final String? secondaryActionLabel;
-  final Key? secondaryActionKey;
-  final VoidCallback? onSecondaryAction;
+  final String? primaryPillLabel;
+  final Key? primaryPillKey;
+  final bool primaryPillEmphasized;
+  final VoidCallback? onPrimaryPill;
+  final Key? moreButtonKey;
+  final String? moreTooltip;
+  final void Function(BuildContext anchorContext)? onMore;
   final String? navigationLabel;
   final Key? navigationKey;
   final bool busy;
@@ -1476,8 +1661,9 @@ class _AgentContactTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.omniPalette;
-    final showAction = actionLabel != null && onAction != null;
-    final showSecondaryAction = secondaryActionLabel != null && !busy;
+    final showPrimaryPill =
+        primaryPillLabel != null && onPrimaryPill != null && !busy;
+    final showMore = onMore != null && !busy;
     final details = <Widget>[
       if ((subtitle ?? '').isNotEmpty)
         Text(
@@ -1513,22 +1699,6 @@ class _AgentContactTile extends StatelessWidget {
           ),
         ),
     ];
-    final maintenanceActions = <Widget>[
-      if (!quietAction && showAction && !busy)
-        _actionButton(
-          key: actionKey,
-          label: actionLabel!,
-          color: palette.accentPrimary,
-          onPressed: onAction,
-        ),
-      if (showSecondaryAction)
-        _actionButton(
-          key: secondaryActionKey,
-          label: secondaryActionLabel!,
-          color: Theme.of(context).colorScheme.error,
-          onPressed: onSecondaryAction,
-        ),
-    ];
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -1536,13 +1706,13 @@ class _AgentContactTile extends StatelessWidget {
         onTap: onTap,
         child: LayoutBuilder(
           builder: (context, constraints) {
-            // Use the row's available space, including when this page is in a
-            // split window. Larger text keeps maintenance on its own line.
-            final inlineActions =
-                constraints.maxWidth >= OmniLayoutBreakpoints.medium &&
-                MediaQuery.textScalerOf(context).scale(15) <= 19.5;
+            final compactWidth =
+                constraints.maxWidth < 300 ||
+                (constraints.maxWidth < 380 &&
+                    MediaQuery.textScalerOf(context).scale(15) >= 18);
+            final inlinePill = showPrimaryPill && !compactWidth;
             return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1565,76 +1735,77 @@ class _AgentContactTile extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 15,
-                                fontWeight: FontWeight.w400,
+                                fontWeight: FontWeight.w500,
                                 color: palette.textPrimary,
-                                height: 1.38,
+                                height: 1.35,
                               ),
                             ),
                             if (statusLabel != null) ...[
-                              const SizedBox(height: 4),
+                              const SizedBox(height: 3),
                               Row(
                                 children: [
-                                  Container(
-                                    width: 5,
-                                    height: 5,
-                                    decoration: BoxDecoration(
-                                      color: statusColor,
-                                      shape: BoxShape.circle,
+                                  if (statusColor != null) ...[
+                                    Container(
+                                      width: 6,
+                                      height: 6,
+                                      decoration: BoxDecoration(
+                                        color: statusColor,
+                                        shape: BoxShape.circle,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(width: 6),
+                                    const SizedBox(width: 6),
+                                  ],
                                   Expanded(
                                     child: Text(
                                       statusLabel!,
                                       style: TextStyle(
                                         fontSize: 12,
-                                        height: 1.45,
-                                        color: palette.textSecondary,
+                                        height: 1.4,
+                                        color: statusColor == null
+                                            ? palette.textTertiary
+                                            : palette.textSecondary,
                                       ),
                                     ),
                                   ),
                                 ],
                               ),
                             ],
-                            if (inlineActions && details.isNotEmpty) ...[
-                              const SizedBox(height: 6),
-                              ...details,
-                            ],
                           ],
                         ),
                       ),
-                      if (inlineActions && maintenanceActions.isNotEmpty) ...[
-                        const SizedBox(width: 16),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (
-                              var index = 0;
-                              index < maintenanceActions.length;
-                              index++
-                            ) ...[
-                              if (index > 0) const SizedBox(width: 8),
-                              maintenanceActions[index],
-                            ],
-                          ],
-                        ),
-                      ],
                       if (busy) ...[
                         const SizedBox(width: 10),
                         const SizedBox.square(
-                          dimension: 48,
+                          dimension: 40,
                           child: Center(child: _AgentBusyIndicator()),
                         ),
-                      ] else if (quietAction && showAction)
-                        OmniCircleButton(
-                          key: actionKey,
-                          tooltip: actionLabel!,
-                          onPressed: onAction,
-                          icon: LucideIcons.rotateCw,
-                          size: 40,
-                          tapTargetSize: MaterialTapTargetSize.padded,
-                          foregroundColor: palette.textTertiary,
-                        ),
+                      ] else ...[
+                        if (inlinePill) ...[
+                          const SizedBox(width: 10),
+                          _pillButton(
+                            context,
+                            key: primaryPillKey,
+                            label: primaryPillLabel!,
+                            emphasized: primaryPillEmphasized,
+                            onPressed: onPrimaryPill,
+                          ),
+                        ],
+                        if (showMore)
+                          Builder(
+                            builder: (buttonContext) => IconButton(
+                              key: moreButtonKey,
+                              onPressed: () => onMore!(buttonContext),
+                              tooltip: moreTooltip,
+                              icon: const Icon(LucideIcons.ellipsis, size: 18),
+                              style: IconButton.styleFrom(
+                                foregroundColor: palette.textTertiary,
+                                minimumSize: const Size(38, 44),
+                                padding: EdgeInsets.zero,
+                                tapTargetSize: MaterialTapTargetSize.padded,
+                              ),
+                            ),
+                          ),
+                      ],
                       if (navigationLabel != null)
                         IconButton(
                           key: navigationKey,
@@ -1643,28 +1814,30 @@ class _AgentContactTile extends StatelessWidget {
                           icon: const Icon(LucideIcons.chevronRight, size: 18),
                           style: IconButton.styleFrom(
                             foregroundColor: palette.textTertiary,
-                            minimumSize: const Size.square(48),
-                            visualDensity: VisualDensity.standard,
+                            minimumSize: const Size(34, 44),
                             padding: EdgeInsets.zero,
                             tapTargetSize: MaterialTapTargetSize.padded,
                           ),
                         ),
                     ],
                   ),
-                  if (!inlineActions &&
-                      (details.isNotEmpty || maintenanceActions.isNotEmpty))
+                  if (details.isNotEmpty || (showPrimaryPill && !inlinePill))
                     Padding(
                       padding: const EdgeInsets.only(left: 58, top: 6),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           ...details,
-                          if (maintenanceActions.isNotEmpty)
-                            Wrap(
-                              spacing: 12,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: maintenanceActions,
+                          if (showPrimaryPill && !inlinePill) ...[
+                            if (details.isNotEmpty) const SizedBox(height: 8),
+                            _pillButton(
+                              context,
+                              key: primaryPillKey,
+                              label: primaryPillLabel!,
+                              emphasized: primaryPillEmphasized,
+                              onPressed: onPrimaryPill,
                             ),
+                          ],
                         ],
                       ),
                     ),
@@ -1677,24 +1850,36 @@ class _AgentContactTile extends StatelessWidget {
     );
   }
 
-  Widget _actionButton({
+  Widget _pillButton(
+    BuildContext context, {
     required String label,
     required Key? key,
-    required Color color,
+    required bool emphasized,
     required VoidCallback? onPressed,
-  }) => TextButton(
-    key: key,
-    onPressed: onPressed,
-    style: TextButton.styleFrom(
-      foregroundColor: color,
-      minimumSize: const Size(48, 48),
-      visualDensity: VisualDensity.standard,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400),
-    ),
-    child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-  );
+  }) {
+    final palette = context.omniPalette;
+    final background = emphasized
+        ? palette.brandSurface
+        : palette.surfaceSecondary;
+    final foreground = emphasized ? palette.brandPrimary : palette.textPrimary;
+    return FilledButton(
+      key: key,
+      onPressed: onPressed,
+      style: FilledButton.styleFrom(
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        backgroundColor: background,
+        foregroundColor: foreground,
+        minimumSize: const Size(56, 32),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        shape: const StadiumBorder(),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.compact,
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+      ),
+      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
+  }
 }
 
 class _AgentBusyIndicator extends StatelessWidget {

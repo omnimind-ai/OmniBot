@@ -82,21 +82,32 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final palette = context.omniPalette;
     final english = Localizations.localeOf(context).languageCode == 'en';
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
-      appBar: const CommonAppBar(title: '编辑个人信息', primary: true),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: OmniContentWidth(
-          child: isLoading
-              ? Center(
-                  child: CircularProgressIndicator(
-                    color: palette.accentPrimary,
-                  ),
-                )
-              : SingleChildScrollView(
-                  key: const ValueKey('profile-avatar-scroll'),
-                  padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+      appBar: const CommonAppBar(
+        title: '编辑个人信息',
+        primary: true,
+        frostedBackdrop: true,
+      ),
+      body: Builder(
+        builder: (bodyContext) => SafeArea(
+          top: false,
+          bottom: false,
+          child: OmniContentWidth(
+            child: isLoading
+                ? Center(
+                    child: CircularProgressIndicator(
+                      color: palette.accentPrimary,
+                    ),
+                  )
+                : SingleChildScrollView(
+                    key: const ValueKey('profile-avatar-scroll'),
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      MediaQuery.paddingOf(bodyContext).top + 24,
+                      24,
+                      32,
+                    ),
                   child: Column(
                     children: [
                       CircleAvatar(
@@ -172,6 +183,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                     ],
                   ),
                 ),
+          ),
         ),
       ),
       bottomNavigationBar: Column(

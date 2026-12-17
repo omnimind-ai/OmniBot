@@ -111,6 +111,52 @@ extension _HomeDrawerHome on HomeDrawerState {
     _homeAvatarColorIndices = HomeConversationAvatarColors.assign(
       _visibleConversationRows.keys,
     );
+    final floatHeader = !widget.conversationSidebar && !_isSelectingConversations;
+    final headerWidget = LayoutBuilder(
+      builder: (context, constraints) {
+        final updateInMenu = _homeUpdateBelongsInMenu(constraints.maxWidth);
+        return HomeSearchHeader(
+          searching: _homeSearchVisible,
+          agentSwitcher: _buildHomeAgentSwitcher(
+            compact: widget.conversationSidebar,
+          ),
+          updateIndicator: updateInMenu
+              ? const SizedBox.shrink()
+              : _buildHomeAppUpdateIndicator(),
+          searchFieldKey: widget.searchFieldKey,
+          controller: _searchController,
+          focusNode: _searchFocusNode,
+          isSearching: _isSearching,
+          onSearch: _openHomeSearch,
+          onClose: _closeHomeSearch,
+          menuButton: _buildHomeMenuButton(updateInMenu: updateInMenu),
+        );
+      },
+    );
+    Widget buildConversationList({double topPadding = 0}) => Padding(
+      // Move 12dp of the sidebar gutter inside its rows so the
+      // selection has breathing room without narrowing the text.
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.conversationSidebar ? 4 : 16,
+      ),
+      child: SlidableAutoCloseBehavior(
+        child: isLoadingConversations
+            ? _buildConversationLoadingState()
+            : _isSearchActive
+            ? _buildSearchConversationBody(
+                _visibleConversationResults,
+                topPadding: topPadding,
+              )
+            : _buildConversationTimelineBody(
+                _visibleConversationResults,
+                topPadding: topPadding,
+              ),
+      ),
+    );
+    final floatingTopPadding =
+        MediaQuery.paddingOf(context).top +
+        FlClashSearchHeader.toolbarHeight +
+        10;
     return PopScope(
       canPop:
           !widget.active || (!_homeSearchVisible && !_isSelectingConversations),
@@ -123,65 +169,55 @@ extension _HomeDrawerHome on HomeDrawerState {
             ? Colors.transparent
             : palette.pageBackground,
         resizeToAvoidBottomInset: true,
-        body: SafeArea(
-          // The home dock overlays scrolling content. Reserve its inset at
-          // the end of the list instead of clipping the whole viewport.
-          bottom: widget.conversationSidebar || _isSelectingConversations,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_isSelectingConversations)
-                _buildConversationSelectionHeader(),
-              if (!_isSelectingConversations || _homeSearchVisible)
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final updateInMenu = _homeUpdateBelongsInMenu(
-                      constraints.maxWidth,
-                    );
-                    return HomeSearchHeader(
-                      searching: _homeSearchVisible,
-                      agentSwitcher: _buildHomeAgentSwitcher(
-                        compact: widget.conversationSidebar,
+        body: floatHeader
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  Positioned.fill(
+                    child: SafeArea(
+                      top: false,
+                      bottom: false,
+                      child: buildConversationList(
+                        topPadding: floatingTopPadding,
                       ),
-                      updateIndicator: updateInMenu
-                          ? const SizedBox.shrink()
-                          : _buildHomeAppUpdateIndicator(),
-                      searchFieldKey: widget.searchFieldKey,
-                      controller: _searchController,
-                      focusNode: _searchFocusNode,
-                      isSearching: _isSearching,
-                      onSearch: _openHomeSearch,
-                      onClose: _closeHomeSearch,
-                      menuButton: _buildHomeMenuButton(
-                        updateInMenu: updateInMenu,
-                      ),
-                    );
-                  },
-                ),
-              const SizedBox(height: 10),
-              Expanded(
-                child: Padding(
-                  // Move 12dp of the sidebar gutter inside its rows so the
-                  // selection has breathing room without narrowing the text.
-                  padding: EdgeInsets.symmetric(
-                    horizontal: widget.conversationSidebar ? 4 : 16,
+                    ),
                   ),
-                  child: SlidableAutoCloseBehavior(
-                    child: isLoadingConversations
-                        ? _buildConversationLoadingState()
-                        : _isSearchActive
-                        ? _buildSearchConversationBody(
-                            _visibleConversationResults,
-                          )
-                        : _buildConversationTimelineBody(
-                            _visibleConversationResults,
-                          ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        const Positioned(
+                          top: 0,
+                          left: 0,
+                          right: 0,
+                          bottom: -OmniTopBarBackdrop.fadeOverflow,
+                          child: IgnorePointer(child: OmniTopBarBackdrop()),
+                        ),
+                        SafeArea(bottom: false, child: headerWidget),
+                      ],
+                    ),
                   ),
+                ],
+              )
+            : SafeArea(
+                // The home dock overlays scrolling content. Reserve its inset at
+                // the end of the list instead of clipping the whole viewport.
+                bottom: widget.conversationSidebar || _isSelectingConversations,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (_isSelectingConversations)
+                      _buildConversationSelectionHeader(),
+                    if (!_isSelectingConversations || _homeSearchVisible)
+                      headerWidget,
+                    const SizedBox(height: 10),
+                    Expanded(child: buildConversationList()),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
         bottomNavigationBar: _isSelectingConversations
             ? _buildConversationSelectionBar()
             : null,

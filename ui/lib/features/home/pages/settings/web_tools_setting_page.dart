@@ -243,24 +243,28 @@ class _WebToolsSettingPageState extends State<WebToolsSettingPage>
         _fetchBackend != WebToolBackend.builtin;
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
       backgroundColor: palette.pageBackground,
       appBar: CommonAppBar(
         title: _text('网页搜索与读取', 'Web Search & Fetch'),
         primary: true,
+        frostedBackdrop: true,
       ),
-      body: OmniContentWidth(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  padding: edgeToEdgeScrollPadding(
-                    context,
-                    const EdgeInsets.fromLTRB(22, 12, 22, 32),
-                  ),
+      body: Builder(
+        builder: (bodyContext) => OmniContentWidth(
+          child: SafeArea(
+            top: false,
+            bottom: false,
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: edgeToEdgeScrollPadding(
+                      bodyContext,
+                      const EdgeInsets.fromLTRB(22, 12, 22, 32),
+                      includeTop: true,
+                    ),
                   children: [
                     OmniSettingsGroup(
                       title: _text('服务', 'Services'),
@@ -354,6 +358,7 @@ class _WebToolsSettingPageState extends State<WebToolsSettingPage>
                     ),
                   ],
                 ),
+          ),
         ),
       ),
     );
