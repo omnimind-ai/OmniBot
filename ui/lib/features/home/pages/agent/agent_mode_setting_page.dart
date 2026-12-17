@@ -968,38 +968,76 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     title: _text('通用配置', 'General'),
     translateTitle: false,
     children: [
-      OmniSettingsTile(
+      _buildGeneralSettingsRow(
+        openKey: const ValueKey('agent-open-shared-model'),
         tileKey: const Key('agent-shared-model'),
         icon: LucideIcons.bot,
         title: _text('默认模型', 'Default model'),
         subtitle: _sharedModelLabel.isEmpty
             ? _text('尚未配置统一模型', 'No shared model configured')
             : _sharedModelLabel,
-        translateText: false,
-        onTap: () async {
-          await GoRouterManager.pushForResult<Object?>(
-            '/home/scene_model_setting',
-          );
-          if (mounted) await _loadSharedModel();
-        },
+        route: '/home/scene_model_setting',
+        first: true,
+        last: false,
+        onReturned: _loadSharedModel,
       ),
-      OmniSettingsTile(
+      _buildGeneralSettingsRow(
+        openKey: const ValueKey('agent-open-remote-bridge'),
         tileKey: const Key('agent-remote-bridge'),
         icon: LucideIcons.monitorSmartphone,
         title: _text('远程 PC Bridge', 'Remote PC Bridge'),
         subtitle: _remoteBridgeEnabled
             ? _text('已启用', 'Enabled')
             : _text('未启用', 'Not enabled'),
-        translateText: false,
-        onTap: () async {
-          await GoRouterManager.pushForResult<Object?>(
-            '/home/remote_codex_setting',
-          );
-          if (mounted) await _loadRemoteBridge();
-        },
+        route: '/home/remote_codex_setting',
+        first: false,
+        last: true,
+        onReturned: _loadRemoteBridge,
       ),
     ],
   );
+
+  Widget _buildGeneralSettingsRow({
+    required Key openKey,
+    required Key tileKey,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required String route,
+    required bool first,
+    required bool last,
+    required Future<void> Function() onReturned,
+  }) {
+    final rowShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: first ? const Radius.circular(22) : Radius.zero,
+        bottom: last ? const Radius.circular(22) : Radius.zero,
+      ),
+    );
+    return OmniOpenContainer(
+      key: openKey,
+      closedBuilder: (rowContext, open) => Material(
+        color: rowContext.omniPalette.surfacePrimary,
+        shape: rowShape,
+        clipBehavior: Clip.antiAlias,
+        child: OmniSettingsTile(
+          tileKey: tileKey,
+          icon: icon,
+          title: title,
+          subtitle: subtitle,
+          translateText: false,
+          onTap: open,
+        ),
+      ),
+      onOpen: (source) => GoRouterManager.pushForResult<Object?>(
+        route,
+        extra: {omniContainerExtraKey: source},
+      ),
+      onClosed: (_) {
+        if (mounted) unawaited(onReturned());
+      },
+    );
+  }
 
   Future<void> _openAgentMenu(
     BuildContext anchorContext,

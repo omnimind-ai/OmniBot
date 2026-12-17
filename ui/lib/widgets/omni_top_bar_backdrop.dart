@@ -54,6 +54,7 @@ class OmniTopBarBackdrop extends StatefulWidget {
 class _OmniTopBarBackdropState extends State<OmniTopBarBackdrop> {
   ui.FragmentShader? _maskShader;
   Animation<double>? _routeAnimation;
+  Animation<double>? _routeSecondaryAnimation;
   bool _routeAnimating = false;
 
   @override
@@ -67,17 +68,33 @@ class _OmniTopBarBackdropState extends State<OmniTopBarBackdrop> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final animation = ModalRoute.of(context)?.animation;
+    final route = ModalRoute.of(context);
+    final animation = route?.animation;
+    final secondary = route?.secondaryAnimation;
+    var changed = false;
     if (!identical(animation, _routeAnimation)) {
       _routeAnimation?.removeStatusListener(_handleRouteStatus);
       _routeAnimation = animation;
       _routeAnimation?.addStatusListener(_handleRouteStatus);
-      _routeAnimating = animation?.status.isAnimating ?? false;
+      changed = true;
+    }
+    if (!identical(secondary, _routeSecondaryAnimation)) {
+      _routeSecondaryAnimation?.removeStatusListener(_handleRouteStatus);
+      _routeSecondaryAnimation = secondary;
+      _routeSecondaryAnimation?.addStatusListener(_handleRouteStatus);
+      changed = true;
+    }
+    if (changed) {
+      _routeAnimating = _computeRouteAnimating();
     }
   }
 
-  void _handleRouteStatus(AnimationStatus status) {
-    final animating = status.isAnimating;
+  bool _computeRouteAnimating() =>
+      (_routeAnimation?.status.isAnimating ?? false) ||
+      (_routeSecondaryAnimation?.status.isAnimating ?? false);
+
+  void _handleRouteStatus(AnimationStatus _) {
+    final animating = _computeRouteAnimating();
     if (animating == _routeAnimating || !mounted) return;
     setState(() {
       _routeAnimating = animating;
@@ -98,6 +115,7 @@ class _OmniTopBarBackdropState extends State<OmniTopBarBackdrop> {
   @override
   void dispose() {
     _routeAnimation?.removeStatusListener(_handleRouteStatus);
+    _routeSecondaryAnimation?.removeStatusListener(_handleRouteStatus);
     OmniTopBarBackdrop._listeners.remove(_handleShaderReady);
     _maskShader?.dispose();
     super.dispose();
