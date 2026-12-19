@@ -168,7 +168,7 @@ val syncPluginAssets = tasks.register<Sync>("syncPluginAssets") {
     into(pluginAssetsRootDir)
     exclude("catalog.v1.json")
     if (!isInvestorProfile) {
-        exclude("omni-vlm-lite/**", "vibe-project/**", "omnilink-agent/**")
+        exclude("omni-vlm-lite/**", "omnilink-agent/**")
     }
     doFirst {
         delete(pluginAssetsRootDir)
