@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -297,6 +298,43 @@ void main() {
     },
   );
 
+  test(
+    'old default resolves to the fish while custom ids are preserved',
+    () async {
+      expect(StorageService.getPetOverlaySelectedId(), 'builtin:dafeiyu');
+      await StorageService.setPetOverlaySelectedId('builtin:xiaowan');
+      expect(StorageService.getPetOverlaySelectedId(), 'builtin:dafeiyu');
+      await StorageService.setPetOverlaySelectedId('custom:fish');
+      expect(StorageService.getPetOverlaySelectedId(), 'custom:fish');
+    },
+  );
+
+  test('all pet previews decode as transparent animations', () async {
+    final clips = BuiltinPetPreview.clips;
+    expect(clips.toSet(), hasLength(26));
+    for (final clip in clips) {
+      final data = await rootBundle.load(
+        '${BuiltinPetPreview.directory}/$clip.webp',
+      );
+      final codec = await ui.instantiateImageCodec(Uint8List.sublistView(data));
+      try {
+        expect(codec.frameCount, greaterThan(1), reason: clip);
+        final frame = await codec.getNextFrame();
+        try {
+          final rgba = (await frame.image.toByteData())!;
+          expect(rgba.getUint8(3), 0, reason: '$clip background');
+          final center = (frame.image.height ~/ 2 * frame.image.width +
+              frame.image.width ~/ 2) * 4;
+          expect(rgba.getUint8(center + 3), greaterThan(0), reason: clip);
+        } finally {
+          frame.image.dispose();
+        }
+      } finally {
+        codec.dispose();
+      }
+    }
+  });
+
   testWidgets(
     'periodic pet refresh does not invalidate a slow in-flight read',
     (tester) async {
@@ -327,6 +365,28 @@ void main() {
       expect(reads, 1);
       firstState.complete({'selectedId': 'builtin:xiaowan'});
       await tester.pumpAndSettle();
+      expect(find.text('已选：大肥鱼'), findsOneWidget);
+      expect(find.text('小万'), findsNothing);
+      final preview = find.byKey(const ValueKey('builtin-pet-preview'));
+      await scrollToCenter(tester, preview);
+      String assetName() {
+        final image = tester.widget<Image>(
+          find.descendant(of: preview, matching: find.byType(Image)),
+        );
+        return (image.image as AssetImage).assetName;
+      }
+
+      expect(assetName(), 'assets/pets/dafeiyu/idle.webp');
+      await tester.tap(preview);
+      await tester.pump();
+      expect(assetName(), 'assets/pets/dafeiyu/wave.webp');
+      expect(
+        find.text('2 / ${BuiltinPetPreview.clips.length}'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('上一个动作'));
+      await tester.pump();
+      expect(assetName(), 'assets/pets/dafeiyu/idle.webp');
       expect(
         reads,
         1,

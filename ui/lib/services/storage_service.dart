@@ -158,6 +158,7 @@ class StorageService {
       'task_completion_notification_enabled';
   static const String kPetOverlayImagePathKey = 'pet_overlay_image_path';
   static const String kPetOverlaySelectedIdKey = 'pet_overlay_selected_id';
+  static const String builtinPetId = 'builtin:dafeiyu';
   static const String kPetOverlayVisibleKey = 'pet_overlay_visible';
   static const String kUseIndependentChatSendButtonKey =
       'use_independent_chat_send_button';
@@ -242,11 +243,8 @@ class StorageService {
   }
 
   static String getPetOverlaySelectedId() {
-    return getString(
-          kPetOverlaySelectedIdKey,
-          defaultValue: 'builtin:xiaowan',
-        ) ??
-        'builtin:xiaowan';
+    final id = getString(kPetOverlaySelectedIdKey)?.trim() ?? '';
+    return id.isEmpty || id == 'builtin:xiaowan' ? builtinPetId : id;
   }
 
   static Future<void> setPetOverlaySelectedId(String id) async {

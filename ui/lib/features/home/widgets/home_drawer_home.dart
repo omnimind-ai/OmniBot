@@ -488,6 +488,8 @@ extension _HomeDrawerHome on HomeDrawerState {
 
   List<_DrawerShortcutAction> _homeMenuActions(BuildContext sourceContext) {
     final webQuickActions = _homeMenuWebQuickActions;
+    final builtinPet =
+        StorageService.getPetOverlaySelectedId() == StorageService.builtinPetId;
     return [
       _DrawerShortcutAction(
         label: context.l10n.homeDrawerArchive,
@@ -498,7 +500,8 @@ extension _HomeDrawerHome on HomeDrawerState {
         label: _isPetOverlayShowing
             ? LegacyTextLocalizer.localize('收起宠物')
             : LegacyTextLocalizer.localize('唤起宠物'),
-        icon: LucideIcons.pawPrint,
+        assetPath: builtinPet ? '${OverlayService.builtinPetDirectory}/idle.webp' : null,
+        icon: builtinPet ? null : LucideIcons.pawPrint,
         onTap: () => unawaited(_handlePetOverlayTap()),
       ),
       ..._shortcutActions,

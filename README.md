@@ -263,6 +263,7 @@ Special thanks to these open-source projects:
 
 - https://github.com/RohitKushvaha01/ReTerminal
 - https://github.com/OpenMinis
+- [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet) provides the Dafeiyu pet animations. The [artwork is licensed separately](docs/third-party/dafeiyu.md) under CC BY-NC-SA 4.0 for noncommercial use.
 
 <table align="center">
   <tr>

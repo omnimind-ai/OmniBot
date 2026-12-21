@@ -53,6 +53,24 @@ class AgentReduceResult {
   }
 }
 
+bool isFailedAcpPrompt(String? stopReason, String? error) =>
+    error?.trim().isNotEmpty == true ||
+    const {
+      'error',
+      'failed',
+      'failure',
+      'timeout',
+    }.contains(stopReason?.trim().toLowerCase());
+
+bool isSuccessfulAcpPrompt(String? stopReason, String? error) =>
+    (error == null || error.trim().isEmpty) &&
+    const {
+      'end_turn',
+      'completed',
+      'complete',
+      'success',
+    }.contains(stopReason?.trim().toLowerCase());
+
 class AgentEventReducer {
   const AgentEventReducer();
 
@@ -73,12 +91,7 @@ class AgentEventReducer {
         : runtime.activeAcpTurnId?.trim();
     final reason = stopReason?.trim().toLowerCase() ?? '';
     final isCancelled = reason == 'cancelled' || reason == 'canceled';
-    final isFailure =
-        error?.trim().isNotEmpty == true ||
-        reason == 'error' ||
-        reason == 'failed' ||
-        reason == 'failure' ||
-        reason == 'timeout';
+    final isFailure = isFailedAcpPrompt(reason, error);
     final taskId =
         runtime.resolveAcpEventRunId(
           sessionId: normalizedSessionId,

@@ -2695,6 +2695,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home-menu-button')));
     await tester.pumpAndSettle();
     expect(find.text('唤起宠物'), findsOneWidget);
+    expect(
+      find.image(const AssetImage('assets/pets/dafeiyu/idle.webp')),
+      findsOneWidget,
+    );
     await tester.tap(find.text('唤起宠物'));
     await tester.pumpAndSettle();
     expect(petShowing, isTrue);
@@ -2703,9 +2707,14 @@ void main() {
       1,
     );
 
+    await StorageService.setPetOverlaySelectedId('custom:pet');
     await tester.tap(find.byKey(const ValueKey('home-menu-button')));
     await tester.pumpAndSettle();
     expect(find.text('收起宠物'), findsOneWidget);
+    expect(
+      find.image(const AssetImage('assets/pets/dafeiyu/idle.webp')),
+      findsNothing,
+    );
     expect(find.text('唤起宠物'), findsNothing);
     await tester.tap(find.text('收起宠物'));
     await tester.pumpAndSettle();

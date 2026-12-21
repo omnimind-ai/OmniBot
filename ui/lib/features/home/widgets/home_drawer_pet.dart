@@ -92,6 +92,7 @@ extension _HomeDrawerPet on HomeDrawerState {
   }
 
   void _setPetOverlayShowing(bool value) {
+    _runtimeCoordinator.setPetOverlayVisible(value);
     if (!mounted || _isPetOverlayShowing == value) {
       return;
     }

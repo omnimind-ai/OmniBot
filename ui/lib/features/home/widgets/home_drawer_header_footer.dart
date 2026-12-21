@@ -432,6 +432,17 @@ extension _HomeDrawerHeaderFooter on HomeDrawerState {
   Widget _shortcutIcon(_DrawerShortcutAction item, {double size = 17}) {
     final color = context.omniPalette.textPrimary;
     if (item.icon != null) return Icon(item.icon, size: size, color: color);
+    if (item.assetPath?.endsWith('.webp') == true) {
+      return TickerMode(
+        enabled: false,
+        child: Image.asset(
+          item.assetPath!,
+          width: size,
+          height: size,
+          excludeFromSemantics: true,
+        ),
+      );
+    }
     return item.assetPath != null
         ? SvgPicture.asset(
             item.assetPath!,

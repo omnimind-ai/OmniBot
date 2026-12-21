@@ -10,7 +10,6 @@ import 'package:ui/widgets/omni_adaptive_layout.dart';
 import 'package:ui/widgets/omni_circle_button.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui/l10n/app_language_mode.dart';
@@ -35,7 +34,16 @@ import 'package:ui/theme/app_theme_mode.dart';
 
 import 'app_icon_setting.dart';
 
+part 'builtin_pet_preview.dart';
+
 const bool _showPetAppearanceSettings = true;
+const _builtinPet = _OverlayPetOption(
+  id: StorageService.builtinPetId,
+  name: '大肥鱼',
+  description: '点按互动，长按睡觉，轻点唤醒。拖动后松手可以甩出。',
+  imagePath: '',
+  isBuiltin: true,
+);
 
 class _AppearanceTextColorPreset {
   final String label;
@@ -128,16 +136,8 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
   bool _petExpanded = false;
   bool _petBusy = false;
   String _petsDirectoryPath = '';
-  String _selectedPetId = 'builtin:xiaowan';
-  List<_OverlayPetOption> _petOptions = const [
-    _OverlayPetOption(
-      id: 'builtin:xiaowan',
-      name: '小万',
-      description: '默认的桌面悬浮窗宠物',
-      imagePath: '',
-      isBuiltin: true,
-    ),
-  ];
+  String _selectedPetId = _builtinPet.id;
+  List<_OverlayPetOption> _petOptions = const [_builtinPet];
 
   AppBackgroundConfig get _previewConfig {
     return _draftConfig;
@@ -1141,7 +1141,6 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
 
   Future<void> _readPetSettings() async {
     final nativeState = await OverlayService.getPetOverlayState();
-    final nativeSelectedPath = nativeState['selectedPath']?.toString() ?? '';
     final workspaceRoot =
         nativeState['workspaceRootPath']?.toString().trim() ?? '';
     final petsDirectoryPath =
@@ -1150,9 +1149,10 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
         : workspaceRoot.isEmpty
         ? ''
         : '$workspaceRoot/.omnibot/pets';
-    final selectedPath = nativeSelectedPath.isNotEmpty
-        ? nativeSelectedPath
-        : StorageService.getPetOverlayImagePath();
+    // A native empty path explicitly selects the bundled pet.
+    final selectedPath =
+        nativeState['selectedPath']?.toString().trim() ??
+        StorageService.getPetOverlayImagePath();
     final selectedId =
         nativeState['selectedId']?.toString().trim().isNotEmpty == true
         ? nativeState['selectedId'].toString()
@@ -1179,15 +1179,7 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
     required String workspaceRoot,
     required String selectedPath,
   }) async {
-    final options = <_OverlayPetOption>[
-      const _OverlayPetOption(
-        id: 'builtin:xiaowan',
-        name: '小万',
-        description: '默认的桌面悬浮窗宠物',
-        imagePath: '',
-        isBuiltin: true,
-      ),
-    ];
+    final options = <_OverlayPetOption>[_builtinPet];
     final root = workspaceRoot.trim();
     if (root.isEmpty) {
       return options;
@@ -2151,8 +2143,14 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
     required String selectedPath,
     required List<_OverlayPetOption> options,
   }) {
-    if (selectedPath.isEmpty) return 'builtin:xiaowan';
-    final byId = options.any((option) => option.id == selectedId);
+    if (selectedPath.isEmpty ||
+        selectedPath == '__builtin_xiaowan__' ||
+        selectedId == 'builtin:xiaowan') {
+      return _builtinPet.id;
+    }
+    final byId = options.any(
+      (option) => !option.isBuiltin && option.id == selectedId,
+    );
     if (byId) return selectedId;
     final normalizedSelected = _normalizePath(selectedPath);
     return options
@@ -2423,8 +2421,6 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
 
   Future<void> _applyPetSelection(_OverlayPetOption option) async {
     final imagePath = option.isBuiltin ? '' : _playbackPathForPetOption(option);
-    await StorageService.setPetOverlaySelectedId(option.id);
-    await StorageService.setPetOverlayImagePath(imagePath);
     final synced = await OverlayService.setPetOverlayImagePath(
       imagePath,
       selectedId: option.id,
@@ -2432,6 +2428,8 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
     if (!synced) {
       throw Exception('native_sync_failed');
     }
+    await StorageService.setPetOverlaySelectedId(option.id);
+    await StorageService.setPetOverlayImagePath(imagePath);
     if (!mounted) return;
     setState(() {
       _selectedPetId = option.id;
@@ -2451,6 +2449,9 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
       (option) => option.id == _selectedPetId,
       orElse: () => _petOptions.first,
     );
+    final selectedName = selectedOption.isBuiltin
+        ? context.trLegacy(selectedOption.name)
+        : selectedOption.name;
     return DecoratedBox(
       key: const ValueKey('appearance-pet-card'),
       decoration: omniSettingsSurfaceDecoration(context),
@@ -2470,6 +2471,10 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
                 padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
                 child: Row(
                   children: [
+                    if (!_petExpanded && selectedOption.isBuiltin) ...[
+                      const _BuiltinPetThumbnail(),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2484,7 +2489,9 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            '${context.trLegacy('已选')}：${selectedOption.name}',
+                            '${context.trLegacy('已选')}：$selectedName',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 12.5,
                               color: palette.textSecondary,
@@ -2517,8 +2524,17 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
               secondChild: Column(
                 children: [
                   Divider(height: 1, color: palette.borderSubtle),
+                  BuiltinPetPreview(
+                    active: _petExpanded,
+                    name: context.trLegacy(_builtinPet.name),
+                    description: context.trLegacy(_builtinPet.description),
+                    selected: selectedOption.isBuiltin,
+                    onSelect: _petBusy ? null : () => _selectPet(_builtinPet),
+                  ),
                   _buildPetImportTile(),
-                  ..._petOptions.map(_buildPetOptionTile),
+                  ..._petOptions
+                      .where((option) => !option.isBuiltin)
+                      .map(_buildPetOptionTile),
                 ],
               ),
               crossFadeState: _petExpanded
@@ -2636,8 +2652,8 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
 
   Widget _buildPetPreview(_OverlayPetOption option) {
     final palette = context.omniPalette;
-    final imageFile = option.isBuiltin ? null : File(option.imagePath);
-    final imageStamp = imageFile != null && imageFile.existsSync()
+    final imageFile = File(option.imagePath);
+    final imageStamp = imageFile.existsSync()
         ? imageFile.lastModifiedSync().millisecondsSinceEpoch
         : 0;
     final isSvg = option.imagePath.toLowerCase().endsWith('.svg');
@@ -2652,24 +2668,16 @@ class _BackgroundSettingPageState extends State<BackgroundSettingPage>
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.all(6),
-        child: option.isBuiltin
-            ? Image.asset(
-                'assets/avatar/default_avatar1.png',
-                bundle: rootBundle,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) =>
-                    Icon(LucideIcons.pawPrint, color: palette.textSecondary),
-              )
-            : isSvg
+        child: isSvg
             ? SvgPicture.file(
-                imageFile!,
+                imageFile,
                 key: ValueKey('${option.imagePath}:$imageStamp'),
                 fit: BoxFit.contain,
                 placeholderBuilder: (_) =>
                     Icon(LucideIcons.pawPrint, color: palette.textSecondary),
               )
             : Image.file(
-                imageFile!,
+                imageFile,
                 key: ValueKey('${option.imagePath}:$imageStamp'),
                 fit: BoxFit.contain,
                 errorBuilder: (_, __, ___) =>

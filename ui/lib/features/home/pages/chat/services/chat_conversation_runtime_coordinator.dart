@@ -13,6 +13,7 @@ import 'package:ui/services/agent_identity.dart';
 import 'package:ui/services/agent_message_kinds.dart';
 import 'package:ui/services/conversation_history_service.dart';
 import 'package:ui/services/conversation_service.dart';
+import 'package:ui/services/overlay_service.dart';
 import 'package:ui/services/voice_playback_coordinator.dart';
 import 'package:ui/services/na_history_sync_service.dart';
 import 'package:ui/services/agent_stream_meta.dart';
@@ -28,6 +29,7 @@ part 'chat_runtime_streaming_support.dart';
 part 'chat_runtime_thinking_support.dart';
 part 'chat_runtime_agent_event_support.dart';
 part 'chat_runtime_prompt_input_support.dart';
+part 'chat_runtime_pet_support.dart';
 
 const String kChatRuntimeModeNormal = 'normal';
 const String kChatRuntimeModeOpenClaw = 'openclaw';
@@ -85,6 +87,8 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
   final Set<int> _hiddenNaHistoryViews = <int>{};
 
   bool _initialized = false;
+  String? _lastPetAction;
+  late final VoidCallback _petListener = _syncPetAction;
   ChatAgentEventProjection? _latestAgentEventProjection;
 
   /// Presentation of the last event already consumed by the shared reducer.
@@ -830,6 +834,7 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
         stopReason: stopReason,
         error: error,
       );
+      _syncPetAction(stopReason: stopReason, error: error);
       notifyListeners();
       if (!isEphemeralRuntime(conversationId: conversationId, mode: mode)) {
         schedulePersistRuntimeConversation(
@@ -1142,6 +1147,7 @@ class ChatConversationRuntimeCoordinator extends ChangeNotifier {
 
   @visibleForTesting
   void resetForTest() {
+    setPetOverlayVisible(false);
     for (final request in _pendingPersistence.values) {
       request.timer.cancel();
     }

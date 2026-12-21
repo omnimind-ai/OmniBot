@@ -24,11 +24,11 @@ object DraggableBallInstance {
     fun isShowing(): Boolean = overlay?.isAttachedToWindow == true
 
     fun refreshPetAppearance() {
-        getInstance()?.refreshPetAppearance()
+        overlay?.refreshPetAppearance()
     }
 
     fun playPetAction(action: String, loop: Boolean = true): Boolean {
-        return getInstance()?.playPetAction(action, loop) ?: false
+        return overlay?.playPetAction(action, loop) ?: false
     }
 
     fun collapse() {
@@ -40,7 +40,7 @@ object DraggableBallInstance {
     }
 
     fun showTaskCompletionHint(message: String, onClick: (() -> Unit)? = null): Boolean {
-        val instance = getInstance() ?: return false
+        val instance = overlay ?: return false
         if (!instance.isAttachedToWindow) return false
         return instance.message(message, onClick)
     }

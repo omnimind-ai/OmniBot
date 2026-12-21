@@ -259,6 +259,7 @@ OpenOmniBot/
 
 - https://github.com/RohitKushvaha01/ReTerminal
 - https://github.com/OpenMinis
+- 大肥鱼桌宠动画来自 [PC2005-cloud/dsh-pet](https://github.com/PC2005-cloud/dsh-pet)，[形象与素材](docs/third-party/dafeiyu.md)单独采用 CC BY-NC-SA 4.0 许可，限非商业使用。
 
 <table align="center">
   <tr>

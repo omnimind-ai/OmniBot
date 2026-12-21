@@ -86,6 +86,7 @@ flutter:
   assets:
     - assets/login/logo-66664x.png
     - assets/avatar/
+    - assets/pets/dafeiyu/
     - assets/home/
     - assets/home/chat/
     - assets/home/date_header_icons/

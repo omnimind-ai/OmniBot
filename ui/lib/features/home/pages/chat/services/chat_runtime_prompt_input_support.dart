@@ -414,13 +414,7 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
     final successful =
         (runtime.pendingPrompts.isEmpty ||
             runtime.pendingPrompts.first.sessionId == sessionId) &&
-        (error == null || error.trim().isEmpty) &&
-        const {
-          'end_turn',
-          'completed',
-          'complete',
-          'success',
-        }.contains(stopReason?.trim().toLowerCase());
+        isSuccessfulAcpPrompt(stopReason, error);
     if (!successful) {
       runtime.promptQueuePaused = true;
       return;

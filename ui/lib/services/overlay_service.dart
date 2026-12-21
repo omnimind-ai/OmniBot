@@ -2,8 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// Overlay服务，用于与原生OverlayChannel通信
-/// !!暂不使用!!
 class OverlayService {
+  static const builtinPetDirectory = 'assets/pets/dafeiyu';
+
   static const MethodChannel _channel = MethodChannel(
     'cn.com.omnimind.bot/overlay',
   );
@@ -61,6 +62,8 @@ class OverlayService {
         'loop': loop,
       });
       return result == true;
+    } on MissingPluginException {
+      return false;
     } on PlatformException catch (e) {
       if (kDebugMode) {
         print('Failed to play pet action: ${e.message}');

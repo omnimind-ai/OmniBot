@@ -6,21 +6,16 @@ import android.os.Looper
 import cn.com.omnimind.baselib.util.OmniLog
 import cn.com.omnimind.bot.agent.AgentWorkspaceManager
 import cn.com.omnimind.uikit.loader.cat.DraggableBallInstance
+import cn.com.omnimind.uikit.loader.cat.PetSelection
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
-/**
- * Overlay通道 - 处理Flutter与Android Overlay之间的通信
- * !!暂不使用!!
- */
 class OverlayChannel {
 
     private val TAG = "OverlayChannel"
     private val CHANNEL = "cn.com.omnimind.bot/overlay"
     private val PREFS_NAME = "OmnibotSettings"
-    private val KEY_PET_OVERLAY_IMAGE_PATH = "pet_overlay_image_path"
-    private val KEY_PET_OVERLAY_SELECTED_ID = "pet_overlay_selected_id"
     private val KEY_PET_OVERLAY_VISIBLE = "pet_overlay_visible"
 
     private var methodChannel: MethodChannel? = null
@@ -92,9 +87,13 @@ class OverlayChannel {
     private fun setPetOverlayImagePath(path: String, selectedId: String) {
         val context = appContext ?: return
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val selection = PetSelection.resolve(selectedId, path)
+        require(path.isBlank() || path == "__builtin_xiaowan__" || selection != PetSelection.DEFAULT) {
+            "Pet image is unavailable"
+        }
         prefs.edit()
-            .putString(KEY_PET_OVERLAY_IMAGE_PATH, path)
-            .putString(KEY_PET_OVERLAY_SELECTED_ID, selectedId)
+            .putString(PetSelection.PATH_KEY, selection.path)
+            .putString(PetSelection.ID_KEY, selection.id)
             .apply()
         DraggableBallInstance.refreshPetAppearance()
     }
@@ -137,15 +136,19 @@ class OverlayChannel {
         val context = appContext ?: return mapOf(
             "showing" to DraggableBallInstance.isShowing(),
             "selectedPath" to "",
-            "selectedId" to "builtin:xiaowan"
+            "selectedId" to PetSelection.DEFAULT.id
         )
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val workspaceManager = AgentWorkspaceManager(context)
         workspaceManager.ensureRuntimeDirectories()
+        val selection = PetSelection.resolve(
+            prefs.getString(PetSelection.ID_KEY, null),
+            prefs.getString(PetSelection.PATH_KEY, null)
+        )
         return mapOf(
             "showing" to DraggableBallInstance.isShowing(),
-            "selectedPath" to (prefs.getString(KEY_PET_OVERLAY_IMAGE_PATH, "") ?: ""),
-            "selectedId" to (prefs.getString(KEY_PET_OVERLAY_SELECTED_ID, "builtin:xiaowan") ?: "builtin:xiaowan"),
+            "selectedPath" to selection.path,
+            "selectedId" to selection.id,
             "visiblePreference" to prefs.getBoolean(KEY_PET_OVERLAY_VISIBLE, false),
             "workspaceRootPath" to AgentWorkspaceManager.androidRootPath(context),
             "shellWorkspaceRootPath" to AgentWorkspaceManager.SHELL_ROOT_PATH,

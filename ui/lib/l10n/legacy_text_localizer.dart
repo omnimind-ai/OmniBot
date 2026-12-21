@@ -11,7 +11,12 @@ class LegacyTextLocalizer {
     '宠物': 'Pet',
     '小万': 'Omnibot',
     '小万（OmniAi）': 'OmniAi',
-    '默认的桌面悬浮窗宠物': 'Default desktop floating pet',
+    '大肥鱼': 'Dafeiyu',
+    '点按互动，长按睡觉，轻点唤醒。拖动后松手可以甩出。':
+        'Tap to play or wake up. Hold to sleep. Flick to toss.',
+    '上一个动作': 'Previous animation',
+    '下一个动作': 'Next animation',
+    '形象与授权': 'Credits and license',
     '自定义宠物': 'Custom Pet',
     '已选': 'Selected',
     '选择': 'Select',
@@ -781,6 +786,12 @@ class LegacyTextLocalizer {
   ];
 
   static final Map<String, String> _exactPt = <String, String>{
+    '大肥鱼': 'Dafeiyu',
+    '点按互动，长按睡觉，轻点唤醒。拖动后松手可以甩出。':
+        'Toque para brincar ou acordar. Segure para dormir. Deslize para lançar.',
+    '上一个动作': 'Animação anterior',
+    '下一个动作': 'Próxima animação',
+    '形象与授权': 'Créditos e licença',
     '设置': 'Configurações',
     '刷新': 'Atualizar',
     '取消': 'Cancelar',
@@ -990,6 +1001,12 @@ class LegacyTextLocalizer {
       ];
 
   static final Map<String, String> _exactAr = <String, String>{
+    '大肥鱼': 'Dafeiyu',
+    '点按互动，长按睡觉，轻点唤醒。拖动后松手可以甩出。':
+        'انقر للعب أو الإيقاظ. اضغط مطولًا للنوم. اسحب بسرعة للإطلاق.',
+    '上一个动作': 'الحركة السابقة',
+    '下一个动作': 'الحركة التالية',
+    '形象与授权': 'المساهمون والترخيص',
     '设置': 'الإعدادات',
     '刷新': 'تحديث',
     '取消': 'إلغاء',

@@ -512,6 +512,79 @@ void main() {
     },
   );
 
+  test('pet follows live work and never celebrates a cancellation or stale response', () async {
+    const channel = MethodChannel('cn.com.omnimind.bot/overlay');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final actions = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'playPetAction');
+      final args = call.arguments as Map;
+      expect(args.keys, unorderedEquals(['action', 'loop']));
+      actions.add('${args['action']}:${args['loop']}');
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const id = 706;
+    const other = 707;
+    applyAcp(id, 'turn/started', turnId: 'task');
+    expect(actions, isEmpty);
+    coordinator.setPetOverlayVisible(true);
+    coordinator.setPetOverlayVisible(true);
+    applyAcp(
+      id,
+      'session/update',
+      turnId: 'task',
+      params: {
+        'sessionId': 'task',
+        'update': {
+          'sessionUpdate': 'tool_call',
+          'toolCallId': 'tool-1',
+          'kind': 'execute',
+          'title': 'Test',
+          'status': 'running',
+        },
+      },
+    );
+    coordinator.applyAgentEvent(
+      conversationId: id,
+      event: {
+        'message': {
+          'method': 'session/request_permission',
+          'id': 'approval-1',
+          'params': {
+            'turnId': 'task',
+            'sessionId': 'task',
+            'toolCallId': 'tool-1',
+            'title': 'Test',
+          },
+        },
+      },
+    );
+    applyAcp(other, 'turn/started', turnId: 'other');
+    completePrompt(id, turnId: 'task');
+    completePrompt(id, turnId: 'task');
+    completePrompt(other, turnId: 'other', params: {'stopReason': 'cancelled'});
+    applyAcp(id, 'turn/started', turnId: 'second');
+    completePrompt(id, turnId: 'second', params: {'stopReason': 'error'});
+    applyAcp(id, 'turn/started', turnId: 'third');
+    completePrompt(id, turnId: 'third');
+    coordinator.setPetOverlayVisible(false);
+    applyAcp(id, 'turn/started', turnId: 'hidden');
+    await Future<void>.delayed(Duration.zero);
+    expect(actions, [
+      'review:true',
+      'running:true',
+      'waiting:true',
+      'review:true',
+      'idle:true',
+      'review:true',
+      'failed:false',
+      'review:true',
+      'jumping:false',
+    ]);
+  });
+
   test('renders ACP assistant, reasoning, and tool updates in one turn', () {
     const conversationId = 2002;
     const turnId = 'turn-xiaowan';
