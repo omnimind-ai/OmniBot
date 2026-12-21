@@ -1473,7 +1473,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get aboutApkSourceDescription =>
-      'Escolha a origem usada para instalar atualizações.';
+      'Escolha a origem das atualizações do app e da WebUI do serviço local.';
 
   @override
   String get aboutApkSourceDisclaimer =>

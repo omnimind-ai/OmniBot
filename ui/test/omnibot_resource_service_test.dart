@@ -21,6 +21,48 @@ void main() {
         .setMockMethodCallHandler(spePermission, null);
   });
 
+  group('WebUI workspace downloads', () {
+    final origin = Uri.parse(
+      'http://localhost:1234/webchat/?token=secret#page',
+    );
+    Uri? download(String reference) =>
+        OmnibotResourceService.webDownloadUri(reference, origin: origin);
+
+    test('uses the session origin and passes a single path argument', () {
+      for (final entry in {
+        'file:///workspace/a%20b%23c%26d.png': '/workspace/a b#c&d.png',
+        'file://${workspacePaths.rootPath}/报告.png':
+            '${workspacePaths.rootPath}/报告.png',
+        '/workspace/report%25.txt': '/workspace/report%25.txt',
+        'omnibot:///workspace/报告.png': 'omnibot:///workspace/报告.png',
+        'omnibot://attachments/a%20b.gif': 'omnibot://attachments/a%20b.gif',
+      }.entries) {
+        final url = download(entry.key)!;
+        expect(url.origin, origin.origin);
+        expect(url.path, '/webchat/api/workspaces/download');
+        expect(url.queryParameters, {'path': entry.value});
+        expect(url.hasFragment, isFalse);
+      }
+    });
+
+    test('ignores malformed and non-workspace references', () {
+      for (final reference in [
+        'file:///workspace/%FF',
+        'file:///workspace/x%00.jpg',
+        'file://example.org/workspace/a.jpg',
+        'file:///etc/passwd',
+        'https://example.org/x',
+        'omnibot://public/DCIM/a.jpg',
+        'omnibot://workspace/a%2F..%2F..%2Fb',
+        '/workspace/../other/file',
+        '/storage/DCIM/a.jpg',
+        '/data/user/0/example.org/workspace/test.txt',
+      ]) {
+        expect(download(reference), isNull, reason: reference);
+      }
+    });
+  });
+
   test(
     'resolveUri maps omnibot workspace uri to shell path and preview metadata',
     () {

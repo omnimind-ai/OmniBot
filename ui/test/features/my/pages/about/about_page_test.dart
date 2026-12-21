@@ -146,6 +146,7 @@ void main() {
     expect(find.text('Omnibot'), findsNothing);
     expect(find.text('加入 beta 测试'), findsOneWidget);
     expect(find.text('安装包下载源'), findsOneWidget);
+    expect(find.text('用于下载应用更新和本机服务 WebUI。'), findsOneWidget);
     expect(find.textContaining('同意我们的隐私政策'), findsOneWidget);
     expect(find.text('小万官网'), findsWidgets);
     expect(find.textContaining('发现新版本'), findsOneWidget);

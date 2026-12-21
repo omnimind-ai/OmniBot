@@ -36,13 +36,13 @@ Options:
   --install           Build one release APK and install it with adb.
   --bundle            Unsupported; APK only for now.
   --skip-flutter      Skip `flutter pub get` in ui/.
-  --skip-build        Reuse existing staged APK files and only package/publish.
+  --skip-build        Reuse a staged APK and its matching webchat.zip.
   --tag TAG           Release tag/ref used in output file names.
                       Defaults to the exact git tag, or v<app versionName>.
   --ref-name NAME     Alias for --tag.
   --out-dir DIR       Defaults to app/build/outputs/release-artifacts/manual/<tag>.
-  --publish-github    Create/update a GitHub release and upload APK assets.
-  --publish-worker    Upload APK assets and release metadata to the update Worker.
+  --publish-github    Create/update a GitHub release and upload the APK and WebUI.
+  --publish-worker    Upload the WebUI, APK assets and release metadata to the update Worker.
   --publish-all       Run both publishing steps.
   --github-repo OWNER/REPO
                       Defaults to GITHUB_REPOSITORY or the origin GitHub remote.
@@ -64,6 +64,8 @@ Optional environment variables:
   ANDROID_SDK_ROOT          Auto-detected from local.properties when absent.
   ANDROID_NDK_HOME          Auto-detected as $ANDROID_SDK_ROOT/ndk/28.2.13676358 when absent.
   GRADLE_OPTS              Defaults to the same memory settings used in CI.
+  WEBCHAT_BUNDLE_URL       Optional website mirror URL for webchat.zip (HTTPS).
+                           GitHub downloads always use this tag's Release.
 
 Publishing credentials are read from environment variables only, to avoid
 leaking tokens through shell history or process listings:
@@ -218,6 +220,37 @@ python_bin() {
   fi
 }
 
+# Check the descriptor and all shared images in the actual APK. A previous
+# release may be staged in OUT_DIR while the checkout has a newer web build.
+verify_webchat_pair() {
+  "$WEBCHAT_PYTHON" - "$1" "$2" "$REF_NAME" "$WEBCHAT_REPO" "${WEBCHAT_BUNDLE_URL:-}" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+from urllib.parse import quote
+from zipfile import ZipFile
+
+apk, archive, tag, repo, website = sys.argv[1:]
+github = f"https://github.com/{repo}/releases/download/{quote(tag, safe='')}/webchat.zip"
+if not Path(apk).is_file() or not Path(archive).is_file():
+    raise SystemExit(f"Expected the staged APK and webchat.zip together: {apk}, {archive}")
+with ZipFile(apk) as app:
+    if "assets/webchat-bundle.json" not in app.namelist():
+        raise SystemExit("APK has no WebUI descriptor. Rebuild without --skip-build.")
+    data = json.loads(app.read("assets/webchat-bundle.json"))
+    if (data.get("tag") != tag or data.get("githubUrl") != github or
+            data.get("websiteUrl", "") != website or data.get("size") != Path(archive).stat().st_size or
+            data.get("sha256") != hashlib.sha256(Path(archive).read_bytes()).hexdigest()):
+        raise SystemExit("WebUI tag, source, size or digest does not match the APK. Rebuild without --skip-build.")
+    with ZipFile(archive) as web:
+        for name, digest in json.loads(web.read("shared-assets.json")).items():
+            apk_name = "assets/flutter_assets/" + name[len("assets/"):]
+            if not name.startswith("assets/assets/") or hashlib.sha256(app.read(apk_name)).hexdigest() != digest:
+                raise SystemExit(f"Shared WebUI asset does not match the APK: {name}")
+PY
+}
+
 detect_github_repo() {
   local remote_url=""
 
@@ -277,6 +310,7 @@ staged_release_files() {
     printf '%s\n' "$OUT_DIR/OpenOmniBot-${SAFE_REF_NAME}-${edition}.apk"
     printf '%s\n' "$OUT_DIR/OpenOmniBot-${SAFE_REF_NAME}-${edition}.apk.sha256"
   done
+  printf '%s\n' "$OUT_DIR/webchat.zip" "$OUT_DIR/webchat.zip.sha256"
 }
 
 publish_github_release() {
@@ -658,6 +692,9 @@ if [[ "$PUBLISH_GITHUB" -eq 1 && -z "$GITHUB_TARGET" ]]; then
   GITHUB_TARGET="$(git rev-parse HEAD)"
 fi
 preflight_publish_settings
+WEBCHAT_PYTHON="$(python_bin)"
+require_command "$WEBCHAT_PYTHON"
+WEBCHAT_REPO="${GITHUB_REPO:-omnimind-ai/OpenOmniBot}"
 
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
 load_gradle_property_if_empty OMNI_RELEASE_STORE_FILE
@@ -777,6 +814,12 @@ if [[ "$SKIP_FLUTTER" -eq 0 ]]; then
   (cd "$FLUTTER_DIR" && flutter pub get --enforce-lockfile)
 fi
 
+require_command pnpm
+require_command zip
+echo "Building the downloadable Flutter WebUI before Android assets are merged..."
+WEBCHAT_RELEASE_TAG="$REF_NAME" GITHUB_REPOSITORY="$WEBCHAT_REPO" \
+  pnpm --dir "$ROOT_DIR/webchat" run build
+
 for edition in "${EDITIONS[@]}"; do
   task="$(task_for_edition "$edition")"
   flutter_target="$(flutter_target_for_edition "$edition")"
@@ -789,6 +832,7 @@ for edition in "${EDITIONS[@]}"; do
     --build-cache \
     --max-workers="$max_workers" \
     "$task" \
+    -POOB_WEBCHAT_PREBUILT=true \
     -Ptarget="$flutter_target"
 
   if [[ ! -f "$source_apk" ]]; then
@@ -796,6 +840,8 @@ for edition in "${EDITIONS[@]}"; do
     exit 1
   fi
 
+  verify_webchat_pair "$source_apk" "$ROOT_DIR/webchat/bundle/webchat.zip"
+  cp "$ROOT_DIR/webchat/bundle/webchat.zip" "$ARTIFACT_DIR/webchat.zip"
   cp "$source_apk" "$artifact_apk"
   echo "APK ready: $artifact_apk"
   write_sha256 "$artifact_apk"
@@ -809,38 +855,58 @@ else
   echo "Release ref: $REF_NAME"
   echo "Release track: $RELEASE_TRACK"
   echo "Staging dir: $OUT_DIR"
-  echo "Skipping APK build; reusing existing staged artifacts when present."
+  echo "Skipping APK and WebUI builds. Checking the staged pair."
 fi
 
 mkdir -p "$OUT_DIR"
-
-MANIFEST_PATH="$OUT_DIR/manifest.txt"
-{
-  printf 'ref_name=%s\n' "$REF_NAME"
-  printf 'safe_ref_name=%s\n' "$SAFE_REF_NAME"
-  printf 'commit=%s\n' "$(git rev-parse HEAD 2>/dev/null || printf unknown)"
-  printf 'built_at_utc=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-} > "$MANIFEST_PATH"
 
 for edition in "${EDITIONS[@]}"; do
   source_apk="$ARTIFACT_DIR/OpenOmniBot-${edition}.apk"
   target_apk="$OUT_DIR/OpenOmniBot-${SAFE_REF_NAME}-${edition}.apk"
 
-  if [[ -f "$source_apk" ]]; then
-    cp "$source_apk" "$target_apk"
-  elif [[ ! -f "$target_apk" ]]; then
-    echo "Expected APK was not found: $source_apk or $target_apk" >&2
-    exit 1
+  if [[ "$SKIP_BUILD" -eq 1 && -f "$target_apk" ]]; then
+    source_apk="$target_apk"
   fi
-
-  write_sha256 "$target_apk" >/dev/null
-  sha256="$(awk '{print $1}' "${target_apk}.sha256")"
-  size_bytes="$(wc -c < "$target_apk" | tr -d ' ')"
-  printf 'asset=%s sha256=%s size=%s\n' "$(basename "$target_apk")" "$sha256" "$size_bytes" >> "$MANIFEST_PATH"
+  source_webchat="$(dirname "$source_apk")/webchat.zip"
+  if [[ "$SKIP_BUILD" -eq 1 ]]; then
+    verify_webchat_pair "$source_apk" "$source_webchat"
+  fi
+  if [[ ! "$source_apk" -ef "$target_apk" ]]; then
+    cp "$source_apk" "$target_apk"
+  fi
 done
 
+if [[ ! "$source_webchat" -ef "$OUT_DIR/webchat.zip" ]]; then
+  cp "$source_webchat" "$OUT_DIR/webchat.zip"
+fi
+
+{
+  printf 'ref_name=%s\n' "$REF_NAME"
+  printf 'safe_ref_name=%s\n' "$SAFE_REF_NAME"
+  printf 'commit=%s\n' "$(git rev-parse HEAD 2>/dev/null || printf unknown)"
+  printf 'built_at_utc=%s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  while IFS= read -r asset; do
+    [[ "$asset" == *.sha256 ]] && continue
+    write_sha256 "$asset" >/dev/null
+    sha256="$(awk '{print $1}' "${asset}.sha256")"
+    size_bytes="$(wc -c < "$asset" | tr -d ' ')"
+    printf 'asset=%s sha256=%s size=%s\n' "$(basename "$asset")" "$sha256" "$size_bytes"
+  done < <(staged_release_files)
+} > "$OUT_DIR/manifest.txt"
+
 printf '\nManual upload artifacts are ready in:\n  %s\n\n' "$OUT_DIR"
-find "$OUT_DIR" -maxdepth 1 -type f \( -name '*.apk' -o -name '*.sha256' -o -name 'manifest.txt' \) -print | sort | sed 's#^#  #'
+find "$OUT_DIR" -maxdepth 1 -type f \( -name '*.apk' -o -name 'webchat.zip' -o -name '*.sha256' -o -name 'manifest.txt' \) -print | sort | sed 's#^#  #'
+
+if [[ "$PUBLISH_WORKER" -eq 1 ]]; then
+  # Upload the companion bundle before either channel advertises the APK.
+  "$WEBCHAT_PYTHON" "$ROOT_DIR/scripts/upload_release_asset_to_worker.py" \
+    --worker-url "$APP_UPDATE_WORKER_URL" \
+    --token "$APP_UPDATE_WORKER_TOKEN" \
+    --tag "$REF_NAME" \
+    --file "$OUT_DIR/webchat.zip" \
+    --content-type "application/zip" \
+    --sha256 "$(awk '{print $1}' "$OUT_DIR/webchat.zip.sha256")"
+fi
 
 if [[ "$PUBLISH_GITHUB" -eq 1 ]]; then
   publish_github_release "$GITHUB_REPO" "$GITHUB_TARGET"

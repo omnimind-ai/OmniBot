@@ -67,8 +67,8 @@ private data class WebAgentRunState(
     val conversationMode: String,
     val createdAt: Long,
     val finished: AtomicBoolean = AtomicBoolean(false),
-    var threadId: String? = null,
-    var turnId: String? = null,
+    @Volatile var threadId: String? = null,
+    @Volatile var turnId: String? = null,
     var agentId: String? = null,
     var agentName: String? = null,
     var sequence: Long = 0,
@@ -110,6 +110,18 @@ internal class WebAgentRunBridge(
 
     fun hasActiveRun(conversationId: Long): Boolean {
         return runsByConversationId[conversationId]?.finished?.get() == false
+    }
+
+    // Web clients can reconnect after missing the final event. Read only
+    // the current host reservation, never infer activity from message text.
+    fun activeRun(conversationId: Long): Map<String, String>? {
+        val state = runsByConversationId[conversationId] ?: return null
+        if (state.finished.get()) return null
+        return buildMap {
+            put("taskId", state.taskId)
+            state.turnId?.let { put("turnId", it) }
+            state.threadId?.let { put("sessionId", it) }
+        }
     }
 
     suspend fun startRun(

@@ -94,8 +94,9 @@ A changelog curated in the console survives CI republishes: the CI payload carri
 - `GET|HEAD /community/wechat-qr-2`
   - Permanent public URL for QR image 2, with the same content-type and cache
     behavior. Each URL returns `404` until its own image is uploaded.
-- `GET /downloads/:tag/:asset`
-  - Public APK download endpoint backed by R2. APK downloads are counted in Analytics Engine.
+- `GET|HEAD /downloads/:tag/:asset`
+  - Serves APKs, APK checksums and the matching `webchat.zip` from R2. Only
+    APK GET requests count toward download statistics.
 - `GET /admin`
   - Admin console (public HTML shell; every API call requires the token).
 - `GET /admin/api/session`
@@ -122,7 +123,8 @@ A changelog curated in the console survives CI republishes: the CI payload carri
 - `DELETE /admin/releases/:tag`
   - Removes a tag so clients stop seeing a retracted package.
 - `PUT /admin/releases/:tag/assets/:asset`
-  - Streams a small APK or `.apk.sha256` file into the bound R2 bucket.
+  - Streams an APK, `.apk.sha256` file or `webchat.zip` into the bound R2
+    bucket. All uploads require an admin token.
 - `DELETE /admin/releases/:tag/assets/:asset`
   - Deletes the R2 object and detaches it from the release metadata.
 - `POST /admin/releases/:tag/assets/:asset?action=mpu-create`
@@ -253,6 +255,24 @@ python3 scripts/upload_release_asset_to_worker.py \
   --file OpenOmniBot-v1.6.2-standard.apk \
   --content-type application/vnd.android.package-archive \
   --sha256 "$APK_SHA256"
+```
+
+Publish the matching WebUI archive under the same tag as the APK. Use the
+exact filename `webchat.zip` and the ZIP generated alongside that APK's
+`webchat-bundle.json`. The app verifies the pinned size and SHA-256 before
+installing the UI. When the app uses this download source, it fetches
+`/downloads/:tag/webchat.zip` as `application/zip` on first use and keeps a
+local copy for offline use. Keep the archive available for existing installs.
+The Worker excludes it from the APK list returned by `/updates`.
+
+```bash
+python3 scripts/upload_release_asset_to_worker.py \
+  --worker-url "$APP_UPDATE_WORKER_URL" \
+  --token "$APP_UPDATE_WORKER_TOKEN" \
+  --tag v1.6.2 \
+  --file webchat/bundle/webchat.zip \
+  --content-type application/zip \
+  --sha256 "$WEBCHAT_SHA256"
 ```
 
 CI publishes the release tag without `releaseNotes`; write the user-facing changelog in the admin console (it is what the app's update card displays).

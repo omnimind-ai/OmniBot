@@ -1,9 +1,11 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:ui/services/omnibot_resource_service.dart';
 import 'package:ui/theme/theme_context.dart';
 import 'package:ui/widgets/image/cached_image.dart';
 
@@ -146,7 +148,11 @@ class _OpenClawAttachmentCardState extends State<OpenClawAttachmentCard> {
                       size: 16,
                     ),
                     label: Text(
-                      _saved ? '已保存' : (_downloading ? '保存中' : '下载保存'),
+                      kIsWeb
+                          ? '打开链接'
+                          : _saved
+                          ? '已保存'
+                          : (_downloading ? '保存中' : '下载保存'),
                     ),
                   ),
                 ],
@@ -204,6 +210,17 @@ class _OpenClawAttachmentCardState extends State<OpenClawAttachmentCard> {
 
   Future<void> _downloadToFile(String url) async {
     if (_downloading || _saved) return;
+    if (kIsWeb) {
+      try {
+        if (await OmnibotResourceService.handleLinkTap(_normalizeUrl(url))) {
+          return;
+        }
+      } catch (_) {
+        // The browser may reject external navigation.
+      }
+      if (mounted) _showSnackBar(context, '无法打开附件链接');
+      return;
+    }
     String? tempPath;
     setState(() {
       _downloading = true;
@@ -274,10 +291,13 @@ class _OpenClawAttachmentCardState extends State<OpenClawAttachmentCard> {
       });
     } finally {
       if (tempPath != null) {
-        File(tempPath).delete().catchError((_) {});
+        try {
+          await File(tempPath).delete();
+        } on FileSystemException {
+          // A completed download does not depend on temporary file cleanup.
+        }
       }
-      if (!mounted) return;
-      setState(() => _downloading = false);
+      if (mounted) setState(() => _downloading = false);
     }
   }
 

@@ -88,7 +88,7 @@ import 'widgets/chat_widgets.dart';
 import 'widgets/chat_speech_input_button.dart';
 import 'widgets/context_threshold_sheet.dart';
 import 'widgets/chat_keyboard_layout.dart';
-import 'widgets/chat_pane_resize_handle.dart';
+import 'widgets/chat_tablet_layout.dart';
 import 'widgets/chat_message_viewport.dart';
 import 'widgets/chat_browser_overlay.dart';
 import 'widgets/chat_history_loading_transition.dart';
@@ -127,7 +127,6 @@ enum _SlashCommandPanelRoute { root, effort, agentModel }
 
 const String _kRemoteCodexModeAgentId = 'codex-remote';
 const String _kXiaowanAcpAgentId = 'xiaowan-acp';
-const double _kHdPadShellHorizontalPadding = 4;
 
 class ChatPage extends StatefulWidget {
   final ConversationThreadTarget? threadTarget;
@@ -140,7 +139,11 @@ class ChatPage extends StatefulWidget {
 }
 
 abstract class _ChatPageStateBase extends State<ChatPage>
-    with WidgetsBindingObserver, ChatDispatchSupport, ConversationManager
+    with
+        WidgetsBindingObserver,
+        ChatDispatchSupport,
+        ConversationManager,
+        ChatTabletLayout<ChatPage>
     implements RouteAware {
   void removeLatestLoadingIfExists() {
     if (_messages.isNotEmpty && _messages.first.isLoading) {
@@ -269,10 +272,6 @@ abstract class _ChatPageStateBase extends State<ChatPage>
   static const String _openClawWaitingHint = '等待龙虾烹饪';
   static const String _openClawWaitingStatusKey = 'openclaw_waiting';
   static const String _openClawSessionKeyPrefix = 'openclaw';
-  static const String _hdPadLeftPaneWidthStorageKey =
-      'chat_hd_pad_left_pane_width';
-  static const String _hdPadRightPaneWidthStorageKey =
-      'chat_hd_pad_right_pane_width';
   bool _workspaceBrowserCanGoUp = false;
   Future<OmnibotWorkspacePaths>? _workspacePathsLoadFuture;
   AppUpdateStatus? _appUpdateStatus;
@@ -329,17 +328,7 @@ abstract class _ChatPageStateBase extends State<ChatPage>
   String? _lastObservedBrowserSnapshotSignature;
   int _surfaceSwitchRequestId = 0;
   bool _isSurfacePageScrolling = false;
-  final HdPadPaneLayoutResolver _hdPadPaneLayoutResolver =
-      const HdPadPaneLayoutResolver();
-  double? _hdPadLeftPaneWidth;
-  double? _hdPadRightPaneWidth;
-  bool _hdPadLeftPaneCollapsed = false;
-  bool _hdPadRightPaneCollapsed = false;
   bool? _wasChatWorkspace;
-  bool _isHdPadPaneDragging = false;
-  double? _hdPadLastLayoutWidth;
-  double? _hdPadPaneDragStartWidth;
-  double _hdPadPaneDragDelta = 0;
   final GlobalKey<OmnibotWorkspaceBrowserState> _hdPadWorkspaceBrowserKey =
       GlobalKey<OmnibotWorkspaceBrowserState>();
   final GlobalKey<CodexRemoteWorkspaceBrowserState>
@@ -692,36 +681,6 @@ abstract class _ChatPageStateBase extends State<ChatPage>
     return isChatWorkspaceViewport(mediaQuery.size);
   }
 
-  void _loadHdPadPanePreferences() {
-    _hdPadLeftPaneWidth = StorageService.getDouble(
-      _hdPadLeftPaneWidthStorageKey,
-    );
-    _hdPadRightPaneWidth = StorageService.getDouble(
-      _hdPadRightPaneWidthStorageKey,
-    );
-  }
-
-  void _persistHdPadPanePreferences() {
-    final leftWidth = _hdPadLeftPaneWidth;
-    final rightWidth = _hdPadRightPaneWidth;
-    if (leftWidth != null) {
-      unawaited(
-        StorageService.setDouble(_hdPadLeftPaneWidthStorageKey, leftWidth),
-      );
-    }
-    if (rightWidth != null) {
-      unawaited(
-        StorageService.setDouble(_hdPadRightPaneWidthStorageKey, rightWidth),
-      );
-    }
-  }
-
-  void _resetHdPadPaneDragState() {
-    _isHdPadPaneDragging = false;
-    _hdPadPaneDragStartWidth = null;
-    _hdPadPaneDragDelta = 0;
-  }
-
   void _handleEmbeddedDrawerThreadTargetSelected(
     ConversationThreadTarget target,
   ) {
@@ -729,45 +688,8 @@ abstract class _ChatPageStateBase extends State<ChatPage>
     unawaited(_applyConversationThreadTarget(target));
   }
 
-  HdPadPaneLayout _currentPadLayout({double? availableWidth}) {
-    return _hdPadPaneLayoutResolver.resolve(
-      availableWidth ??
-          _hdPadLastLayoutWidth ??
-          MediaQuery.sizeOf(context).width -
-              MediaQuery.viewPaddingOf(context).horizontal -
-              _kHdPadShellHorizontalPadding * 2,
-      preferredLeftWidth: _hdPadLeftPaneWidth,
-      preferredRightWidth: _hdPadRightPaneWidth,
-      collapseLeftPane: _hdPadLeftPaneCollapsed,
-      collapseRightPane: _hdPadRightPaneCollapsed,
-    );
-  }
-
-  void _toggleHdPadLeftPaneCollapsed() {
-    _dismissChatInputFocus();
-    final layout = _currentPadLayout();
-    setState(() {
-      _resetHdPadPaneDragState();
-      _hdPadLeftPaneCollapsed = layout.leftWidth > 0;
-      if ((_hdPadLastLayoutWidth ?? 0) <
-          HdPadPaneLayoutResolver.threePaneMinWidth) {
-        _hdPadRightPaneCollapsed = true;
-      }
-    });
-  }
-
-  void _toggleHdPadRightPaneCollapsed() {
-    _dismissChatInputFocus();
-    final layout = _currentPadLayout();
-    setState(() {
-      _resetHdPadPaneDragState();
-      _hdPadRightPaneCollapsed = layout.rightWidth > 0;
-      if ((_hdPadLastLayoutWidth ?? 0) <
-          HdPadPaneLayoutResolver.threePaneMinWidth) {
-        _hdPadLeftPaneCollapsed = true;
-      }
-    });
-  }
+  @override
+  void dismissPaneFocus() => _dismissChatInputFocus();
 
   void _dismissChatInputFocus() {
     if (_inputFocusNode.hasFocus) {

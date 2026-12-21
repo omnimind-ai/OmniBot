@@ -47,9 +47,10 @@ val resolvedOmnibotAiGatewayUrl = omnibotAiGatewayUrl
     .ifBlank { "https://model-api.omnimind.com.cn" }
 
 val webChatSourceDir = rootProject.file("webchat")
-val webChatDistDir = File(webChatSourceDir, "dist")
-val webChatAssetsRootDir = layout.buildDirectory.dir("generated/omnibot_assets").get().asFile
-val webChatAssetsDir = File(webChatAssetsRootDir, "webchat")
+val webChatDescriptor = File(webChatSourceDir, "bundle/webchat-bundle.json")
+val webChatArchive = File(webChatSourceDir, "bundle/webchat.zip")
+val webChatPrebuilt = prop("OOB_WEBCHAT_PREBUILT").toBoolean()
+val webChatAssetsRootDir = layout.buildDirectory.dir("generated/webchat_descriptor").get().asFile
 val pluginSourceDir = rootProject.file("plugins")
 val pluginCatalogFile = File(pluginSourceDir, "catalog.v1.json")
 @Suppress("UNCHECKED_CAST")
@@ -70,9 +71,6 @@ val omniFlowBaselineArchive = rootProject.file(
 )
 val pluginAssetsRootDir = layout.buildDirectory.dir("generated/plugin_assets/$omnibotProfile")
     .get().asFile
-val webChatPackageJson = File(webChatSourceDir, "package.json")
-val webChatLockFile = File(webChatSourceDir, "pnpm-lock.yaml")
-val webChatInstallMarker = File(webChatSourceDir, "node_modules/.modules.yaml")
 val hostOs = System.getProperty("os.name").lowercase()
 
 fun webChatPnpmCommand(arguments: String): List<String> = when {
@@ -81,45 +79,38 @@ fun webChatPnpmCommand(arguments: String): List<String> = when {
     else -> listOf("pnpm") + arguments.split(" ")
 }
 
-val installWebChatDependencies = tasks.register<Exec>("installWebChatDependencies") {
+// Release builds stage a matching ZIP and descriptor before invoking Gradle.
+// A clean, direct Gradle build prepares the same pair for self-hosting.
+val prepareWebChatBundle = tasks.register<Exec>("prepareWebChatBundle") {
     group = "web chat"
-    description = "Install the locked React WebChat build dependencies."
-    workingDir(webChatSourceDir)
-    commandLine(webChatPnpmCommand("install --frozen-lockfile"))
-    inputs.files(webChatPackageJson, webChatLockFile)
-    outputs.file(webChatInstallMarker)
-}
-
-val buildWebChatBundle = tasks.register<Exec>("buildWebChatBundle") {
-    group = "web chat"
-    description = "Build the React WebChat into a static Vite bundle."
-    dependsOn(installWebChatDependencies)
     workingDir(webChatSourceDir)
     commandLine(webChatPnpmCommand("run build"))
-    inputs.files(
-        webChatPackageJson,
-        webChatLockFile,
-        File(webChatSourceDir, "tsconfig.json"),
-        File(webChatSourceDir, "vite.config.ts"),
-        File(webChatSourceDir, "index.html"),
-        File(webChatSourceDir, "styles.css")
-    )
-    inputs.dir(File(webChatSourceDir, "src"))
-    outputs.dir(webChatDistDir)
+    inputs.files(rootProject.fileTree("ui") {
+        include("lib/**", "web/**", "assets/**", "shaders/**", "pubspec.*", "l10n.yaml")
+    })
+    inputs.files(fileTree(webChatSourceDir) {
+        include("scripts/*.mjs", "package.json", "pnpm-lock.yaml")
+    }, project.buildFile)
+    for (key in listOf("WEBCHAT_BUNDLE_URL", "WEBCHAT_RELEASE_TAG", "GITHUB_REPOSITORY")) {
+        inputs.property(key, System.getenv(key).orEmpty())
+    }
+    outputs.files(webChatDescriptor, webChatArchive)
+    onlyIf {
+        if (webChatPrebuilt) {
+            check(webChatDescriptor.isFile && webChatArchive.isFile) {
+                "Missing staged WebUI. Run pnpm --dir webchat run build before using OOB_WEBCHAT_PREBUILT."
+            }
+        }
+        !webChatPrebuilt
+    }
 }
 
-val syncWebChatBundle = tasks.register<Copy>("syncWebChatBundle") {
+val syncWebChatBundle = tasks.register<Sync>("syncWebChatBundle") {
     group = "web chat"
-    description = "Copy only the built React WebChat static files into Android assets."
-    dependsOn(buildWebChatBundle)
-    from(webChatDistDir)
-    into(webChatAssetsDir)
-    outputs.upToDateWhen { false }
-    doFirst {
-        // Always clear the dedicated generated root so an incremental build
-        // cannot retain the removed Flutter Web/CanvasKit bundle.
-        delete(webChatAssetsRootDir)
-    }
+    description = "Include only WebUI download metadata in the APK."
+    dependsOn(prepareWebChatBundle)
+    from(webChatDescriptor)
+    into(webChatAssetsRootDir)
 }
 
 val piAcpSourceDir = rootProject.file("tools/pi-acp")

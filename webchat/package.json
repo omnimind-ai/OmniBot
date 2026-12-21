@@ -5,27 +5,8 @@
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
-    "dev": "vite --host 0.0.0.0",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 0.0.0.0"
-  },
-  "dependencies": {
-    "lucide-react": "1.25.0",
-    "react": "19.2.4",
-    "react-dom": "19.2.4"
-  },
-  "devDependencies": {
-    "@types/react": "19.2.7",
-    "@types/react-dom": "19.2.3",
-    "@vitejs/plugin-react": "5.0.4",
-    "typescript": "5.9.2",
-    "vite": "7.1.7"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
+    "test": "node --test tests/*.test.mjs",
+    "typecheck": "node scripts/flutter-web.mjs typecheck",
+    "build": "node scripts/flutter-web.mjs build"
   }
 }

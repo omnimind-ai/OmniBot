@@ -1452,7 +1452,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutApkSourceDescription =>
-      'Choose the source used for update installs.';
+      'Download app updates and the local service WebUI from this source.';
 
   @override
   String get aboutApkSourceDisclaimer =>

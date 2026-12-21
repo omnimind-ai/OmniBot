@@ -85,7 +85,7 @@ class AgentAvatarService {
   }
 
   static Future<AgentAvatarState> ensureLoaded() {
-    if (_isLoaded) {
+    if (kIsWeb || _isLoaded) {
       return Future.value(avatarStateNotifier.value);
     }
     return load();

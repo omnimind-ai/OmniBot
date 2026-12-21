@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const roots = [
   "app/src/main", "assists/src/main", "baselib/src/main",
-  "ReTerminal", "ui/lib", "webchat/src",
+  "ReTerminal", "ui/lib", "webchat/scripts",
 ];
 const excluded = new Set(["build", ".gradle", ".git", "node_modules", ".dart_tool"]);
 const patterns = [

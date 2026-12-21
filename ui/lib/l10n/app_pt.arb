@@ -474,7 +474,7 @@
   "aboutBetaProgramToggleFailed": "Falha ao atualizar preferência do programa beta",
   "aboutPreferencesSectionTitle": "Atualizações e testes",
   "aboutApkSourceTitle": "Fonte de download do APK",
-  "aboutApkSourceDescription": "Escolha a origem usada para instalar atualizações.",
+  "aboutApkSourceDescription": "Escolha a origem das atualizações do app e da WebUI do serviço local.",
   "aboutApkSourceDisclaimer": "Ao usar este aplicativo, você concorda com nossa Política de Privacidade e consente com a coleta anônima de informações de uso pelo backend do site de código aberto para aprimorar o software. Você é o único responsável por eventuais perdas ou consequências decorrentes do uso do aplicativo.",
   "aboutApkSourceOptionCnb": "Site do Omnibot",
   "aboutApkSourceOptionCnbDescription": "Distribuído pelo site do Omnibot",

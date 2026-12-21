@@ -5,7 +5,11 @@ extension _ChatInputAttachmentSupport on _ChatInputAreaStateBase {
     // Collect all image sources for multi-image preview
     final imageItems = widget.attachments.where((a) => a.isImage).toList();
     final imageSources = imageItems
-        .map((a) => FileImageSource(a.path) as ImagePreviewSource)
+        .map<ImagePreviewSource>(
+          (a) => a.previewBytes == null
+              ? FileImageSource(a.path)
+              : MemoryImageSource(a.previewBytes!),
+        )
         .toList();
     final heroTags = List.generate(
       imageItems.length,
@@ -63,8 +67,10 @@ extension _ChatInputAttachmentSupport on _ChatInputAreaStateBase {
             clipBehavior: Clip.antiAlias,
             child: Hero(
               tag: heroTag,
-              child: Image.file(
-                File(item.path),
+              child: Image(
+                image: item.previewBytes == null
+                    ? FileImage(File(item.path))
+                    : MemoryImage(item.previewBytes!),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Center(
                   child: Icon(

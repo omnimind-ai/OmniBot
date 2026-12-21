@@ -139,9 +139,19 @@ jobs:
         working-directory: ui
         run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
+      - name: Verify and package the Flutter WebUI
+        working-directory: webchat
+        run: |
+          pnpm test
+          pnpm run typecheck
+          pnpm run build
+
       - name: Gradle unit tests, lint and debug APK
+        env:
+          WEBCHAT_ARTIFACT_ROOT: ${{ github.workspace }}
         run: >-
           ./gradlew --no-daemon --parallel --build-cache --max-workers=2
+          -POOB_WEBCHAT_PREBUILT=true
           -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8 --enable-native-access=ALL-UNNAMED"
           :app:testDevelopStandardDebugUnitTest
           :app:lintDevelopStandardDebug

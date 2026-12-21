@@ -369,6 +369,9 @@ class AgentRunService(
         )
     }
 
+    fun activeRun(conversationId: Long): Map<String, String>? =
+        agentRunBridge.activeRun(conversationId)
+
     fun hasActiveConversationRun(
         conversationId: Long,
         conversationMode: String

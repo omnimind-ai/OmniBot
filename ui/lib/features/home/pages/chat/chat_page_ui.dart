@@ -120,8 +120,6 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
   ChatPaneOverlayAnchorGeometry? _lastStableCommandAnchorGeometry;
   static const double _kChatInputWrapperTopPadding = 8.0;
   static const double _kChatInputFallbackHeight = 80.0;
-  static const double _kHdPadPaneCollapseWidthRatio = 0.12;
-  static const double _kHdPadPaneCollapseMinWidthFactor = 0.72;
   bool _isHomeDrawerSearchFocused = false;
 
   void _handleHomeDrawerSearchFocusChanged(bool hasFocus) {
@@ -219,17 +217,6 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
         inputBottomPadding +
         keyboardSpacer +
         _kChatMessageBottomSafeSpacing;
-  }
-
-  double _resolveHdPadPaneCollapseThreshold({
-    required double availableWidth,
-    required double minPaneWidth,
-  }) {
-    final ratioThreshold = availableWidth * _kHdPadPaneCollapseWidthRatio;
-    final minWidthThreshold = minPaneWidth * _kHdPadPaneCollapseMinWidthFactor;
-    return math
-        .min(minPaneWidth - 1, math.max(ratioThreshold, minWidthThreshold))
-        .toDouble();
   }
 
   void _scheduleSlashCommandPanelInsetSync(bool visible) {
@@ -1684,312 +1671,54 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
     required AppBackgroundConfig backgroundConfig,
     required AppBackgroundVisualProfile visualProfile,
     required bool backgroundActive,
-  }) {
-    const shellPadding = EdgeInsets.symmetric(
-      horizontal: _kHdPadShellHorizontalPadding,
-    );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableWidth = math
-            .max(0, constraints.maxWidth - shellPadding.horizontal)
-            .toDouble();
-        final expandedLeft = _hdPadPaneLayoutResolver.resolve(
-          availableWidth,
-          preferredLeftWidth: _hdPadLeftPaneWidth,
-          collapseRightPane: true,
-        );
-        final expandedRight = _hdPadPaneLayoutResolver.resolve(
-          availableWidth,
-          preferredRightWidth: _hdPadRightPaneWidth,
-          collapseLeftPane: true,
-        );
-        final layout = _hdPadPaneLayoutResolver.resolve(
-          availableWidth,
-          preferredLeftWidth: _hdPadLeftPaneWidth,
-          preferredRightWidth: _hdPadRightPaneWidth,
-          collapseLeftPane: _hdPadLeftPaneCollapsed,
-          collapseRightPane: _hdPadRightPaneCollapsed,
-        );
-        final leftHidden = layout.leftWidth == 0;
-        final rightHidden = layout.rightWidth == 0;
-        final leftContentWidth = leftHidden
-            ? expandedLeft.leftWidth
-            : layout.leftWidth;
-        final rightContentWidth = rightHidden
-            ? expandedRight.rightWidth
-            : layout.rightWidth;
-        final resized = _hdPadLastLayoutWidth != availableWidth;
-        _hdPadLastLayoutWidth = availableWidth;
-        if (resized && _isHdPadPaneDragging) {
-          // A rotation or split-window resize may remove the drag recognizer
-          // before it receives a pointer-up. The pane owner closes that UI
-          // transaction here and saves the last accepted widths.
-          _resetHdPadPaneDragState();
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _persistHdPadPanePreferences();
-          });
-        }
-        final leftCollapseThreshold = _resolveHdPadPaneCollapseThreshold(
-          availableWidth: availableWidth,
-          minPaneWidth: HdPadPaneLayoutResolver.minLeftWidth,
-        );
-        final rightCollapseThreshold = _resolveHdPadPaneCollapseThreshold(
-          availableWidth: availableWidth,
-          minPaneWidth: HdPadPaneLayoutResolver.minRightWidth,
-        );
-        final paneDuration =
-            _isHdPadPaneDragging ||
-                resized ||
-                MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 280);
-        const paneCurve = Curves.easeInOutCubic;
-        return ColoredBox(
-          // The panes share one canvas, including a single tint over wallpaper.
-          // Their content stays clipped while resizing, without separate cards.
-          color: backgroundActive
-              ? backgroundSurfaceColor(
-                  translucent: true,
-                  baseColor: context.omniPalette.surfacePrimary,
-                  opacity: 0.72,
-                )
-              : context.omniPalette.pageBackground,
-          child: Padding(
-            padding: shellPadding,
-            child: Row(
-              children: [
-                AnimatedContainer(
-                  duration: paneDuration,
-                  curve: paneCurve,
-                  width: layout.leftWidth,
-                  child: ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.centerLeft,
-                      minWidth: leftContentWidth,
-                      maxWidth: leftContentWidth,
-                      child: SizedBox(
-                        width: leftContentWidth,
-                        child: _ChatPaneVisibility(
-                          hidden: leftHidden,
-                          child: AnimatedSlide(
-                            duration: paneDuration,
-                            curve: Curves.easeInOutCubic,
-                            offset: leftHidden
-                                ? const Offset(-0.08, 0)
-                                : Offset.zero,
-                            child: ClipRect(
-                              child: HomeDrawer(
-                                key: _embeddedDrawerKey,
-                                homePage: true,
-                                conversationSidebar: true,
-                                selectedThreadTarget:
-                                    _currentConversationId == null
-                                    ? null
-                                    : ConversationThreadTarget.existing(
-                                        conversationId: _currentConversationId,
-                                        mode:
-                                            _currentConversation?.mode ??
-                                            _conversationModeForPageMode(
-                                              _activeMode,
-                                            ),
-                                      ),
-                                active: !leftHidden,
-                                embedded: true,
-                                closeOnNavigate: false,
-                                onSearchFocusChanged:
-                                    _handleHomeDrawerSearchFocusChanged,
-                                searchFieldKey: _embeddedDrawerSearchFieldKey,
-                                newConversationMode:
-                                    _conversationModeForPageMode(_activeMode),
-                                onThreadTargetSelected:
-                                    _handleEmbeddedDrawerThreadTargetSelected,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                AnimatedContainer(
-                  duration: paneDuration,
-                  curve: paneCurve,
-                  width: leftHidden
-                      ? 0
-                      : HdPadPaneLayoutResolver.dividerHitWidth,
-                  child: leftHidden
-                      ? const SizedBox.shrink()
-                      : ChatPaneResizeHandle(
-                          key: const ValueKey(
-                            'chat-conversation-resize-handle',
-                          ),
-                          label: LegacyTextLocalizer.isEnglish
-                              ? 'Conversation sidebar width'
-                              : '会话侧栏宽度',
-                          hint: LegacyTextLocalizer.isEnglish
-                              ? 'Drag or use arrow keys to resize. Double-tap or press Enter to collapse.'
-                              : '拖动或按左右方向键调整，双击或按回车收起',
-                          width: HdPadPaneLayoutResolver.dividerHitWidth,
-                          paneWidth: layout.leftWidth,
-                          viewportWidth: availableWidth,
-                          onCollapse: _toggleHdPadLeftPaneCollapsed,
-                          onDragStart: () {
-                            setState(() {
-                              _isHdPadPaneDragging = true;
-                              _hdPadPaneDragStartWidth = layout.leftWidth;
-                              _hdPadPaneDragDelta = 0;
-                            });
-                          },
-                          onDragUpdate: (delta) {
-                            _hdPadPaneDragDelta += delta;
-                            final nextWidth =
-                                (_hdPadPaneDragStartWidth ?? layout.leftWidth) +
-                                _hdPadPaneDragDelta;
-                            final shouldCollapse =
-                                nextWidth <= leftCollapseThreshold;
-                            setState(() {
-                              if (shouldCollapse) {
-                                _hdPadLeftPaneCollapsed = true;
-                                _resetHdPadPaneDragState();
-                              } else {
-                                _hdPadLeftPaneCollapsed = false;
-                                _hdPadLeftPaneWidth = nextWidth;
-                              }
-                            });
-                            if (shouldCollapse) {
-                              _persistHdPadPanePreferences();
-                            }
-                          },
-                          onDragEnd: () {
-                            setState(_resetHdPadPaneDragState);
-                            _persistHdPadPanePreferences();
-                          },
-                        ),
-                ),
-                AnimatedContainer(
-                  duration: paneDuration,
-                  curve: paneCurve,
-                  width: layout.centerWidth,
-                  child: ClipRect(
-                    child: LayoutBuilder(
-                      builder: (context, paneConstraints) {
-                        return _buildChatPaneShell(
-                          layoutContext: context,
-                          constraints: paneConstraints,
-                          backgroundConfig: backgroundConfig,
-                          visualProfile: visualProfile,
-                          backgroundActive: backgroundActive,
-                          conversationBody: _buildModeMessagePage(
-                            _primaryChatMessagePageMode,
-                            backgroundConfig,
-                            visualProfile,
-                          ),
-                          hideWorkspaceOverlays: false,
-                          showMenuButton: true,
-                          showSurfaceSwitcher: false,
-                          showWorkspacePaneButton: true,
-                          onConversationPaneTap: _toggleHdPadLeftPaneCollapsed,
-                          conversationPaneVisible: !leftHidden,
-                          workspacePaneVisible: !rightHidden,
-                          onWorkspacePaneTap: _toggleHdPadRightPaneCollapsed,
-                        );
-                      },
-                    ),
-                  ),
-                ),
-                AnimatedContainer(
-                  duration: paneDuration,
-                  curve: paneCurve,
-                  width: rightHidden
-                      ? 0
-                      : HdPadPaneLayoutResolver.dividerHitWidth,
-                  child: rightHidden
-                      ? const SizedBox.shrink()
-                      : ChatPaneResizeHandle(
-                          key: const ValueKey('chat-workspace-resize-handle'),
-                          label: LegacyTextLocalizer.isEnglish
-                              ? 'Workspace width'
-                              : '工作区宽度',
-                          hint: LegacyTextLocalizer.isEnglish
-                              ? 'Drag or use arrow keys to resize. Double-tap or press Enter to collapse.'
-                              : '拖动或按左右方向键调整，双击或按回车收起',
-                          width: HdPadPaneLayoutResolver.dividerHitWidth,
-                          paneWidth: layout.rightWidth,
-                          viewportWidth: availableWidth,
-                          leadingPane: false,
-                          onCollapse: _toggleHdPadRightPaneCollapsed,
-                          onDragStart: () {
-                            setState(() {
-                              _isHdPadPaneDragging = true;
-                              _hdPadPaneDragStartWidth = layout.rightWidth;
-                              _hdPadPaneDragDelta = 0;
-                            });
-                          },
-                          onDragUpdate: (delta) {
-                            _hdPadPaneDragDelta += delta;
-                            final nextWidth =
-                                (_hdPadPaneDragStartWidth ??
-                                    layout.rightWidth) -
-                                _hdPadPaneDragDelta;
-                            final shouldCollapse =
-                                nextWidth <= rightCollapseThreshold;
-                            setState(() {
-                              if (shouldCollapse) {
-                                _hdPadRightPaneCollapsed = true;
-                                _resetHdPadPaneDragState();
-                              } else {
-                                _hdPadRightPaneCollapsed = false;
-                                _hdPadRightPaneWidth = nextWidth;
-                              }
-                            });
-                            if (shouldCollapse) {
-                              _persistHdPadPanePreferences();
-                            }
-                          },
-                          onDragEnd: () {
-                            setState(_resetHdPadPaneDragState);
-                            _persistHdPadPanePreferences();
-                          },
-                        ),
-                ),
-                AnimatedContainer(
-                  duration: paneDuration,
-                  curve: paneCurve,
-                  width: layout.rightWidth,
-                  child: ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.centerRight,
-                      minWidth: rightContentWidth,
-                      maxWidth: rightContentWidth,
-                      child: SizedBox(
-                        width: rightContentWidth,
-                        child: _ChatPaneVisibility(
-                          hidden: rightHidden,
-                          child: AnimatedSlide(
-                            duration: paneDuration,
-                            curve: Curves.easeInOutCubic,
-                            offset: rightHidden
-                                ? const Offset(0.08, 0)
-                                : Offset.zero,
-                            child: ClipRect(
-                              child: _buildHdPadWorkspacePane(
-                                backgroundActive: backgroundActive,
-                                visualProfile: visualProfile,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+  }) => buildTabletWorkspace(
+    backgroundActive: backgroundActive,
+    conversations: (leftHidden) => HomeDrawer(
+      key: _embeddedDrawerKey,
+      homePage: true,
+      conversationSidebar: true,
+      selectedThreadTarget: _currentConversationId == null
+          ? null
+          : ConversationThreadTarget.existing(
+              conversationId: _currentConversationId,
+              mode:
+                  _currentConversation?.mode ??
+                  _conversationModeForPageMode(_activeMode),
             ),
+      active: !leftHidden,
+      embedded: true,
+      closeOnNavigate: false,
+      onSearchFocusChanged: _handleHomeDrawerSearchFocusChanged,
+      searchFieldKey: _embeddedDrawerSearchFieldKey,
+      newConversationMode: _conversationModeForPageMode(_activeMode),
+      onThreadTargetSelected: _handleEmbeddedDrawerThreadTargetSelected,
+    ),
+    chat: (context, paneConstraints, leftHidden, rightHidden) =>
+        _buildChatPaneShell(
+          layoutContext: context,
+          constraints: paneConstraints,
+          backgroundConfig: backgroundConfig,
+          visualProfile: visualProfile,
+          backgroundActive: backgroundActive,
+          conversationBody: _buildModeMessagePage(
+            _primaryChatMessagePageMode,
+            backgroundConfig,
+            visualProfile,
           ),
-        );
-      },
-    );
-  }
+          hideWorkspaceOverlays: false,
+          showMenuButton: true,
+          showSurfaceSwitcher: false,
+          showWorkspacePaneButton: true,
+          onConversationPaneTap: toggleHdPadLeftPaneCollapsed,
+          conversationPaneVisible: !leftHidden,
+          workspacePaneVisible: !rightHidden,
+          onWorkspacePaneTap: toggleHdPadRightPaneCollapsed,
+        ),
+    workspace: () => _buildHdPadWorkspacePane(
+      backgroundActive: backgroundActive,
+      visualProfile: visualProfile,
+    ),
+  );
 
   ChatKeyboardLayoutMetrics _resolveKeyboardLayout(MediaQueryData mediaQuery) {
     final bottomInset = mediaQuery.viewInsets.bottom;
@@ -2061,9 +1790,8 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
   }) {
     final workspaceVisible =
         isChatWorkspace &&
-        _currentPadLayout(
-              availableWidth:
-                  availableWidth - _kHdPadShellHorizontalPadding * 2,
+        currentPadLayout(
+              availableWidth: availableWidth - chatTabletHorizontalPadding * 2,
             ).rightWidth >
             0;
     final chatPage = ChatKeyboardLayout(
@@ -2211,9 +1939,9 @@ mixin _ChatPageUiMixin on _ChatPageStateBase {
               _requestComposerFocus(),
           if (isChatWorkspace) ...{
             const SingleActivator(LogicalKeyboardKey.keyB, control: true):
-                _toggleHdPadLeftPaneCollapsed,
+                toggleHdPadLeftPaneCollapsed,
             const SingleActivator(LogicalKeyboardKey.keyE, control: true):
-                _toggleHdPadRightPaneCollapsed,
+                toggleHdPadRightPaneCollapsed,
           },
         },
         child: Focus(

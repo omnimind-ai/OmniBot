@@ -474,7 +474,7 @@
   "aboutBetaProgramToggleFailed": "Failed to update beta testing preference",
   "aboutPreferencesSectionTitle": "Update & Testing",
   "aboutApkSourceTitle": "APK Download Source",
-  "aboutApkSourceDescription": "Choose the source used for update installs.",
+  "aboutApkSourceDescription": "Download app updates and the local service WebUI from this source.",
   "aboutApkSourceDisclaimer": "By using this app, you agree to our Privacy Policy and consent to the collection of anonymous usage information through the open-source website backend to help improve the software. You are solely responsible for any loss or consequence arising from your use of the app.",
   "aboutApkSourceOptionCnb": "Omnibot website",
   "aboutApkSourceOptionCnbDescription": "Served by the Omnibot website",

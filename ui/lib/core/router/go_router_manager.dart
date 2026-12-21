@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:ui/features/home/pages/main_navigation_page.dart';
 
 import 'conversation_route_target.dart';
-import 'go_router_config.dart';
+import 'go_router_config.dart' if (dart.library.js_interop) 'web_router_config.dart';
 
 import 'package:flutter/foundation.dart';
 

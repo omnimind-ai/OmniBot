@@ -2613,7 +2613,7 @@ abstract class AppLocalizations {
   /// No description provided for @aboutApkSourceDescription.
   ///
   /// In zh, this message translates to:
-  /// **'选择安装更新时使用的下载源。'**
+  /// **'用于下载应用更新和本机服务 WebUI。'**
   String get aboutApkSourceDescription;
 
   /// No description provided for @aboutApkSourceDisclaimer.

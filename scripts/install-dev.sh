@@ -40,8 +40,8 @@ Options:
   --skip-build          Skip Gradle build; install the last built APK directly.
   --local-sources       Package ../OmniFlow-exp and ../OmniTransfer directly.
   --allow-dirty-runtime Allow dirty local runtime sources for this build.
-  --include-flutter-web Include the Flutter Web bundle in this debug APK. Slower.
-  --skip-flutter-web    Force-skip the Flutter Web bundle during Gradle build.
+  --include-flutter-web Build the downloadable WebUI and use its descriptor.
+  --skip-flutter-web    Reuse a staged WebUI if available.
   --fast                Alias for --skip-flutter-web.
   --clean-install       Uninstall the target package before installing.
   --hot-project <path>  Publish one Vibe project without rebuilding or reinstalling the APK.
@@ -696,14 +696,18 @@ if [[ "$SKIP_BUILD" -eq 0 ]]; then
     -q
   )
   if [[ "$SKIP_FLUTTER_WEB" == "1" || "$SKIP_FLUTTER_WEB" == "true" ]]; then
-    echo "  -> skipping Flutter Web bundle"
-    GRADLE_ARGS+=(-POOB_SKIP_FLUTTER_WEB=true)
+    if [[ -f webchat/bundle/webchat-bundle.json && -f webchat/bundle/webchat.zip ]]; then
+      echo "  -> reusing the staged WebUI descriptor and ZIP"
+      GRADLE_ARGS+=(-POOB_WEBCHAT_PREBUILT=true)
+    else
+      echo "  -> no staged WebUI yet, preparing it once"
+    fi
   elif [[ "$INCLUDE_FLUTTER_WEB" == "1" || "$INCLUDE_FLUTTER_WEB" == "true" ]]; then
-    echo "  -> including Flutter Web bundle"
-    GRADLE_ARGS+=(-POOB_FLUTTER_WEB_MODE=include)
+    echo "  -> preparing a downloadable WebUI"
+    pnpm --dir "$ROOT_DIR/webchat" run build
+    GRADLE_ARGS+=(-POOB_WEBCHAT_PREBUILT=true)
   else
-    echo "  -> Flutter Web bundle omitted for debug build"
-    GRADLE_ARGS+=(-POOB_SKIP_FLUTTER_WEB=true)
+    echo "  -> Gradle will refresh the WebUI descriptor as needed"
   fi
   ./gradlew "${GRADLE_ARGS[@]}"
   echo "Build complete."

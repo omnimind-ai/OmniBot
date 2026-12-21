@@ -23,6 +23,7 @@ const COMMUNITY_QR_IMAGES = [
 ];
 const CLOUD_SERVICE_POLICY_OBJECT_KEY = "metadata/config/cloud-service-policy.json";
 const DOWNLOAD_ROUTE_PREFIX = "/downloads/";
+const WEBCHAT_BUNDLE_NAME = "webchat.zip";
 const ADMIN_RELEASE_ROUTE_PREFIX = "/admin/releases/";
 const ADMIN_ANALYTICS_ROUTE_PREFIX = "/admin/analytics/";
 const VLM_RESPONSES_PATH = "/v1/responses";
@@ -841,7 +842,6 @@ async function handleUploadAsset(request, url, env) {
     throw httpError(400, "asset body is required");
   }
 
-  const contentType = request.headers.get("content-type") || contentTypeForAssetName(name);
   const sha256 = stringValue(request.headers.get("x-content-sha256"));
   const size = normalizeSize(request.headers.get("content-length"));
   const key = assetObjectKey(tag, name, env);
@@ -850,7 +850,7 @@ async function handleUploadAsset(request, url, env) {
   const uploaded = await bucket.put(key, request.body, assetUploadOptions({
     tag,
     name,
-    contentType,
+    contentType: request.headers.get("content-type"),
     sha256,
     size,
     uploadedAt,
@@ -909,7 +909,7 @@ async function handleCreateMultipartUpload(request, url, env) {
   const multipartUpload = await bucket.createMultipartUpload(key, assetUploadOptions({
     tag,
     name,
-    contentType: request.headers.get("content-type") || contentTypeForAssetName(name),
+    contentType: request.headers.get("content-type"),
     sha256,
     size,
     uploadedAt,
@@ -1012,7 +1012,8 @@ async function handleDownloadAsset(request, url, env) {
 
   const { tag, name } = parsed;
   validateStoredAssetName(name);
-  const object = await bucket.get(assetObjectKey(tag, name, env));
+  const key = assetObjectKey(tag, name, env);
+  const object = request.method === "HEAD" ? await bucket.head(key) : await bucket.get(key);
   if (!object) {
     throw httpError(404, "Asset not found");
   }
@@ -1028,6 +1029,10 @@ async function handleDownloadAsset(request, url, env) {
 
   const headers = new Headers();
   object.writeHttpMetadata(headers);
+  if (name === WEBCHAT_BUNDLE_NAME) {
+    headers.set("content-type", contentTypeForAssetName(name));
+    headers.set("content-length", String(object.size));
+  }
   const etag = object.httpEtag || object.etag || "";
   if (etag) {
     headers.set("etag", etag);
@@ -1517,12 +1522,15 @@ async function readReleaseMetadata(bucket, key) {
 }
 
 function validateStoredAssetName(name) {
+  // The WebUI is a companion file under the same tag. Only APKs enter
+  // release metadata, update selection and download analytics.
+  if (name === WEBCHAT_BUNDLE_NAME) return;
   const value = stringValue(name);
   if (!value || value.includes("/") || value.includes("\\") || value === "." || value === "..") {
     throw httpError(400, "invalid asset name");
   }
   if (!isApkAssetName(value) && !value.toLowerCase().endsWith(".apk.sha256")) {
-    throw httpError(400, "only APK assets and APK SHA-256 files are supported");
+    throw httpError(400, "only APK assets, APK SHA-256 files and webchat.zip are supported");
   }
 }
 
@@ -1530,7 +1538,9 @@ function isApkAssetName(name) {
   return stringValue(name).toLowerCase().endsWith(".apk");
 }
 
-function contentTypeForAssetName(name) {
+function contentTypeForAssetName(name, provided) {
+  if (name === WEBCHAT_BUNDLE_NAME) return "application/zip";
+  if (provided) return provided;
   return isApkAssetName(name) ? "application/vnd.android.package-archive" : "text/plain; charset=utf-8";
 }
 
@@ -1541,7 +1551,7 @@ function headerFileName(name) {
 function assetUploadOptions({ tag, name, contentType, sha256, size, uploadedAt }) {
   return {
     httpMetadata: {
-      contentType: contentType || contentTypeForAssetName(name),
+      contentType: contentTypeForAssetName(name, contentType),
       contentDisposition: `attachment; filename="${headerFileName(name)}"`,
     },
     customMetadata: omitEmpty({

@@ -15,6 +15,22 @@ class WebChatAvatarServiceTest {
     }
 
     @Test
+    fun `only the default avatar follows the selected launcher artwork`() {
+        assertEquals(
+            "flutter_assets/assets/common/app_icon_sparkle.png",
+            WebChatAvatarService.presetAssetPath(0, null)
+        )
+        assertEquals(
+            "flutter_assets/assets/common/app_icon_wave.png",
+            WebChatAvatarService.presetAssetPath(0, "wave")
+        )
+        assertEquals(
+            "flutter_assets/assets/avatar/default_avatar6.png",
+            WebChatAvatarService.presetAssetPath(5, "wave")
+        )
+    }
+
+    @Test
     fun `custom avatar must be a direct child of the managed directory`() {
         val managedDirectory = File("build/test-avatar/files/agent_avatars")
 

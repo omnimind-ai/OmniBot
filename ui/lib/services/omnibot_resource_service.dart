@@ -9,6 +9,10 @@ import 'package:ui/services/special_permission.dart';
 import 'package:ui/l10n/legacy_text_localizer.dart';
 import 'package:ui/utils/ui.dart';
 
+import 'web_workspace_download_stub.dart'
+    if (dart.library.js_interop) 'web_workspace_download.dart'
+    as browser;
+
 class OmnibotResourceMetadata {
   final String? uri;
   final String path;
@@ -87,6 +91,7 @@ class OmnibotResourceService {
   static Future<OmnibotWorkspacePaths> ensureWorkspacePathsLoaded({
     bool forceRefresh = false,
   }) {
+    if (kIsWeb) return Future.value(_workspacePaths);
     if (forceRefresh) {
       _workspacePathsFuture = null;
     }
@@ -125,7 +130,70 @@ class OmnibotResourceService {
     _workspacePathsFuture = null;
   }
 
+  /// Resolve only phone workspace references through the same-origin download
+  /// route. The host owns path resolution and checks the WebUI session.
+  static Uri? webDownloadUri(String reference, {Uri? origin}) {
+    var path = reference;
+    if (reference.startsWith('file:') || reference.startsWith('omnibot://')) {
+      final uri = Uri.tryParse(reference);
+      if (uri == null) return null;
+      final String decoded;
+      try {
+        decoded = Uri.decodeComponent(uri.path);
+      } on FormatException {
+        return null;
+      }
+      if (decoded.contains('\u0000') || decoded.split('/').contains('..')) {
+        return null;
+      }
+      if (uri.scheme == 'file') {
+        if (uri.authority.isNotEmpty) return null;
+        path = decoded;
+      } else {
+        const roots = {
+          'workspace',
+          'attachments',
+          'shared',
+          'offloads',
+          'browser',
+          'skills',
+          'memory',
+          'pets',
+        };
+        if (uri.authority.isEmpty
+            ? !decoded.startsWith('/workspace/')
+            : !roots.contains(uri.authority) || decoded.length < 2) {
+          return null;
+        }
+      }
+    }
+    if (!path.startsWith('omnibot://') &&
+        !path.startsWith('/workspace/') &&
+        !RegExp(
+          r'^/data/(?:user/\d+|data)/cn\.com\.omnimind\.bot(?:\.debug)?/workspace/',
+        ).hasMatch(path)) {
+      return null;
+    }
+    if (path.contains('\u0000') || path.split('/').contains('..')) return null;
+    return (origin ?? Uri.base)
+        .resolve('/webchat/api/workspaces/download')
+        .replace(queryParameters: {'path': path});
+  }
+
+  static bool downloadWebResource(String reference, {String? fileName}) {
+    final url = webDownloadUri(reference);
+    if (url == null) return false;
+    browser.download(url.toString(), fileName ?? '');
+    return true;
+  }
+
   static Future<bool> handleLinkTap(String href) async {
+    if (kIsWeb &&
+        (href.startsWith('file:') ||
+            href.startsWith('omnibot://') ||
+            href.startsWith('/'))) {
+      return downloadWebResource(href);
+    }
     if (href.startsWith('omnibot://')) {
       await openUri(href);
       return true;
@@ -138,6 +206,10 @@ class OmnibotResourceService {
   }
 
   static Future<void> openUri(String uri) async {
+    if (kIsWeb) {
+      downloadWebResource(uri);
+      return;
+    }
     await ensureWorkspacePathsLoaded();
     final metadata = resolveUri(uri);
     if (metadata == null) return;
@@ -180,6 +252,7 @@ class OmnibotResourceService {
     String? shellPath,
     bool startInEditMode = false,
   }) async {
+    if (kIsWeb) return downloadWebResource(shellPath ?? uri ?? path);
     await ensureWorkspacePathsLoaded();
     if (!await _ensureResourceAccess(path: path, uri: uri)) {
       return false;
@@ -265,6 +338,11 @@ class OmnibotResourceService {
     required String fileName,
     required String mimeType,
   }) async {
+    if (kIsWeb) {
+      return downloadWebResource(sourcePath, fileName: fileName)
+          ? sourcePath
+          : null;
+    }
     await ensureWorkspacePathsLoaded();
     if (!await _ensureResourceAccess(path: sourcePath)) {
       return null;
@@ -391,6 +469,9 @@ class OmnibotResourceService {
   }
 
   static OmnibotResourceMetadata? resolveUri(String uri) {
+    // A local preview would probe the browser's filesystem and open a native
+    // route. Web links are handled by handleLinkTap without a device stat.
+    if (kIsWeb) return null;
     final path = resolveUriToPath(uri);
     if (path == null) return null;
     return describePath(path, uri: uri, shellPath: resolveUriToShellPath(uri));

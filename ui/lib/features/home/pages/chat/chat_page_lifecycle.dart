@@ -75,7 +75,7 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
     super.initState();
 
     WidgetsBinding.instance.addObserver(this);
-    _loadHdPadPanePreferences();
+    loadHdPadPanePreferences();
 
     SchedulerBinding.instance.addPostFrameCallback((_) {
       checkConversationExists();
@@ -166,10 +166,10 @@ mixin _ChatPageLifecycleMixin on _ChatPageStateBase {
       );
       if (_wasChatWorkspace == true && !isChatWorkspace) {
         _embeddedDrawerKey.currentState?.unfocusSearch();
-        if (_isHdPadPaneDragging) {
-          _resetHdPadPaneDragState();
+        if (isHdPadPaneDragging) {
+          resetHdPadPaneDragState();
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _persistHdPadPanePreferences();
+            if (mounted) persistHdPadPanePreferences();
           });
         }
       }

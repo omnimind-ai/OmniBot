@@ -1358,7 +1358,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aboutApkSourceTitle => '安装包下载源';
 
   @override
-  String get aboutApkSourceDescription => '选择安装更新时使用的下载源。';
+  String get aboutApkSourceDescription => '用于下载应用更新和本机服务 WebUI。';
 
   @override
   String get aboutApkSourceDisclaimer =>

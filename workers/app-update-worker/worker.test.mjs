@@ -31,6 +31,11 @@ class MemoryR2Object {
     return new Response(this.value).body;
   }
 
+  writeHttpMetadata(headers) {
+    if (this.httpMetadata.contentType) headers.set("content-type", this.httpMetadata.contentType);
+    if (this.httpMetadata.contentDisposition) headers.set("content-disposition", this.httpMetadata.contentDisposition);
+  }
+
   async text() {
     return new TextDecoder().decode(this.value);
   }
@@ -78,6 +83,104 @@ function testEnv(bucket) {
     ADMIN_TOKEN: "test-token",
   };
 }
+
+test("webchat.zip requires upload authentication and streams only from its own tag", async () => {
+  const bucket = new MemoryR2Bucket();
+  const env = testEnv(bucket);
+  const upload = "https://updates.example/admin/releases/v1.2.3/assets/webchat.zip";
+  const download = "https://updates.example/downloads/v1.2.3/webchat.zip";
+  const bytes = new Uint8Array([0x50, 0x4b, 3, 4, 0, 255]);
+  const put = (token) => worker.fetch(new Request(upload, {
+    method: "PUT",
+    headers: {
+      ...(token && { authorization: `Bearer ${token}` }),
+      "content-type": "application/octet-stream",
+      "content-length": String(bytes.length),
+      "x-content-sha256": "a".repeat(64),
+    },
+    body: bytes,
+  }), env);
+  assert.equal((await put()).status, 401);
+  assert.equal((await put("invalid")).status, 401);
+  assert.equal(bucket.objects.size, 0);
+  const uploaded = await put(env.ADMIN_TOKEN);
+  assert.equal(uploaded.status, 200);
+  const { asset } = await uploaded.json();
+  assert.equal(asset.workerDownloadUrl, download);
+  assert.equal(asset.r2ObjectKey, "releases/v1.2.3/webchat.zip");
+  const object = await bucket.head(asset.r2ObjectKey);
+  assert.equal(object.httpMetadata.contentType, "application/zip");
+  assert.equal(object.customMetadata.sha256, "a".repeat(64));
+  assert.equal(bucket.objects.size, 1);
+  for (const method of ["GET", "HEAD"]) {
+    const response = await worker.fetch(new Request(download, { method }), env);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "application/zip");
+    assert.equal(response.headers.get("content-length"), String(bytes.length));
+    assert.equal(response.headers.get("content-disposition"), 'attachment; filename="webchat.zip"');
+    assert.equal(response.headers.get("etag"), object.etag);
+    if (method === "HEAD") assert.equal(response.body, null);
+    else assert.deepEqual(new Uint8Array(await response.arrayBuffer()), bytes);
+  }
+  assert.equal((await worker.fetch(new Request(download.replace("v1.2.3", "v1.2.4")), env)).status, 404);
+});
+
+test("only the exact webchat.zip name is added to the release asset allowlist", async () => {
+  const bucket = new MemoryR2Bucket();
+  const env = testEnv(bucket);
+  for (const value of ["other.zip", "WebChat.zip", "webchat.zip.sha256", " webchat.zip", "dir/webchat.zip"]) {
+    const name = encodeURIComponent(value);
+    const upload = `https://updates.example/admin/releases/v1.2.3/assets/${name}`;
+    const headers = { authorization: "Bearer test-token" };
+    const put = new Request(upload, { method: "PUT", headers, body: "data" });
+    const multipart = new Request(upload + "?action=mpu-create", { method: "POST", headers });
+    const download = new Request(`https://updates.example/downloads/v1.2.3/${name}`);
+    for (const request of [put, multipart, download]) {
+      assert.equal((await worker.fetch(request, env)).status, 400, value);
+    }
+  }
+  assert.equal(bucket.objects.size, 0);
+});
+
+test("the WebUI never replaces an APK or contributes to APK download counts", async () => {
+  const bucket = new MemoryR2Bucket();
+  const events = [];
+  const env = {
+    ...testEnv(bucket),
+    UPDATE_ANALYTICS: { writeDataPoint: (point) => events.push(point) },
+  };
+  const headers = { authorization: "Bearer test-token" };
+  const tag = "v1.2.3";
+  const name = "OpenOmniBot-v1.2.3-standard.apk";
+  const release = "https://updates.example/admin/releases";
+  const upload = async (asset) => {
+    const request = new Request(`${release}/${tag}/assets/${asset}`, {
+      method: "PUT", headers, body: new Uint8Array([1]),
+    });
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, 200);
+    return (await response.json()).asset;
+  };
+  const apk = await upload(name);
+  const web = await upload("webchat.zip");
+  const checksum = await upload(name + ".sha256");
+  const saved = await worker.fetch(new Request(release, {
+    method: "POST", headers, body: JSON.stringify({ tag, assets: [web, apk, checksum] }),
+  }), env);
+  assert.deepEqual((await saved.json()).release.assets.map((it) => it.name), [name]);
+  const check = await worker.fetch(new Request("https://updates.example/updates?currentVersion=1.0.0"), env);
+  const update = await check.json();
+  assert.equal(update.hasUpdate, true);
+  assert.equal(update.apkDownloadUrl, apk.workerDownloadUrl);
+  assert.deepEqual(update.assets.map((it) => it.name), [name]);
+  for (const [asset, method] of [[web, "GET"], [web, "HEAD"], [checksum, "GET"], [apk, "HEAD"]]) {
+    assert.equal((await worker.fetch(new Request(asset.downloadUrl, { method }), env)).status, 200);
+  }
+  assert.deepEqual(events.map((event) => event.indexes[0]), ["check"]);
+  assert.equal((await worker.fetch(new Request(apk.downloadUrl), env)).status, 200);
+  assert.deepEqual(events.map((event) => event.indexes[0]), ["check", "download"]);
+  assert.equal(events[1].blobs[3], name);
+});
 
 async function seedMirror(bucket, {
   lowercaseMetadata = true,

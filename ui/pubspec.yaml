@@ -34,6 +34,7 @@ dependencies:
   flutter_switch: ^0.3.2
   dotted_border: ^3.1.0
   http: ^1.6.0
+  web: ^1.1.1
   flutter_riverpod: ^3.4.2
   material_color_utilities: ^0.13.0
   webview_flutter: ^4.14.1

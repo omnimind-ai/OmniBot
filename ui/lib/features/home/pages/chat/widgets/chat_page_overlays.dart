@@ -56,22 +56,3 @@ class _UserMessageQuickMenuContent extends StatelessWidget {
     );
   }
 }
-
-/// Hidden side panes keep their scroll/file state without accepting input.
-class _ChatPaneVisibility extends StatelessWidget {
-  const _ChatPaneVisibility({required this.hidden, required this.child});
-  final bool hidden;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => ExcludeFocus(
-    excluding: hidden,
-    child: ExcludeSemantics(
-      excluding: hidden,
-      child: IgnorePointer(
-        ignoring: hidden,
-        child: TickerMode(enabled: !hidden, child: child),
-      ),
-    ),
-  );
-}

@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dotted_border/dotted_border.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:ui/features/home/pages/omnibot_workspace/omnibot_artifact_preview_page.dart';
 import 'package:ui/features/home/pages/agent/codex_remote_file_preview_page.dart';
@@ -334,11 +335,12 @@ class MessageBubble extends StatelessWidget {
     List<Map<String, dynamic>> attachments,
   ) {
     // Collect all image sources for multi-image preview
-    final imageAttachments = attachments.where(_isImageAttachment).toList();
-    final imageSources = imageAttachments
-        .map(_resolveImageSource)
-        .whereType<ImagePreviewSource>()
-        .toList();
+    final previews = {
+      for (final item in attachments.where(_isImageAttachment))
+        if (_resolveImageSource(item) case final source?) item: source,
+    };
+    final imageAttachments = previews.keys.toList();
+    final imageSources = previews.values.toList();
     final heroTags = List.generate(
       imageSources.length,
       (i) => 'img_preview_${message.id}_$i',
@@ -348,6 +350,11 @@ class MessageBubble extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: attachments.map((item) {
+        if (kIsWeb &&
+            (item['source'] == 'na-cloud' ||
+                item['historyPayloadOffloaded'] == true)) {
+          return _buildFileAttachmentChip(context, item);
+        }
         if (item['historyPayloadOffloaded'] == true) {
           return HistoryPayloadAttachment(attachment: item);
         }
@@ -374,7 +381,7 @@ class MessageBubble extends StatelessWidget {
             ),
           );
         }
-        if (_isImageAttachment(item)) {
+        if (previews.containsKey(item)) {
           final imageIndex = imageAttachments.indexOf(item);
           return _buildImageAttachmentTile(
             context,
@@ -384,7 +391,16 @@ class MessageBubble extends StatelessWidget {
             heroTags,
           );
         }
-        return _buildFileAttachmentChip(context, item);
+        final chip = _buildFileAttachmentChip(context, item);
+        final reference = kIsWeb ? _workspaceAttachment(item) : null;
+        if (reference == null) return chip;
+        return InkWell(
+          onTap: () => OmnibotResourceService.downloadWebResource(
+            reference,
+            fileName: _resolveAttachmentDisplayName(item),
+          ),
+          child: chip,
+        );
       }).toList(),
     );
   }
@@ -428,6 +444,18 @@ class MessageBubble extends StatelessWidget {
     );
   }
 
+  String? _workspaceAttachment(Map<String, dynamic> item) {
+    if (item['deleted'] == true || item['source'] == 'na-cloud') return null;
+    for (final key in ['path', 'url', 'uri']) {
+      final value = item[key]?.toString().trim();
+      if (value != null &&
+          OmnibotResourceService.webDownloadUri(value) != null) {
+        return value;
+      }
+    }
+    return null;
+  }
+
   ImagePreviewSource? _resolveImageSource(Map<String, dynamic> item) {
     final dataUrl = (item['dataUrl'] as String? ?? '').trim();
     if (dataUrl.startsWith('data:')) {
@@ -441,6 +469,12 @@ class MessageBubble extends StatelessWidget {
     if (url.startsWith('data:')) {
       final bytes = _decodeDataUrlBytes(url);
       if (bytes != null) return MemoryImageSource(bytes);
+    }
+    if (kIsWeb) {
+      final uri = OmnibotResourceService.webDownloadUri(
+        _workspaceAttachment(item) ?? '',
+      );
+      return uri == null ? null : NetworkImageSource(uri.toString());
     }
     final path = (item['path'] as String? ?? '').trim();
     if (path.isNotEmpty && !path.startsWith('http')) {
@@ -487,6 +521,18 @@ class MessageBubble extends StatelessWidget {
       }
     }
 
+    if (kIsWeb) {
+      final uri = OmnibotResourceService.webDownloadUri(
+        _workspaceAttachment(item) ?? '',
+      );
+      if (uri == null) return _buildImageFallback(context);
+      return Image.network(
+        uri.toString(),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => _buildImageFallback(context),
+      );
+    }
     final path = (item['path'] as String? ?? '').trim();
     if (path.isNotEmpty && !path.startsWith('http')) {
       return Image.file(
@@ -880,7 +926,7 @@ class MessageBubble extends StatelessWidget {
   }
 
   Future<void> _handleChatLinkTap(BuildContext context, String url) async {
-    if (url.startsWith('omnibot://')) {
+    if (!kIsWeb && url.startsWith('omnibot://')) {
       await OmnibotResourceService.ensureWorkspacePathsLoaded();
       if (!context.mounted) return;
       final metadata = OmnibotResourceService.resolveUri(url);
@@ -1442,6 +1488,7 @@ class MessageBubble extends StatelessWidget {
     final hasUsage = input != null || output != null || cache != null;
     final hasUsageMetrics = hasUsage || endedAt != null;
     final canHostVoice =
+        !kIsWeb &&
         voiceText != null &&
         voiceText.trim().isNotEmpty &&
         message.user == 2 &&

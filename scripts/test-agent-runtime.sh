@@ -26,7 +26,7 @@ Options:
   --offline       Do not call any network Provider, even if a token is set.
   --skip-gradle   Skip Android/JVM tests.
   --skip-flutter  Skip Flutter tests.
-  --skip-webchat  Skip WebChat conversation reconciliation tests.
+  --skip-webchat  Skip the Flutter WebUI package checks and build.
   --harnesses DIR Run required Codex/Claude Code output regressions with a
                   disposable installed CLI directory (no real Provider calls).
   --live-harnesses DIR  Also run the four external Harnesses against the real
@@ -136,6 +136,8 @@ if [[ "$RUN_GRADLE" == "1" ]]; then
       --tests 'cn.com.omnimind.bot.agent.WorkspaceMemoryEmbeddingIndexTest' \
       --tests 'cn.com.omnimind.bot.agent.WorkspaceMemoryShortHistoryIndexTest' \
       --tests 'cn.com.omnimind.bot.webchat.WorkspaceFileServiceTest' \
+      --tests 'cn.com.omnimind.bot.mcp.WebChat*' \
+      --tests 'cn.com.omnimind.bot.webchat.WebChatAvatarServiceTest' \
       --tests 'cn.com.omnimind.bot.webchat.BrowserMirrorServiceTest' \
       --tests 'cn.com.omnimind.bot.webchat.RealtimeHubTest' \
       --tests 'cn.com.omnimind.bot.webchat.WebConversationCreationTest' \
@@ -213,6 +215,7 @@ if [[ "$RUN_FLUTTER" == "1" ]]; then
       test/features/home/pages/chat/state/chat_page_mode_state_test.dart \\
       test/features/home/pages/chat/harness_switch_send_barrier_test.dart \\
       test/features/home/pages/chat/chat_architecture_test.dart \\
+      test/features/home/pages/chat/web \\
       test/features/home/pages/chat/acp_config_button_test.dart \\
       test/features/home/pages/chat/widgets/chat_message_list_test.dart \\
       test/features/home/pages/chat/composer_keyboard_metrics_tracker_test.dart \\
@@ -244,7 +247,7 @@ if [[ "$RUN_FLUTTER" == "1" ]]; then
 fi
 
 if [[ "$RUN_WEBCHAT" == "1" ]]; then
-  run_step "WebChat conversation tests" bash -c \
+  run_step "Flutter WebUI package tests and build" bash -c \
     "cd '$ROOT_DIR/webchat' && pnpm test && pnpm typecheck && pnpm build"
 fi
 

@@ -928,16 +928,20 @@ object AppUpdateManager {
         if (normalizedVersion.isBlank()) {
             return asset.downloadUrl
         }
-        val releaseTag = "v${encodePathSegment(normalizedVersion)}"
-        val fileName = encodePathSegment(asset.name)
-        val prefix = when (downloadSource) {
-            ApkDownloadSource.WORKER -> normalizedWorkerBaseUrl()?.let {
-                "$it/$WORKER_DOWNLOADS_PATH"
-            } ?: return asset.downloadUrl
-            ApkDownloadSource.GITHUB -> GITHUB_RELEASE_DOWNLOAD_PREFIX
+        val releaseTag = "v$normalizedVersion"
+        return when (downloadSource) {
+            ApkDownloadSource.WORKER -> websiteReleaseAssetUrl(releaseTag, asset.name) ?: asset.downloadUrl
+            ApkDownloadSource.GITHUB ->
+                "$GITHUB_RELEASE_DOWNLOAD_PREFIX/${encodePathSegment(releaseTag)}/${encodePathSegment(asset.name)}"
         }
-        return "$prefix/$releaseTag/$fileName"
     }
+
+    // A companion asset must use the exact release tag pinned by its APK,
+    // including beta suffixes and build metadata.
+    internal fun websiteReleaseAssetUrl(tag: String, name: String): String? =
+        normalizedWorkerBaseUrl()?.let { base ->
+            "$base/$WORKER_DOWNLOADS_PATH/${encodePathSegment(tag)}/${encodePathSegment(name)}"
+        }
 
     private fun normalizedWorkerBaseUrl(): String? {
         var normalizedBase = BuildConfig.APP_UPDATE_WORKER_URL.trim().trimEnd('/')

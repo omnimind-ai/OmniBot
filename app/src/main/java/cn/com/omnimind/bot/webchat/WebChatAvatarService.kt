@@ -1,7 +1,12 @@
 package cn.com.omnimind.bot.webchat
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import cn.com.omnimind.bot.activity.AppIconManager
+import cn.com.omnimind.bot.activity.AppIconVariant
 import io.ktor.http.ContentType
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 data class WebChatAvatarPayload(
@@ -33,11 +38,28 @@ class WebChatAvatarService(private val context: Context) {
         val rawPresetIndex = runCatching {
             preferences.getLong(PRESET_AVATAR_KEY, 0L)
         }.getOrDefault(0L)
-        val assetPath = PRESET_AVATAR_ASSETS[normalizePresetIndex(rawPresetIndex)]
+        val index = normalizePresetIndex(rawPresetIndex)
+        val variant = runCatching {
+            preferences.getString(AppIconManager.KEY_APP_ICON_VARIANT, null)
+        }.getOrNull()
+        val assetPath = presetAssetPath(index, variant)
+        val bytes = context.assets.open(assetPath).use { it.readBytes() }
         return WebChatAvatarPayload(
-            bytes = context.assets.open(assetPath).use { it.readBytes() },
+            bytes = if (index == 0) cropAppIcon(bytes) else bytes,
             contentType = ContentType.Image.PNG
         )
+    }
+
+    // Match AgentAvatarCircle's 432 / 268 scale for the launcher artwork.
+    private fun cropAppIcon(bytes: ByteArray): ByteArray {
+        val source = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+        val size = minOf(source.width, source.height) * 268 / 432
+        if (size == 0) return bytes
+        val crop = Bitmap.createBitmap(
+            source, (source.width - size) / 2, (source.height - size) / 2, size, size
+        )
+        val output = ByteArrayOutputStream()
+        return if (crop.compress(Bitmap.CompressFormat.PNG, 100, output)) output.toByteArray() else bytes
     }
 
     private fun resolveCustomAvatar(path: String): WebChatAvatarPayload? {
@@ -59,17 +81,14 @@ class WebChatAvatarService(private val context: Context) {
         private const val CUSTOM_AVATAR_KEY = "flutter.agentAvatarCustomImagePath"
         private const val CUSTOM_AVATAR_DIRECTORY = "agent_avatars"
 
-        internal val PRESET_AVATAR_ASSETS = listOf(
-            "flutter_assets/assets/avatar/default_avatar1.png",
-            "flutter_assets/assets/avatar/default_avatar2.png",
-            "flutter_assets/assets/avatar/default_avatar3.png",
-            "flutter_assets/assets/avatar/default_avatar4.png",
-            "flutter_assets/assets/avatar/default_avatar5.png",
-            "flutter_assets/assets/avatar/default_avatar6.png"
-        )
+        internal fun presetAssetPath(index: Int, iconVariant: String?): String {
+            if (index != 0) return "flutter_assets/assets/avatar/default_avatar${index + 1}.png"
+            val variant = AppIconVariant.fromStorageValue(iconVariant)
+            return "flutter_assets/assets/common/app_icon_${variant.storageValue}.png"
+        }
 
         internal fun normalizePresetIndex(index: Long): Int {
-            return index.toInt().takeIf { it in PRESET_AVATAR_ASSETS.indices } ?: 0
+            return if (index in 0L..5L) index.toInt() else 0
         }
 
         internal fun isManagedCustomAvatar(file: File, managedDirectory: File): Boolean {

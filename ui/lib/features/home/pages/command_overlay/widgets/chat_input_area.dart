@@ -1,6 +1,7 @@
 // lib/widgets/chat_input_area.dart
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:math' as math;
 
 import 'package:ui/widgets/flclash/popup.dart';
@@ -107,6 +108,7 @@ class ChatInputAttachment {
   final int? size;
   final String? mimeType;
   final bool isImage;
+  final Uint8List? previewBytes;
   final String? promptPath;
   final bool sendToModel;
 
@@ -117,6 +119,7 @@ class ChatInputAttachment {
     this.size,
     this.mimeType,
     this.isImage = false,
+    this.previewBytes,
     this.promptPath,
     this.sendToModel = true,
   });

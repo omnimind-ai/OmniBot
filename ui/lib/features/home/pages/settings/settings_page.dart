@@ -230,6 +230,13 @@ class _SettingsPageState extends State<SettingsPage> with FlClashPageLoadMixin {
                 ),
                 const SizedBox(height: 12),
               ],
+              Text(
+                isEnglish
+                    ? 'The phone downloads the WebUI once. You can then open it on the local network without internet access.'
+                    : '手机首次联网下载 WebUI 后，无需外网即可在局域网内打开。',
+                style: valueStyle,
+              ),
+              const SizedBox(height: 12),
               buildInfoBox(l10n.settingsMcpAddress, info.endpoint),
               const SizedBox(height: 8),
               buildInfoBox(

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:ui/widgets/omni_segmented_slider.dart';
 import 'package:ui/widgets/settings_ui.dart';
@@ -1439,7 +1440,7 @@ class _BrowserThumbnailState extends State<_BrowserThumbnail> {
   }
 
   void _startRefreshing() {
-    if (!Platform.isAndroid) {
+    if (kIsWeb || !Platform.isAndroid) {
       return;
     }
     _refreshPreview();
@@ -1453,7 +1454,7 @@ class _BrowserThumbnailState extends State<_BrowserThumbnail> {
   }
 
   Future<void> _refreshPreview() async {
-    if (!Platform.isAndroid || _refreshInFlight) {
+    if (kIsWeb || !Platform.isAndroid || _refreshInFlight) {
       return;
     }
     _refreshInFlight = true;

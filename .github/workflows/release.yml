@@ -247,11 +247,12 @@ jobs:
           printf '%s' "${RELEASE_KEYSTORE_B64}" | base64 --decode > "${RUNNER_TEMP}/release.jks"
           chmod 600 "${RUNNER_TEMP}/release.jks"
 
-      - name: Build production release APKs
+      - name: Build production APK and downloadable WebUI
         shell: bash
         env:
           RELEASE_REF_NAME: ${{ steps.release_ref.outputs.artifact_ref_name }}
           RELEASE_ASSET_DIR: ${{ steps.artifacts.outputs.dir }}
+          WEBCHAT_BUNDLE_URL: ${{ vars.WEBCHAT_BUNDLE_URL }}
           GRADLE_OPTS: >-
             -Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8 --enable-native-access=ALL-UNNAMED
           OMNI_RELEASE_STORE_FILE: ${{ runner.temp }}/release.jks
@@ -277,6 +278,8 @@ jobs:
 
           test -f "${RELEASE_ASSET_DIR}/OpenOmniBot-${SAFE_REF_NAME}-standard.apk"
           test -f "${RELEASE_ASSET_DIR}/OpenOmniBot-${SAFE_REF_NAME}-standard.apk.sha256"
+          test -f "${RELEASE_ASSET_DIR}/webchat.zip"
+          (cd "${RELEASE_ASSET_DIR}" && sha256sum -c webchat.zip.sha256)
           test -f "${RELEASE_ASSET_DIR}/manifest.txt"
           find "${RELEASE_ASSET_DIR}" -maxdepth 1 -type f -print | sort
 
@@ -291,8 +294,28 @@ jobs:
           if-no-files-found: error
           path: |
             ${{ steps.artifacts.outputs.dir }}/*.apk
+            ${{ steps.artifacts.outputs.dir }}/webchat.zip
             ${{ steps.artifacts.outputs.dir }}/*.sha256
             ${{ steps.artifacts.outputs.dir }}/manifest.txt
+
+      - name: Upload WebUI to OmniBot website before publishing the APK
+        if: steps.release_ref.outputs.publish_release == 'true'
+        shell: bash
+        env:
+          APP_UPDATE_WORKER_URL: ${{ vars.OMNIBOT_BACKEND_URL || 'https://omnibot.omnimind.com.cn' }}
+          APP_UPDATE_WORKER_TOKEN: ${{ secrets.APP_UPDATE_WORKER_TOKEN }}
+          RELEASE_TAG_NAME: ${{ steps.release_ref.outputs.release_tag_name }}
+          RELEASE_ASSET_DIR: ${{ steps.artifacts.outputs.dir }}
+        run: |
+          set -euo pipefail
+          : "${APP_UPDATE_WORKER_TOKEN:?Missing upload token for WebUI}"
+          python3 scripts/upload_release_asset_to_worker.py \
+            --worker-url "${APP_UPDATE_WORKER_URL}" \
+            --token "${APP_UPDATE_WORKER_TOKEN}" \
+            --tag "${RELEASE_TAG_NAME}" \
+            --file "${RELEASE_ASSET_DIR}/webchat.zip" \
+            --content-type "application/zip" \
+            --sha256 "$(awk '{print $1}' "${RELEASE_ASSET_DIR}/webchat.zip.sha256")"
 
       - name: Create GitHub Release
         if: steps.release_ref.outputs.publish_release == 'true'
@@ -307,6 +330,8 @@ jobs:
           files: |
             ${{ steps.artifacts.outputs.dir }}/OpenOmniBot-${{ steps.release_ref.outputs.safe_ref_name }}-standard.apk
             ${{ steps.artifacts.outputs.dir }}/OpenOmniBot-${{ steps.release_ref.outputs.safe_ref_name }}-standard.apk.sha256
+            ${{ steps.artifacts.outputs.dir }}/webchat.zip
+            ${{ steps.artifacts.outputs.dir }}/webchat.zip.sha256
             ${{ steps.artifacts.outputs.dir }}/manifest.txt
 
       - name: Upload APKs to OmniBot website backend

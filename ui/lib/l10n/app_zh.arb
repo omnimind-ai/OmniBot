@@ -474,7 +474,7 @@
   "aboutBetaProgramToggleFailed": "beta 测试设置更新失败",
   "aboutPreferencesSectionTitle": "更新与测试",
   "aboutApkSourceTitle": "安装包下载源",
-  "aboutApkSourceDescription": "选择安装更新时使用的下载源。",
+  "aboutApkSourceDescription": "用于下载应用更新和本机服务 WebUI。",
   "aboutApkSourceDisclaimer": "使用本软件即表示您同意我们的隐私政策，并同意我们通过开源的网站后端收集匿名使用信息，以持续改进软件。因使用本软件产生的任何损失或后果由您自行承担。",
   "aboutApkSourceOptionCnb": "小万官网",
   "aboutApkSourceOptionCnbDescription": "通过小万官网分发",

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:ui/widgets/omni_glass.dart';
 import 'package:image_picker/image_picker.dart';
@@ -254,6 +255,15 @@ class _AvatarImage extends StatelessWidget {
       );
     }
 
+    if (kIsWeb) {
+      return Image.network(
+        Uri.base.resolve('/webchat/api/avatar').toString(),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback(),
+      );
+    }
     if (customImagePath.trim().isEmpty) {
       return fallback();
     }

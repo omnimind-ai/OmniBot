@@ -64,7 +64,7 @@ import javax.crypto.spec.SecretKeySpec
  * 路由逻辑已拆分到：
  * - [McpRoutes] — MCP 端点（JSON-RPC、工具发现/调用）
  * - [WebChatRoutes] — WebChat API（对话、事件流、工作区、浏览器）
- * - [WebChatStaticHandler] — React WebChat 静态文件托管
+ * - [WebChatStaticHandler] — WebChat 静态文件托管
  */
 object McpServerManager {
     private const val TAG = "[McpServerManager]"
@@ -113,7 +113,10 @@ object McpServerManager {
     fun setEnabled(context: Context, enable: Boolean, port: Int? = null): McpServerState {
         if (enable) {
             val targetPort = port ?: mmkv.decodeInt(PREF_PORT, DEFAULT_PORT).takeIf { it > 0 } ?: DEFAULT_PORT
-            return startServer(context, targetPort)
+            return startServer(context, targetPort).also { state ->
+                // Agent-only loopback startup must not trigger a WebUI download.
+                if (state.running) WebChatStaticHandler.prewarm(context)
+            }
         } else {
             stopServer()
             mmkv.encode(PREF_ENABLE, false)

@@ -167,13 +167,19 @@ object WebChatRoutes {
                     conversationId = conversationId,
                     conversationMode = mode
                 )
-                call.respondJson(
-                    conversationService.listConversationMessages(
-                        conversationId = conversationId,
-                        conversationMode = mode,
-                        finalizeInterruptedEntries = finalizeInterruptedEntries
-                    )
+                val messages = conversationService.listConversationMessages(
+                    conversationId = conversationId,
+                    conversationMode = mode,
+                    finalizeInterruptedEntries = finalizeInterruptedEntries
                 )
+                if (call.request.queryParameters.boolean("withRun", false)) {
+                    call.respondJson(mapOf(
+                        "messages" to messages,
+                        "activeRun" to agentRunService.activeRun(conversationId)
+                    ))
+                } else {
+                    call.respondJson(messages)
+                }
             }
 
             post("/conversations/{conversationId}/runs") {
@@ -229,7 +235,10 @@ object WebChatRoutes {
                         }
                         write("id: ${event.id}\n")
                         write("event: ${event.event}\n")
-                        write("data: ${gson.toJson(event.data)}\n\n")
+                        val data = if (event.event == "messages_replaced" && conversationId != null) {
+                            event.data + ("activeRun" to agentRunService.activeRun(conversationId))
+                        } else event.data
+                        write("data: ${gson.toJson(data)}\n\n")
                         flush()
                     }
                 }

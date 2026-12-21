@@ -15,19 +15,7 @@ import 'package:ui/widgets/image_preview_overlay.dart';
 import 'package:ui/widgets/omnibot_markdown_body.dart';
 import 'package:ui/widgets/omnibot_resource_widgets.dart';
 
-class _WorkspaceBreadcrumbSegment {
-  const _WorkspaceBreadcrumbSegment({
-    required this.label,
-    required this.path,
-    required this.isCurrent,
-    this.isFile = false,
-  });
-
-  final String label;
-  final String path;
-  final bool isCurrent;
-  final bool isFile;
-}
+import 'workspace_widgets.dart';
 
 enum _WorkspaceEntryAction { edit, rename, delete, unmount }
 
@@ -71,34 +59,11 @@ class OmnibotWorkspaceBrowser extends StatefulWidget {
 }
 
 class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
-  static const String _folderIconAsset =
-      'assets/home/workspace_folder_icon.svg';
-  static const String _folderOpenIconAsset =
-      'assets/home/workspace_folder_open_icon.svg';
-  static const String _audioIconAsset = 'assets/home/workspace_audio_icon.svg';
-  static const String _videoIconAsset = 'assets/home/workspace_video_icon.svg';
-  static const String _fileIconAsset = 'assets/home/workspace_file_icon.svg';
   static const int _maxInlineExpansionDepth = 2;
   static const int _maxExpandedItemsBeforeScroll = 8;
-  static const double _itemHeight = 40;
+  static const double _itemHeight = WorkspaceEntryTile.itemHeight;
   static const double _itemCornerRadius = 10;
-  static const double _indentStep = 16;
-  static const Set<String> _audioExtensions = <String>{
-    '.mp3',
-    '.m4a',
-    '.wav',
-    '.aac',
-    '.ogg',
-    '.flac',
-  };
-  static const Set<String> _videoExtensions = <String>{
-    '.mp4',
-    '.mov',
-    '.m4v',
-    '.avi',
-    '.mkv',
-    '.webm',
-  };
+  static const double _indentStep = WorkspaceEntryTile.indentStep;
   static const String _bulkSelectIconSvg = '''
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
   <rect width="18" height="18" x="3" y="3" rx="2"/>
@@ -127,8 +92,8 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
   final Set<String> _excludedEntryPaths = <String>{};
   String? _dragHoverTargetPath;
   OmnibotResourceMetadata? _selectedFileMetadata;
-  final GlobalKey<_WorkspaceInlineFilePreviewState> _inlinePreviewKey =
-      GlobalKey<_WorkspaceInlineFilePreviewState>();
+  final GlobalKey<WorkspaceInlineFilePreviewState> _inlinePreviewKey =
+      GlobalKey<WorkspaceInlineFilePreviewState>();
   bool _isBulkSelectionMode = false;
 
   bool get _isEnglish => Localizations.localeOf(context).languageCode == 'en';
@@ -372,73 +337,6 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
     _refresh();
   }
 
-  Future<void> _handleBreadcrumbTap(_WorkspaceBreadcrumbSegment segment) async {
-    if (segment.isCurrent || segment.isFile) return;
-    final shouldNavigate = await _confirmDiscardPreviewChangesIfNeeded();
-    if (!shouldNavigate || !mounted) return;
-    _openDirectoryPath(segment.path);
-  }
-
-  String get _rootBreadcrumbLabel {
-    final shellRoot = (widget.workspaceShellPath ?? '').trim();
-    if (shellRoot.isNotEmpty) {
-      return shellRoot;
-    }
-    return _normalizePath(_rootDirectory.path);
-  }
-
-  List<_WorkspaceBreadcrumbSegment> get _workspaceBreadcrumbs {
-    final targetMetadata = _selectedFileMetadata;
-    final targetPath = _normalizePath(targetMetadata?.path ?? _directory.path);
-    final isFile = targetMetadata != null;
-
-    if (!_isInsideWorkspace(targetPath)) {
-      return <_WorkspaceBreadcrumbSegment>[
-        _WorkspaceBreadcrumbSegment(
-          label: targetMetadata?.shellPath ?? targetPath,
-          path: targetPath,
-          isCurrent: true,
-          isFile: isFile,
-        ),
-      ];
-    }
-
-    final segments = <_WorkspaceBreadcrumbSegment>[
-      _WorkspaceBreadcrumbSegment(
-        label: _rootBreadcrumbLabel,
-        path: _normalizePath(_rootDirectory.path),
-        isCurrent: targetPath == _normalizePath(_rootDirectory.path) && !isFile,
-      ),
-    ];
-
-    if (targetPath == _normalizePath(_rootDirectory.path) && !isFile) {
-      return segments;
-    }
-
-    final relative = targetPath.substring(
-      _normalizePath(_rootDirectory.path).length,
-    );
-    final parts = relative
-        .split('/')
-        .where((segment) => segment.trim().isNotEmpty)
-        .toList(growable: false);
-    var runningPath = _normalizePath(_rootDirectory.path);
-    for (var index = 0; index < parts.length; index++) {
-      final part = parts[index];
-      runningPath = '$runningPath/$part';
-      final isCurrent = runningPath == targetPath;
-      segments.add(
-        _WorkspaceBreadcrumbSegment(
-          label: part,
-          path: runningPath,
-          isCurrent: isCurrent,
-          isFile: isCurrent && isFile,
-        ),
-      );
-    }
-    return segments;
-  }
-
   void _toggleBulkSelectionMode() {
     setState(() {
       _isBulkSelectionMode = !_isBulkSelectionMode;
@@ -603,7 +501,6 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
 
   Widget _buildBreadcrumbHeader() {
     final palette = context.omniPalette;
-    final breadcrumbs = _workspaceBreadcrumbs;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
       child: Column(
@@ -629,37 +526,20 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
               _buildBulkSelectionToggleButton(),
               const SizedBox(width: 4),
               Expanded(
-                child: breadcrumbs.isEmpty
-                    ? Text(
-                        _isEnglish ? 'Loading workspace...' : '加载工作区中...',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: palette.textSecondary,
-                        ),
-                      )
-                    : Wrap(
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 2,
-                        runSpacing: 4,
-                        children: [
-                          for (
-                            var index = 0;
-                            index < breadcrumbs.length;
-                            index++
-                          ) ...[
-                            if (index > 0)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 2),
-                                child: Icon(
-                                  Icons.chevron_right_rounded,
-                                  size: 16,
-                                  color: Color(0xFF98A2B3),
-                                ),
-                              ),
-                            _buildWorkspaceBreadcrumbChip(breadcrumbs[index]),
-                          ],
-                        ],
-                      ),
+                child: WorkspaceBreadcrumbs(
+                  rootPath: _normalizePath(_rootDirectory.path),
+                  rootLabel: widget.workspaceShellPath,
+                  targetPath: _normalizePath(
+                    _selectedFileMetadata?.path ?? _directory.path,
+                  ),
+                  fallbackLabel: _selectedFileMetadata?.shellPath,
+                  onNavigate: (path) async {
+                    if (await _confirmDiscardPreviewChangesIfNeeded() &&
+                        mounted) {
+                      _openDirectoryPath(path);
+                    }
+                  },
+                ),
               ),
               if (_selectedEntryPaths.isNotEmpty) ...[
                 const SizedBox(width: 8),
@@ -749,43 +629,12 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
     );
   }
 
-  Widget _buildWorkspaceBreadcrumbChip(_WorkspaceBreadcrumbSegment segment) {
-    final palette = context.omniPalette;
-    final labelStyle = TextStyle(
-      fontSize: 12,
-      fontWeight: segment.isCurrent ? FontWeight.w600 : FontWeight.w500,
-      color: segment.isCurrent ? palette.textPrimary : palette.textSecondary,
-    );
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: segment.isCurrent
-            ? null
-            : () => unawaited(_handleBreadcrumbTap(segment)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 180),
-            child: Text(
-              segment.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: labelStyle,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildInlineFilePreview() {
     final metadata = _selectedFileMetadata;
     if (metadata == null) {
       return const SizedBox.shrink();
     }
-    return _WorkspaceInlineFilePreview(
+    return WorkspaceInlineFilePreview(
       key: _inlinePreviewKey,
       metadata: metadata,
     );
@@ -915,7 +764,8 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
                           roundTop: true,
                           roundBottom: isLast,
                         );
-                        final parentRow = _buildWorkspaceItem(
+                        final parentRow = WorkspaceEntryTile(
+                          surfaceColor: _surfaceColor(),
                           title: '..',
                           leading: Icon(
                             Icons.arrow_upward_rounded,
@@ -1020,7 +870,8 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
           )
         : null;
 
-    Widget row = _buildWorkspaceItem(
+    Widget row = WorkspaceEntryTile(
+      surfaceColor: _surfaceColor(),
       title: name,
       depth: depth,
       leading: selectionMode
@@ -1087,14 +938,11 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
     required bool draggable,
   }) {
     Widget buildIcon({double size = 20}) {
-      return SvgPicture.asset(
-        _iconAssetForEntry(entry, isExpanded: isExpanded),
-        width: size,
-        height: size,
-        colorFilter: ColorFilter.mode(
-          context.omniPalette.textPrimary,
-          BlendMode.srcIn,
-        ),
+      return WorkspaceEntryIcon(
+        path: entry.path,
+        isDirectory: _isDirectoryLikeEntry(entry),
+        expanded: isExpanded,
+        size: size,
       );
     }
 
@@ -1815,79 +1663,6 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
     );
   }
 
-  Widget _buildWorkspaceItem({
-    required String title,
-    required Widget leading,
-    required BorderRadius borderRadius,
-    required VoidCallback onTap,
-    int depth = 0,
-    VoidCallback? onLongPress,
-    Widget? trailing,
-  }) {
-    final palette = context.omniPalette;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: _surfaceColor(),
-        borderRadius: borderRadius,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: borderRadius,
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          borderRadius: borderRadius,
-          child: SizedBox(
-            height: _itemHeight,
-            child: Padding(
-              // 背景整宽拉通,层级只靠内容左缩进体现,展开父子间不再出现背景缺口。
-              padding: EdgeInsets.only(
-                left: 12 + depth * _indentStep,
-                right: 12,
-              ),
-              child: Row(
-                children: [
-                  leading,
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: palette.textPrimary,
-                        fontFamily: 'PingFang SC',
-                      ),
-                    ),
-                  ),
-                  if (trailing != null) ...[const SizedBox(width: 8), trailing],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  String _iconAssetForEntry(FileSystemEntity entry, {bool isExpanded = false}) {
-    if (_isDirectoryLikeEntry(entry)) {
-      return isExpanded ? _folderOpenIconAsset : _folderIconAsset;
-    }
-    final fileName = entry.path.split('/').last.toLowerCase();
-    final dotIndex = fileName.lastIndexOf('.');
-    final extension = dotIndex >= 0 ? fileName.substring(dotIndex) : '';
-    if (_audioExtensions.contains(extension)) {
-      return _audioIconAsset;
-    }
-    if (_videoExtensions.contains(extension)) {
-      return _videoIconAsset;
-    }
-    return _fileIconAsset;
-  }
-
   String? _currentShellPath() {
     final baseAndroid = widget.workspacePath;
     final baseShell = widget.workspaceShellPath;
@@ -1902,31 +1677,53 @@ class OmnibotWorkspaceBrowserState extends State<OmnibotWorkspaceBrowser> {
   }
 }
 
-class _WorkspaceInlineFilePreview extends StatefulWidget {
-  const _WorkspaceInlineFilePreview({super.key, required this.metadata});
+class WorkspaceInlineFilePreview extends StatefulWidget {
+  const WorkspaceInlineFilePreview({
+    super.key,
+    required this.metadata,
+    this.readText,
+    this.writeText,
+    this.onDirtyChanged,
+    this.onFeedback,
+  }) : assert((readText == null) == (writeText == null));
 
   final OmnibotResourceMetadata metadata;
+  final Future<String> Function()? readText;
+  final Future<void> Function(String)? writeText;
+  final ValueChanged<bool>? onDirtyChanged;
+  final ValueChanged<String>? onFeedback;
 
   @override
-  State<_WorkspaceInlineFilePreview> createState() =>
-      _WorkspaceInlineFilePreviewState();
+  State<WorkspaceInlineFilePreview> createState() =>
+      WorkspaceInlineFilePreviewState();
 }
 
-class _WorkspaceInlineFilePreviewState
-    extends State<_WorkspaceInlineFilePreview> {
+class WorkspaceInlineFilePreviewState
+    extends State<WorkspaceInlineFilePreview> {
   final TextEditingController _editorController = TextEditingController();
   String? _textContent;
   String? _error;
   bool _loadingText = false;
   bool _isEditing = false;
   bool _isSaving = false;
-  bool _isDirty = false;
+  bool _dirty = false;
+  bool get _isDirty => _dirty;
+  set _isDirty(bool value) {
+    if (_dirty == value) return;
+    _dirty = value;
+    widget.onDirtyChanged?.call(value);
+  }
+
+  int _revision = 0;
 
   bool get _isTextLike =>
       widget.metadata.previewKind == 'text' ||
       widget.metadata.previewKind == 'code';
 
-  bool get _canEdit => widget.metadata.exists && _isTextLike;
+  bool get _canEdit =>
+      widget.metadata.exists &&
+      _isTextLike &&
+      (widget.readText == null || _textContent != null);
 
   bool get _preferMonospace =>
       widget.metadata.previewKind == 'code' ||
@@ -1942,10 +1739,11 @@ class _WorkspaceInlineFilePreviewState
   }
 
   @override
-  void didUpdateWidget(covariant _WorkspaceInlineFilePreview oldWidget) {
+  void didUpdateWidget(covariant WorkspaceInlineFilePreview oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.metadata.path != widget.metadata.path ||
         oldWidget.metadata.previewKind != widget.metadata.previewKind) {
+      _revision++;
       _textContent = null;
       _error = null;
       _isEditing = false;
@@ -1980,9 +1778,12 @@ class _WorkspaceInlineFilePreviewState
         _loadingText = true;
       });
     }
+    final revision = _revision;
     try {
-      final text = await File(widget.metadata.path).readAsString();
-      if (!mounted) return;
+      final text =
+          await (widget.readText?.call() ??
+              File(widget.metadata.path).readAsString());
+      if (!mounted || revision != _revision) return;
       setState(() {
         _textContent = text;
         _error = null;
@@ -1995,7 +1796,7 @@ class _WorkspaceInlineFilePreviewState
         }
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || revision != _revision) return;
       setState(() {
         _error = '读取失败：$error';
         _loadingText = false;
@@ -2004,6 +1805,7 @@ class _WorkspaceInlineFilePreviewState
   }
 
   Future<bool> confirmDiscardIfNeeded() async {
+    if (_isSaving) return false;
     if (!_isEditing || !_isDirty) {
       return true;
     }
@@ -2050,26 +1852,41 @@ class _WorkspaceInlineFilePreviewState
     setState(() {
       _isSaving = true;
     });
+    final revision = _revision;
     try {
       final savedText = _editorController.text;
-      File(widget.metadata.path).writeAsStringSync(savedText);
-      if (!mounted) return;
+      final write = widget.writeText;
+      if (write != null) {
+        await write(savedText);
+      } else {
+        File(widget.metadata.path).writeAsStringSync(savedText);
+      }
+      if (!mounted || revision != _revision) return;
       setState(() {
         _textContent = savedText;
         _isDirty = false;
         _error = null;
         _isEditing = false;
       });
-      showToast('文件已保存', type: ToastType.success);
+      _report('文件已保存', ToastType.success);
     } catch (error) {
-      if (!mounted) return;
-      showToast('保存失败：$error', type: ToastType.error);
+      if (!mounted || revision != _revision) return;
+      _report('保存失败：$error', ToastType.error);
     } finally {
-      if (mounted) {
+      if (mounted && revision == _revision) {
         setState(() {
           _isSaving = false;
         });
       }
+    }
+  }
+
+  void _report(String message, ToastType type) {
+    final feedback = widget.onFeedback;
+    if (feedback != null) {
+      feedback(message);
+    } else {
+      showToast(message, type: type);
     }
   }
 
@@ -2137,6 +1954,7 @@ class _WorkspaceInlineFilePreviewState
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
             child: TextField(
               controller: _editorController,
+              readOnly: _isSaving,
               expands: true,
               minLines: null,
               maxLines: null,
@@ -2179,8 +1997,9 @@ class _WorkspaceInlineFilePreviewState
       minimum: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Align(
         alignment: Alignment.bottomRight,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 10,
           children: [
             if (_isEditing)
               FilledButton.tonalIcon(
@@ -2193,7 +2012,6 @@ class _WorkspaceInlineFilePreviewState
                       : '取消',
                 ),
               ),
-            if (_isEditing) const SizedBox(width: 10),
             FilledButton.icon(
               key: ValueKey(
                 _isEditing

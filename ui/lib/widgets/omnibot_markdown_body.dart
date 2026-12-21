@@ -2,6 +2,7 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
@@ -11,6 +12,7 @@ import 'package:ui/l10n/legacy_text_localizer.dart';
 import 'package:ui/services/omnibot_resource_service.dart';
 import 'package:ui/utils/ui.dart';
 import 'package:ui/widgets/chat_drawer_gesture_guard.dart';
+import 'package:ui/widgets/image_preview_overlay.dart';
 import 'package:ui/widgets/omnibot_chat_sticker.dart';
 import 'package:ui/widgets/omnibot_resource_widgets.dart';
 
@@ -701,6 +703,43 @@ class OmnibotMarkdownBody extends StatelessWidget {
           onResourceOpen: onResourceOpen,
         ),
         imageBuilder: (uri, title, alt) {
+          final localPath =
+              !uri.hasScheme &&
+              !uri.hasAuthority &&
+              (uri.path.startsWith('/workspace/') ||
+                  uri.path.startsWith('/data/'));
+          if (kIsWeb &&
+              (uri.scheme == 'file' ||
+                  uri.scheme == 'omnibot' ||
+                  title == 'sticker' ||
+                  localPath)) {
+            final url = OmnibotResourceService.webDownloadUri(
+              localPath
+                  ? uri.replace(scheme: 'file').toString()
+                  : uri.toString(),
+            );
+            final label = alt != null && alt.isNotEmpty ? alt : '图片';
+            final fallback = Icon(
+              Icons.broken_image_outlined,
+              semanticLabel: label,
+            );
+            if (url == null) return fallback;
+            final size = title == 'sticker' ? 168.0 : null;
+            return InkWell(
+              onTap: () => ImagePreviewOverlay.show(
+                context,
+                source: NetworkImageSource(url.toString()),
+              ),
+              child: Image.network(
+                url.toString(),
+                fit: BoxFit.contain,
+                width: size,
+                height: size,
+                semanticLabel: label,
+                errorBuilder: (_, _, _) => fallback,
+              ),
+            );
+          }
           if (title == 'sticker') {
             return OmnibotChatSticker(uri: uri, alternativeText: alt ?? '');
           }

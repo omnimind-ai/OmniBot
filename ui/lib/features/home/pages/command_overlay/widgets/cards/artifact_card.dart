@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:ui/features/home/pages/omnibot_workspace/omnibot_artifact_preview_page.dart';
 import 'package:ui/services/omnibot_resource_service.dart';
@@ -18,6 +19,13 @@ class ArtifactCard extends StatelessWidget {
     final size = artifact['size']?.toString() ?? '';
     final shellPath = artifact['workspacePath']?.toString() ?? '';
     final path = artifact['androidPath']?.toString() ?? '';
+    final webReference = kIsWeb
+        ? [shellPath, artifact['uri']?.toString() ?? '', path]
+              .where(
+                (value) => OmnibotResourceService.webDownloadUri(value) != null,
+              )
+              .firstOrNull
+        : null;
 
     return Container(
       padding: const EdgeInsets.all(12),
@@ -58,11 +66,18 @@ class ArtifactCard extends StatelessWidget {
           Wrap(
             spacing: 8,
             children: [
-              TextButton(
-                onPressed: () => _openPreview(context),
-                child: const Text('预览'),
-              ),
-              if (path.isNotEmpty)
+              if (webReference != null)
+                TextButton(
+                  onPressed: () =>
+                      OmnibotResourceService.downloadWebResource(webReference),
+                  child: const Text('下载'),
+                ),
+              if (!kIsWeb)
+                TextButton(
+                  onPressed: () => _openPreview(context),
+                  child: const Text('预览'),
+                ),
+              if (!kIsWeb && path.isNotEmpty)
                 TextButton(
                   onPressed: () {
                     OmnibotResourceService.saveToLocal(

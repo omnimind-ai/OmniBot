@@ -213,6 +213,7 @@ void main() {
     expect(find.text('复制 Token'), findsOneWidget);
     expect(find.text('刷新 Token'), findsOneWidget);
     expect(find.textContaining('此地址仅能在当前设备访问'), findsOneWidget);
+    expect(find.textContaining('首次联网下载 WebUI'), findsOneWidget);
     final enableLan = find.byKey(const ValueKey('local-service-enable-lan'));
     await tester.tap(enableLan);
     await tester.pumpAndSettle();

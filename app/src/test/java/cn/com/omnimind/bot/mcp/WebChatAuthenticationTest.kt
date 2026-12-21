@@ -49,6 +49,8 @@ class WebChatAuthenticationTest {
     private lateinit var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>
     private lateinit var baseUrl: String
     private val client = OkHttpClient()
+    private val conversations = mock(ConversationDomainService::class.java)
+    private val runs = mock(AgentRunService::class.java)
     private var previousToken: Any? = null
     private val tokenField = McpServerManager::class.java.getDeclaredField("cachedToken").apply {
         isAccessible = true
@@ -74,10 +76,10 @@ class WebChatAuthenticationTest {
                 }
                 with(WebChatRoutes) {
                     registerWebChatRoutes(
-                        mock(ConversationDomainService::class.java),
+                        conversations,
                         mock(WorkspaceFileService::class.java),
                         mock(BrowserMirrorService::class.java),
-                        mock(AgentRunService::class.java),
+                        runs,
                         mock(WebChatAvatarService::class.java),
                     )
                 }
@@ -101,6 +103,33 @@ class WebChatAuthenticationTest {
         sessions().clear()
         client.connectionPool.evictAll()
         client.dispatcher.executorService.shutdown()
+    }
+
+    @Test
+    fun webSnapshotIncludesTheHostReservationOnlyForAuthenticatedOptInReads() {
+        val path = "/webchat/api/conversations/17/messages?mode=agent"
+        org.mockito.Mockito.`when`(runs.hasActiveConversationRun(17L, "agent")).thenReturn(true)
+        org.mockito.Mockito.`when`(runs.activeRun(17L)).thenReturn(
+            mapOf("taskId" to "task", "sessionId" to "session", "turnId" to "turn")
+        )
+        runBlocking {
+            org.mockito.Mockito.`when`(conversations.listConversationMessages(17L, "agent", false))
+                .thenReturn(listOf(mapOf("id" to "query", "user" to 1)))
+        }
+        request("$path&withRun=true").use { assertEquals(401, it.code) }
+        request(path, bearer = TOKEN).use {
+            assertEquals(200, it.code)
+            assertTrue(Json.parseToJsonElement(it.body.string()) is kotlinx.serialization.json.JsonArray)
+        }
+        request("$path&withRun=true", bearer = TOKEN).use {
+            assertEquals(200, it.code)
+            val payload = Json.parseToJsonElement(it.body.string()).jsonObject
+            val run = payload.getValue("activeRun").jsonObject
+            assertEquals("task", run.getValue("taskId").jsonPrimitive.content)
+            assertEquals("session", run.getValue("sessionId").jsonPrimitive.content)
+            assertEquals("turn", run.getValue("turnId").jsonPrimitive.content)
+            assertTrue(payload.getValue("messages").toString().contains("query"))
+        }
     }
 
     @Test

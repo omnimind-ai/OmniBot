@@ -1350,7 +1350,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aboutApkSourceTitle => 'مصدر تنزيل APK';
 
   @override
-  String get aboutApkSourceDescription => 'اختر المصدر المستخدم لتثبيت التحديثات.';
+  String get aboutApkSourceDescription => 'اختر مصدر تنزيل تحديثات التطبيق وواجهة الويب للخدمة المحلية.';
 
   @override
   String get aboutApkSourceDisclaimer => 'باستخدامك هذا التطبيق، فإنك توافق على سياسة الخصوصية الخاصة بنا وتوافق على جمع معلومات استخدام مجهولة المصدر عبر خادم الموقع مفتوح المصدر للمساعدة في تحسين البرنامج. تتحمل وحدك مسؤولية أي خسارة أو عواقب تنشأ عن استخدامك للتطبيق.';

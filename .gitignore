@@ -8,6 +8,8 @@
 /build
 node_modules/
 /webchat/dist/
+/webchat/bundle/
+/webchat/.webchat-build-*/
 /captures
 .externalNativeBuild
 .cxx

@@ -171,45 +171,24 @@ flutter pub get
 
 ### Develop the WebUI locally
 
-The WebUI in `webchat/` is a standalone React + TypeScript + Vite project. During local development, Vite serves the frontend with hot reload and proxies `/webchat/api` requests to the Android app's local service.
+The local service uses `ui/lib/web_main.dart` and shares the Flutter tablet layout, messages, composer and workspace widgets with the phone. Connect both devices to the same trusted network, enable **Settings → Local service** on Android, open the displayed address on the computer and enter the token. The root redirects to `/webchat/`.
 
-1. Install and start OpenOmniBot on an Android device. Keep the computer and device on the same trusted LAN.
-2. In the app, open **Settings > Local Service**, enable the service, and copy its address and Token. The default port is `8899`, but always use the address shown by the app.
-3. Start the WebUI development server from the repository root, replacing the sample address with the Android local-service address (do not append `/webchat`):
+The phone downloads and verifies the WebUI on first use. The files stay in private app storage across restarts and browser changes. A failed upgrade keeps the previous working version available. Clearing app data or uninstalling removes the files. Offline access requires a running phone service. Cloud models still require internet access.
 
-```bash
-cd webchat
-pnpm install --frozen-lockfile
-
-VITE_WEBCHAT_PROXY_TARGET=http://192.168.1.20:8899 pnpm dev
-```
-
-On PowerShell, set the proxy target first:
-
-```powershell
-$env:VITE_WEBCHAT_PROXY_TARGET = "http://192.168.1.20:8899"
-pnpm dev
-```
-
-Open the URL printed by Vite (normally `http://localhost:5173`) and enter the Token copied from the app. Use `pnpm dev` for end-to-end API/SSE testing; the proxy keeps session cookies, realtime events, workspace access, and browser mirroring on the same local origin.
-
-Before submitting WebUI changes, run:
+Run these checks from the repository root. Building requires Flutter, Node.js, pnpm and Info-ZIP `zip`. Tests and release packaging also use `unzip` and Python 3.
 
 ```bash
 cd webchat
+pnpm test
 pnpm run typecheck
 pnpm run build
 ```
 
-The production files are generated in `webchat/dist/`. Both `dist/` and `node_modules/` are local outputs and must not be committed.
+`webchat/dist/` contains the complete static site. In `webchat/bundle/`, the smaller `webchat.zip` reuses identical images from Android and `webchat-bundle.json` records its release tag, download locations, byte count and SHA-256. Both directories are local build outputs.
 
-Android builds handle the WebUI automatically: Gradle runs the locked pnpm install, executes the Vite production build, clears stale WebChat assets, and copies only `dist/` into the APK. To verify this step without building the full app, run:
+WebUI downloads follow **Settings → About → APK Download Source**. The default uses `/downloads/<tag>/webchat.zip` on the official website. Selecting GitHub uses the matching release asset. Switching sources takes effect on the next download and preserves verified local files. After a failed download, change sources on the phone and refresh the page to retry.
 
-```bash
-./gradlew :app:syncWebChatBundle -Ptarget=lib/main_standard.dart
-```
-
-Flutter Web is not part of this workflow.
+Gradle prepares the pair as needed and includes only the JSON in the APK. Deploy the website backend with support for `webchat.zip` first. The release workflow and `scripts/build-local-release.sh --publish-all` upload the same ZIP to the website and GitHub Release. Manual releases also require the same tag and archive on both hosts. Self-hosted builds can override the website URL with `WEBCHAT_BUNDLE_URL` before building and upload that exact ZIP to the specified HTTPS address. The GitHub option remains unchanged.
 
 ### Build and install
 
@@ -248,7 +227,7 @@ export LLMTHU_API_KEY='your-api-key'
 OpenOmniBot/
 ├── app/                        # Android host app: entry point, agent orchestration, system abilities, MCP, services
 ├── ui/                         # Flutter Android UI: chat, settings, tasks, and memory
-├── webchat/                    # React + TypeScript WebUI; Vite builds the static bundle packaged by Android
+├── webchat/                    # Flutter WebUI packaging and tests. UI sources live in ui/lib
 ├── baselib/                    # Shared core libraries: database, storage, networking, model config, permissions
 ├── assists/                    # Shared task lifecycle and chat/model coordination
 ├── uikit/                      # Native overlay UI: floating ball, overlay panels, half-screen surfaces

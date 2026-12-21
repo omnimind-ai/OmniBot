@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -537,6 +538,7 @@ List<_AgentToolPreviewImage> _resolveAgentToolPreviewImages(
       );
       return;
     }
+    if (kIsWeb) return;
     final lower = value.toLowerCase();
     if (lower.endsWith('.png') ||
         lower.endsWith('.jpg') ||

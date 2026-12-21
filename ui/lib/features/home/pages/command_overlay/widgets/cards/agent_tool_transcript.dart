@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui/core/router/go_router_manager.dart';
 import 'package:ui/features/home/pages/chat/tool_activity_utils.dart';
@@ -122,7 +124,10 @@ class AgentToolDetailBody extends StatelessWidget {
               textDirection: TextDirection.ltr,
               child: SelectableText(
                 transcript.promptLine,
-                style: textStyle.copyWith(fontFamily: 'monospace', fontSize: 13),
+                style: textStyle.copyWith(
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                ),
               ),
             ),
           ),
@@ -206,7 +211,17 @@ class _AgentToolNeutralSurface extends StatelessWidget {
 }
 
 Future<void> _copyAgentToolDetails(String text) async {
-  final copied = await AssistsMessageService.copyToClipboard(text);
+  bool copied;
+  if (kIsWeb) {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      copied = true;
+    } catch (_) {
+      copied = false;
+    }
+  } else {
+    copied = await AssistsMessageService.copyToClipboard(text);
+  }
   showToast(
     copied
         ? (LegacyTextLocalizer.isEnglish ? 'Copied' : '已复制')
@@ -1313,6 +1328,14 @@ List<Map<String, dynamic>> _resolveAgentToolActions(
     });
   }
   return actions
+      .where(
+        (action) =>
+            !kIsWeb ||
+            !const {
+              'workspace',
+              'route',
+            }.contains(action['type']?.toString().trim().toLowerCase()),
+      )
       .where((action) => (action['label'] ?? '').toString().trim().isNotEmpty)
       .toList(growable: false);
 }
