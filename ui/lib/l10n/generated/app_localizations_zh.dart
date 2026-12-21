@@ -222,6 +222,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsMcpLocalService => '本机服务';
 
   @override
+  String get settingsWebUiFirstUse => '手机首次联网下载 WebUI 后，无需外网即可在局域网内打开。';
+
+  @override
+  String get settingsWebUiPreparing => '正在准备 WebUI';
+
+  @override
+  String get settingsWebUiDownloading => '正在下载 WebUI';
+
+  @override
+  String get settingsWebUiVerifying => '正在校验 WebUI';
+
+  @override
+  String get settingsWebUiReady => 'WebUI 已就绪';
+
+  @override
+  String get settingsWebUiOffline => '无需外网，即可在局域网内访问。';
+
+  @override
+  String get settingsWebUiFailed => 'WebUI 下载或校验失败';
+
+  @override
+  String get settingsWebUiRetryHint => '请检查网络和存储空间，或切换安装包下载源。';
+
+  @override
+  String get settingsWebUiPrevious => '仍可使用已缓存的版本。';
+
+  @override
   String get settingsMcpAddress => '地址';
 
   @override
@@ -238,6 +265,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsRefreshToken => '刷新 Token';
+
+  @override
+  String get settingsSetToken => '设置 Token';
+
+  @override
+  String get settingsTokenHint => '输入新的 Token';
+
+  @override
+  String get settingsTokenNotice => '建议使用长随机串。更改后，客户端需用新 Token 重新连接。';
+
+  @override
+  String get settingsTokenInvalid => '请输入英文字母、数字或 - . _ ~ + /，等号只能放在末尾。';
+
+  @override
+  String get settingsTokenSaved => '已保存 Token';
+
+  @override
+  String get dialogSave => '保存';
+
+  @override
+  String get settingsShowToken => '显示 Token';
+
+  @override
+  String get settingsHideToken => '隐藏 Token';
 
   @override
   String get settingsMcpSecurityNotice =>

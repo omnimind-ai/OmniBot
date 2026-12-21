@@ -120,10 +120,14 @@ class _TerminalEnvironmentEditorContentState
 
   String? _validateKey(String key, {String? editingOriginalKey}) {
     if (key.isEmpty) {
-      return '变量名不能为空';
+      return LegacyTextLocalizer.isEnglish
+          ? 'Enter a variable name'
+          : '变量名不能为空';
     }
     if (!ChatTerminalEnvironmentService.isValidKey(key)) {
-      return '变量名仅支持字母、数字和下划线，且不能以数字开头';
+      return LegacyTextLocalizer.isEnglish
+          ? 'Use letters, digits and underscores. Start with a letter or underscore.'
+          : '变量名仅支持字母、数字和下划线，且不能以数字开头';
     }
     if (editingOriginalKey != null &&
         ChatTerminalEnvironmentService.containsKey(
@@ -131,7 +135,9 @@ class _TerminalEnvironmentEditorContentState
           key,
           exceptKey: editingOriginalKey,
         )) {
-      return '变量名已存在';
+      return LegacyTextLocalizer.isEnglish
+          ? 'This name is already in use'
+          : '变量名已存在';
     }
     return null;
   }
@@ -218,296 +224,142 @@ class _TerminalEnvironmentEditorContentState
     unawaited(widget.onChanged(next));
   }
 
-  InputDecoration _buildTextFieldDecoration({
-    required String hintText,
-    required bool isDark,
-  }) {
-    final palette = context.omniPalette;
-    return InputDecoration(
-      isDense: true,
-      hintText: hintText,
-      hintStyle: TextStyle(
-        fontSize: 13,
-        color: palette.textTertiary,
-        fontWeight: FontWeight.w500,
-      ),
-      filled: true,
-      fillColor: palette.surfaceSecondary,
-      border: const OutlineInputBorder(
-        borderRadius: BorderRadius.all(Radius.circular(12)),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        borderSide: BorderSide(color: palette.borderSubtle),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-        borderSide: BorderSide(color: palette.accentPrimary, width: 1.2),
-      ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-    );
-  }
-
-  Widget _buildErrorText(bool isDark) {
-    return Text(
-      _errorText!,
-      style: TextStyle(
-        fontSize: 12,
-        color: isDark ? const Color(0xFFE69C8F) : const Color(0xFFD93025),
-        fontWeight: FontWeight.w500,
-      ),
-    );
-  }
-
   Widget _buildIconAction({
     required String tooltip,
     required IconData icon,
-    required VoidCallback onTap,
-  }) {
-    final palette = context.omniPalette;
-    return Tooltip(
-      message: tooltip,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: Padding(
-          padding: const EdgeInsets.all(4),
-          child: Icon(icon, size: 18, color: palette.textTertiary),
-        ),
-      ),
-    );
-  }
+    required VoidCallback onPressed,
+    Color? foregroundColor,
+  }) => OmniCircleButton(
+    tooltip: LegacyTextLocalizer.localize(tooltip),
+    icon: icon,
+    size: 40,
+    iconSize: 18,
+    tapTargetSize: MaterialTapTargetSize.padded,
+    foregroundColor: foregroundColor,
+    onPressed: onPressed,
+  );
 
   Widget _buildVariableRow(ChatTerminalEnvironmentVariable item) {
     final palette = context.omniPalette;
-    if (_editingOriginalKey == item.normalizedKey) {
-      return _buildEditingVariableRow();
-    }
+    final editing = _editingOriginalKey == item.normalizedKey;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 2),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: palette.surfaceSecondary,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: palette.borderSubtle),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    item.normalizedKey,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: palette.textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: editing
+                ? _buildFields()
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        item.normalizedKey,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.value.isEmpty
+                            ? (LegacyTextLocalizer.isEnglish
+                                  ? '(empty)'
+                                  : '(空字符串)')
+                            : item.value,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: palette.textSecondary),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    item.value.isEmpty ? '(空字符串)' : item.value,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: palette.textSecondary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            _buildIconAction(
-              tooltip: '编辑',
-              icon: Icons.edit_outlined,
-              onTap: () {
-                _handleEdit(item);
-              },
-            ),
-            const SizedBox(width: 2),
-            _buildIconAction(
-              tooltip: '删除',
-              icon: Icons.delete_outline_rounded,
-              onTap: () {
-                _handleDelete(item);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEditingVariableRow() {
-    final palette = context.omniPalette;
-    final isDark = context.isDarkTheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 2),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: palette.surfaceSecondary,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: palette.borderSubtle),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: _keyController,
-                    autofocus: true,
-                    scrollPadding: EdgeInsets.zero,
-                    textInputAction: TextInputAction.next,
-                    cursorColor: isDark ? palette.accentPrimary : null,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: palette.textPrimary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    decoration: _buildTextFieldDecoration(
-                      hintText: '变量名，例如 OPENAI_API_KEY',
-                      isDark: isDark,
-                    ),
-                    onSubmitted: (_) {
-                      _handleSaveEdit();
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _valueController,
-                    autofocus: false,
-                    scrollPadding: EdgeInsets.zero,
-                    textInputAction: TextInputAction.done,
-                    cursorColor: isDark ? palette.accentPrimary : null,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: palette.textPrimary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    decoration: _buildTextFieldDecoration(
-                      hintText: '变量值，允许为空',
-                      isDark: isDark,
-                    ),
-                    onSubmitted: (_) {
-                      _handleSaveEdit();
-                    },
-                  ),
-                  if (_errorText != null) ...[
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: _buildErrorText(isDark),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
+          ),
+          const SizedBox(width: 8),
+          if (editing)
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 _buildIconAction(
                   tooltip: '保存',
-                  icon: Icons.check_rounded,
-                  onTap: _handleSaveEdit,
+                  icon: LucideIcons.check,
+                  onPressed: _handleSaveEdit,
                 ),
-                const SizedBox(height: 6),
                 _buildIconAction(
                   tooltip: '取消',
-                  icon: Icons.close_rounded,
-                  onTap: _handleCancelEdit,
+                  icon: LucideIcons.x,
+                  onPressed: _handleCancelEdit,
                 ),
               ],
+            )
+          else ...[
+            _buildIconAction(
+              tooltip: '编辑',
+              icon: LucideIcons.pencil,
+              onPressed: () => _handleEdit(item),
+            ),
+            _buildIconAction(
+              tooltip: '删除',
+              icon: LucideIcons.trash2,
+              foregroundColor: Theme.of(context).colorScheme.error,
+              onPressed: () => _handleDelete(item),
             ),
           ],
-        ),
+        ],
       ),
     );
   }
 
+  Widget _buildFields() {
+    final english = LegacyTextLocalizer.isEnglish;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _keyController,
+          autofocus: _isEditing,
+          textInputAction: TextInputAction.next,
+          onChanged: (_) {
+            if (_errorText != null) setState(() => _errorText = null);
+          },
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: InputDecoration(
+            hintText: english
+                ? 'Name, e.g. OPENAI_API_KEY'
+                : '变量名，例如 OPENAI_API_KEY',
+            errorText: _errorText,
+            errorMaxLines: 3,
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: _valueController,
+          textInputAction: TextInputAction.done,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: InputDecoration(
+            hintText: english ? 'Value (optional)' : '变量值，允许为空',
+          ),
+          onSubmitted: (_) => _handleAdd(),
+        ),
+      ],
+    );
+  }
+
   Widget _buildAddForm() {
-    final palette = context.omniPalette;
-    final isDark = context.isDarkTheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const SizedBox(height: 2),
-          TextField(
-            controller: _keyController,
-            autofocus: false,
-            scrollPadding: EdgeInsets.zero,
-            textInputAction: TextInputAction.next,
-            cursorColor: isDark ? palette.accentPrimary : null,
-            style: TextStyle(
-              fontSize: 13,
-              color: palette.textPrimary,
-              fontWeight: FontWeight.w500,
-            ),
-            decoration: _buildTextFieldDecoration(
-              hintText: '变量名，例如 OPENAI_API_KEY',
-              isDark: isDark,
-            ),
-            onSubmitted: (_) {
-              _handleAdd();
-            },
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            controller: _valueController,
-            autofocus: false,
-            scrollPadding: EdgeInsets.zero,
-            textInputAction: TextInputAction.done,
-            cursorColor: isDark ? palette.accentPrimary : null,
-            style: TextStyle(
-              fontSize: 13,
-              color: palette.textPrimary,
-              fontWeight: FontWeight.w500,
-            ),
-            decoration: _buildTextFieldDecoration(
-              hintText: '变量值，允许为空',
-              isDark: isDark,
-            ),
-            onSubmitted: (_) {
-              _handleAdd();
-            },
-          ),
-          if (_errorText != null) ...[
-            const SizedBox(height: 8),
-            _buildErrorText(isDark),
-          ],
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.tonalIcon(
-              onPressed: _handleAdd,
-              icon: const Icon(Icons.add_rounded, size: 16),
-              label: const Text('添加'),
-              style: FilledButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                foregroundColor: palette.textPrimary,
-                backgroundColor: isDark
-                    ? Color.alphaBlend(
-                        palette.accentPrimary.withValues(alpha: 0.18),
-                        palette.surfaceSecondary,
-                      )
-                    : null,
-              ),
-            ),
+          _buildFields(),
+          const SizedBox(height: 12),
+          TerminalAction(
+            primary: true,
+            onPressed: _handleAdd,
+            icon: const Icon(LucideIcons.plus, size: 18),
+            label: Text(LegacyTextLocalizer.isEnglish ? 'Add' : '添加'),
           ),
         ],
       ),
@@ -528,7 +380,9 @@ class _TerminalEnvironmentEditorContentState
               children: [
                 Expanded(
                   child: Text(
-                    '终端环境变量',
+                    LegacyTextLocalizer.isEnglish
+                        ? 'Terminal environment variables'
+                        : '终端环境变量',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       color: palette.textPrimary,
                       fontWeight: FontWeight.w600,
@@ -552,12 +406,18 @@ class _TerminalEnvironmentEditorContentState
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
                       child: Text(
-                        '还没有环境变量',
+                        LegacyTextLocalizer.isEnglish
+                            ? 'No environment variables'
+                            : '还没有环境变量',
                         style: TextStyle(color: palette.textTertiary),
                       ),
                     )
                   else
-                    for (final item in _variables) _buildVariableRow(item),
+                    for (final (index, item) in _variables.indexed) ...[
+                      if (index > 0)
+                        Divider(height: 1, color: palette.borderSubtle),
+                      _buildVariableRow(item),
+                    ],
                   if (!_isEditing) ...[
                     Divider(height: 16, color: palette.borderSubtle),
                     _buildAddForm(),

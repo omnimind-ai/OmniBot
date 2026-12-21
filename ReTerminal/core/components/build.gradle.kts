@@ -30,4 +30,7 @@ dependencies {
     implementation(libs.ui)
     implementation(libs.ui.graphics)
     implementation(libs.activity.compose)
+
+    testImplementation(libs.junit)
+    testImplementation("org.robolectric:robolectric:4.17")
 }

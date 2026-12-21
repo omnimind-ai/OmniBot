@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.appcompat.app.AppCompatDelegate
 import cn.com.omnimind.baselib.util.OmniLog
 import cn.com.omnimind.bot.BuildConfig
+import com.rk.terminal.TerminalGlass
 
 object StartupThemeResolver {
     private const val FLUTTER_SHARED_PREFS_NAME = "FlutterSharedPreferences"
@@ -66,6 +67,15 @@ object StartupThemeResolver {
 
     fun applyApplicationNightMode(context: Context, rawMode: String?) {
         applyApplicationNightMode(context, StartupThemeMode.fromStorageValue(rawMode))
+    }
+
+    fun readTerminalGlass(context: Context): TerminalGlass {
+        val prefs = context.applicationContext.getSharedPreferences(FLUTTER_SHARED_PREFS_NAME, Context.MODE_PRIVATE)
+        return when {
+            !prefs.getBoolean("flutter.liquid_glass_enabled", true) -> TerminalGlass.OFF
+            prefs.getString("flutter.liquid_glass_quality", null) == "standard" -> TerminalGlass.STANDARD
+            else -> TerminalGlass.ULTRA
+        }
     }
 
     fun readStoredThemeMode(context: Context): StartupThemeMode {

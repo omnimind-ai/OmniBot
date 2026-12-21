@@ -10,8 +10,12 @@ import 'package:ui/l10n/legacy_text_localizer.dart';
 import 'package:ui/services/omnibot_resource_service.dart';
 import 'package:ui/services/special_permission.dart';
 import 'package:ui/theme/app_theme.dart';
+import 'package:ui/widgets/flclash/elastic_press.dart';
+import 'package:ui/widgets/flclash/liquid_glass.dart';
 import 'package:ui/widgets/flclash/page_activity.dart';
+import 'package:ui/widgets/omni_glass.dart';
 import 'package:ui/widgets/omni_segmented_slider.dart';
+import 'package:ui/widgets/settings_ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +36,7 @@ void main() {
   late bool retryInitCalled;
   late Future<Map<String, dynamic>> Function() readInventory;
   late String nativeDistribution;
+  late List<Map<Object?, Object?>> openedTerminals;
   late Map<String, dynamic> initSnapshot;
   FlClashPageActivityController? pageActivity;
 
@@ -54,6 +59,7 @@ void main() {
     pageActivity = null;
     readInventory = () async => {'packages': <String, dynamic>{}};
     nativeDistribution = 'alpine';
+    openedTerminals = [];
     initSnapshot = {};
 
     final messenger =
@@ -64,6 +70,11 @@ void main() {
     );
     messenger.setMockMethodCallHandler(terminalChannel, (call) async {
       switch (call.method) {
+        case 'openNativeTerminal':
+          openedTerminals.add(
+            Map<Object?, Object?>.from(call.arguments as Map),
+          );
+          return null;
         case 'getEmbeddedTerminalDistribution':
           return nativeDistribution;
         case 'getEmbeddedTerminalInitSnapshot':
@@ -110,7 +121,10 @@ void main() {
     await workspaceDirectory.delete(recursive: true);
   });
 
-  Widget buildTestApp({Locale locale = const Locale('zh')}) {
+  Widget buildTestApp({
+    Locale locale = const Locale('zh'),
+    bool glass = false,
+  }) {
     Widget page = const TermuxSettingPage();
     final activity = pageActivity;
     if (activity != null) {
@@ -124,6 +138,10 @@ void main() {
     return MaterialApp(
       locale: locale,
       theme: AppTheme.lightTheme,
+      builder: (context, child) => LiquidGlassScope(
+        enabled: glass,
+        child: LiquidGlassHost(enabled: glass, child: child!),
+      ),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: page,
@@ -133,13 +151,15 @@ void main() {
   Future<void> pumpTestPage(
     WidgetTester tester, {
     Locale locale = const Locale('zh'),
+    bool glass = false,
+    Size size = const Size(800, 1600),
   }) async {
     tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.physicalSize = size;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
 
-    await tester.pumpWidget(buildTestApp(locale: locale));
+    await tester.pumpWidget(buildTestApp(locale: locale, glass: glass));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
   }
@@ -156,6 +176,103 @@ void main() {
       (_) {},
     );
     await tester.pump();
+  }
+
+  Future<void> finishSheetTransition(WidgetTester tester) async {
+    // Workspace discovery can keep its progress indicator running under the sheet.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+  }
+
+  for (final glass in [false, true]) {
+    testWidgets('终端卡片与配置按钮遵循玻璃开关，仅安装勾选的缺失组件（玻璃 $glass）', (tester) async {
+      readInventory = () async => {
+        'packages': {
+          'nodejs': {'ready': false},
+          'npm': {'ready': false},
+          'git': {'ready': true, 'version': '2.50'},
+        },
+      };
+      await pumpTestPage(tester, glass: glass);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(TermuxSettingPage)),
+      )!;
+      final package = find.text('nodejs');
+      final group = find.ancestor(
+        of: package,
+        matching: find.byType(OmniGlassCard),
+      );
+      expect(group, findsOneWidget);
+      expect(
+        find.descendant(of: group, matching: find.byType(LiquidGlass)),
+        glass ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(package);
+      await tester.pump();
+
+      final action = find.text(l10n.alpineStartConfig(1));
+      await tester.scrollUntilVisible(action, 300);
+      await tester.pump();
+      final pane = find.ancestor(
+        of: action,
+        matching: find.byType(LiquidGlass),
+      );
+      expect(pane, glass ? findsOneWidget : findsNothing);
+      expect(
+        find.ancestor(of: action, matching: find.byType(FlClashElasticPress)),
+        glass ? findsOneWidget : findsNothing,
+      );
+      final press = await tester.startGesture(tester.getCenter(action));
+      await tester.pump(const Duration(milliseconds: 150));
+      if (glass) expect(tester.widget<LiquidGlass>(pane).pressed, isTrue);
+      expect(openedTerminals, isEmpty);
+      await press.up();
+      await tester.pump();
+      expect(openedTerminals.single, {
+        'openSetup': true,
+        'setupPackageIds': ['npm'],
+      });
+    });
+
+    testWidgets('启动任务弹层整行切换，打开终端不携带安装项（玻璃 $glass）', (tester) async {
+      await pumpTestPage(tester, glass: glass, size: const Size(390, 844));
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(TermuxSettingPage)),
+      )!;
+      final add = find.text(l10n.alpineAddTask);
+      await tester.scrollUntilVisible(add, 300);
+      await tester.pump();
+      await tester.tap(find.text(l10n.alpineOpenTerminal));
+      await tester.pump();
+      expect(openedTerminals.single, {
+        'openSetup': false,
+        'setupPackageIds': isEmpty,
+      });
+
+      await tester.tap(add);
+      await finishSheetTransition(tester);
+      expect(find.byType(OmniGlassPanel), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('创建'),
+          matching: find.byType(FlClashElasticPress),
+        ),
+        glass ? findsOneWidget : findsNothing,
+      );
+      final toggle = find.byType(OmniSettingsSwitch);
+      expect(tester.widget<OmniSettingsSwitch>(toggle).value, isTrue);
+      await tester.tap(find.text(l10n.alpineBootAutoStart));
+      await tester.pump();
+      expect(tester.widget<OmniSettingsSwitch>(toggle).value, isFalse);
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(tester.widget<OmniSettingsSwitch>(toggle).value, isTrue);
+      await tester.tap(find.text('取消'));
+      await finishSheetTransition(tester);
+      expect(find.byType(OmniGlassPanel), findsNothing);
+      expect(openedTerminals, hasLength(1));
+    });
   }
 
   testWidgets('全局重试仅在原生切换完成后更新当前发行版', (tester) async {

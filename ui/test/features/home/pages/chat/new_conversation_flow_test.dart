@@ -27,6 +27,11 @@ import 'package:ui/services/storage_service.dart';
 import 'package:ui/services/embedded_terminal_preparation_service.dart';
 import 'package:ui/services/assists_core_service.dart';
 import 'package:ui/theme/app_theme.dart';
+import 'package:ui/features/home/pages/termux_setting/terminal_action.dart';
+import 'package:ui/services/chat_terminal_environment_service.dart';
+import 'package:ui/widgets/flclash/liquid_glass.dart';
+import 'package:ui/widgets/omni_circle_button.dart';
+import 'package:ui/widgets/omni_glass.dart';
 
 class _DraftFilePicker extends FilePickerPlatform {
   List<PlatformFile> nextFiles = [];
@@ -455,6 +460,7 @@ void main() {
     ConversationThreadTarget? target, {
     bool tour = false,
     bool settle = true,
+    bool glass = false,
     Size size = const Size(390, 844),
     GlobalKey<NavigatorState>? navigatorKey,
   }) async {
@@ -467,6 +473,12 @@ void main() {
         child: MaterialApp(
           navigatorKey: navigatorKey,
           theme: AppTheme.lightTheme,
+          builder: glass
+              ? (context, child) => LiquidGlassScope(
+                  enabled: true,
+                  child: LiquidGlassHost(enabled: true, child: child!),
+                )
+              : null,
           locale: const Locale('zh'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -598,6 +610,101 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  }
+
+  for (final glass in [false, true]) {
+    testWidgets(
+      'terminal environment editor preserves the chat draft (glass=$glass)',
+      (tester) async {
+        await pumpChat(
+          tester,
+          const ConversationThreadTarget.newConversation(
+            agentId: 'xiaowan-acp',
+          ),
+          glass: glass,
+        );
+        composer(tester).controller.text = '保留草稿';
+        await tester.tap(
+          find.byKey(const ValueKey('chat-app-bar-more-button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('环境变量'));
+        await tester.pumpAndSettle();
+        final sheet = find.byType(OmniGlassCardBody);
+        final fields = find.descendant(
+          of: sheet,
+          matching: find.byType(TextField),
+        );
+        final add = find.descendant(
+          of: sheet,
+          matching: find.byType(TerminalAction),
+        );
+        expect(sheet, findsOneWidget);
+        expect(
+          find.descendant(of: add, matching: find.byType(LiquidGlass)),
+          glass ? findsOneWidget : findsNothing,
+        );
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        expect(find.text('变量名不能为空'), findsOneWidget);
+        await tester.enterText(fields.first, 'EDITOR');
+        await tester.testTextInput.receiveAction(TextInputAction.next);
+        await tester.pumpAndSettle();
+        expect(ChatTerminalEnvironmentService.loadVariables(), isEmpty);
+        expect(find.text('变量名不能为空'), findsNothing);
+        final valueInput = find.descendant(
+          of: fields.last,
+          matching: find.byType(EditableText),
+        );
+        expect(
+          tester.widget<EditableText>(valueInput).focusNode.hasFocus,
+          isTrue,
+        );
+        await tester.enterText(fields.last, 'vim');
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        expect(
+          ChatTerminalEnvironmentService.loadVariables().single.value,
+          'vim',
+        );
+        final controls = find.descendant(
+          of: sheet,
+          matching: find.byType(OmniCircleButton),
+        );
+        expect(controls, findsNWidgets(2));
+        expect(tester.getSize(controls.first).width, greaterThanOrEqualTo(44));
+        await tester.tap(find.byTooltip('编辑'));
+        await tester.pumpAndSettle();
+        await tester.enterText(fields.last, 'nano');
+        await tester.tap(find.byTooltip('取消'));
+        await tester.pumpAndSettle();
+        expect(
+          ChatTerminalEnvironmentService.loadVariables().single.value,
+          'vim',
+        );
+        await tester.tap(find.byTooltip('编辑'));
+        await tester.pumpAndSettle();
+        await tester.enterText(fields.last, 'nano');
+        await tester.tap(find.byTooltip('保存'));
+        await tester.pumpAndSettle();
+        expect(
+          ChatTerminalEnvironmentService.loadVariables().single.value,
+          'nano',
+        );
+        await tester.tap(find.byTooltip('删除'));
+        await tester.pumpAndSettle();
+        expect(ChatTerminalEnvironmentService.loadVariables(), isEmpty);
+        await tester.tapAt(const Offset(16, 60));
+        await tester.pumpAndSettle();
+        expect(sheet, findsNothing);
+        expect(composer(tester).controller.text, '保留草稿');
+        expect(
+          agentCalls.where((call) => call.method == 'session/prompt'),
+          isEmpty,
+        );
+        await disposeChat(tester);
+      },
+    );
   }
 
   for (final installation in <String, Map<String, Object?>>{

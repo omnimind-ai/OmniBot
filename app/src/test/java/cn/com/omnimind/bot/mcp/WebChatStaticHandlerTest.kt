@@ -11,6 +11,7 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -18,6 +19,9 @@ import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,12 +106,21 @@ class WebChatStaticHandlerTest {
     fun servesVerifiedZipWithCorrectTypesWithoutInterceptingApiCalls() = runBlocking {
         val scope = this
         val zip = webZip("assets/a b.png" to "png")
+        val partialSize = zip.size / 2
         var downloads = 0
+        val paused = CountDownLatch(1)
         val release = CountDownLatch(1)
         val store = WebChatBundleStore(temp.root, { zip.descriptor() }, { ApkDownloadSource.WORKER }, { error("asset") }, {
             downloads++
-            check(release.await(5, TimeUnit.SECONDS))
-            zip.inputStream()
+            object : ByteArrayInputStream(zip) {
+                override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
+                    if (pos == partialSize) {
+                        paused.countDown()
+                        check(release.await(10, TimeUnit.SECONDS))
+                    }
+                    return super.read(bytes, offset, if (pos == 0) minOf(partialSize, length) else length)
+                }
+            }
         })
         val server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
             routing {
@@ -119,13 +132,32 @@ class WebChatStaticHandlerTest {
             val host = "http://127.0.0.1:${server.engine.resolvedConnectors().single().port}/webchat/"
             assertEquals(404, get(host + "api/unknown").code)
             assertEquals(404, get(host + "missing.js").code)
+            fun progress() = get(host + "progress").let {
+                assertEquals(200, it.code)
+                assertTrue(it.type.startsWith("application/json"))
+                assertEquals("no-store", it.cacheControl)
+                Json.parseToJsonElement(it.body).jsonObject
+            }
+            assertEquals("idle", progress().getValue("phase").jsonPrimitive.content)
             assertEquals(0, downloads)
-            val preparing = get(host)
-            assertEquals(503, preparing.code)
-            assertTrue(preparing.body.contains("正在准备"))
+            store.prepare(scope)
+            assertTrue(paused.await(5, TimeUnit.SECONDS))
+            val download = get(host)
+            assertEquals(503, download.code)
+            assertTrue(download.body.contains("正在下载 WebUI"))
+            assertTrue(download.body.contains("aria-valuenow=\"${partialSize * 100 / zip.size}\""))
+            assertTrue(download.body.contains("/webchat/progress"))
+            assertFalse(download.body.contains("http-equiv=\"refresh\""))
+            val snapshot = progress()
+            assertEquals(setOf("phase", "downloadedBytes", "totalBytes", "available"), snapshot.keys)
+            assertEquals("downloading", snapshot.getValue("phase").jsonPrimitive.content)
+            assertEquals(partialSize.toString(), snapshot["downloadedBytes"].toString())
+            assertEquals(zip.size.toString(), snapshot["totalBytes"].toString())
+            assertEquals("false", snapshot["available"].toString())
             assertEquals(401, get(host + "api/bootstrap").code)
             release.countDown()
             store.prepare(scope).join()
+            assertEquals("ready", progress().getValue("phase").jsonPrimitive.content)
             val index = get(host)
             assertEquals("home", index.body)
             assertEquals("home", get(host + "history/1").body)
@@ -165,6 +197,7 @@ class WebChatStaticHandlerTest {
             assertTrue(error.body.contains("重试下载"))
             assertTrue(error.body.contains("安装包下载源"))
             assertFalse(error.body.contains("http-equiv=\"refresh\""))
+            assertTrue(get(host + "progress").body.contains("\"failed\""))
             assertEquals(401, get(host + "retry", method = "POST").code)
             assertEquals(1, downloads)
         } finally {
@@ -172,7 +205,9 @@ class WebChatStaticHandlerTest {
         }
     }
 
-    private data class Result(val code: Int, val body: String, val type: String, val tag: String?)
+    private data class Result(
+        val code: Int, val body: String, val type: String, val tag: String?, val cacheControl: String?,
+    )
 
     private fun get(url: String, tag: String? = null, method: String = "GET"): Result {
         val call = URI(url).toURL().openConnection() as HttpURLConnection
@@ -183,7 +218,10 @@ class WebChatStaticHandlerTest {
             val code = call.responseCode
             val response = if (code >= 400) call.errorStream else call.inputStream
             val text = response?.bufferedReader()?.use { it.readText() }.orEmpty()
-            return Result(code, text, call.contentType.orEmpty(), call.getHeaderField("ETag"))
+            return Result(
+                code, text, call.contentType.orEmpty(),
+                call.getHeaderField("ETag"), call.getHeaderField("Cache-Control"),
+            )
         } finally {
             call.disconnect()
         }

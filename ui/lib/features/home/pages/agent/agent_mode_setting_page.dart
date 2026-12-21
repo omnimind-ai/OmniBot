@@ -54,7 +54,7 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
   bool _checkingUpdates = false;
   bool _upgradingAll = false;
   String? _error;
-  String? _busyAgentId;
+  final _checkingAgentIds = <String>{};
   String? _busyPluginActionKey;
   List<OmniPluginActionItem> _pluginActions = const <OmniPluginActionItem>[];
   Map<String, AgentWebStatus> _webActionStatuses =
@@ -296,13 +296,7 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
 
   List<AcpAgentProfile> get _updatableAgents =>
       (_catalog?.agents ?? const <AcpAgentProfile>[])
-          .where(
-            (agent) =>
-                agent.enabled &&
-                agent.managedAdapter &&
-                agent.installed != false &&
-                agent.packageVersion?.updateAvailable == true,
-          )
+          .where((agent) => agent.enabled && _hasUpdate(agent))
           .toList(growable: false);
 
   Future<void> _upgradeAll() async {
@@ -369,17 +363,30 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
         : null;
   }
 
-  bool _isUninstalledAgent(AcpAgentProfile agent) =>
-      agent.status == 'missing' ||
-      (agent.managedAdapter &&
-          agent.installed == false &&
-          agent.status != 'online');
+  // A cached package version can establish presence when the catalog has no
+  // installation result. It cannot override a missing launcher or prove readiness.
+  bool? _installationStatus(AcpAgentProfile agent) {
+    if (agent.status == 'missing' ||
+        (agent.installed == false && agent.status != 'online')) {
+      return false;
+    }
+    if (agent.installed == true ||
+        agent.packageVersion?.installedVersion != null) {
+      return true;
+    }
+    return null;
+  }
+
+  bool _hasUpdate(AcpAgentProfile agent) =>
+      agent.managedAdapter &&
+      _installationStatus(agent) == true &&
+      agent.packageVersion?.updateAvailable == true;
 
   bool _isOptionalThirdParty(AcpAgentProfile agent) =>
       agent.builtIn &&
       agent.managedAdapter &&
       !_packageOperations.containsKey(agent.id) &&
-      _isUninstalledAgent(agent);
+      _installationStatus(agent) == false;
 
   List<AcpAgentProfile> get _visibleAgents {
     final normalizedQuery = _query.trim().toLowerCase();
@@ -396,7 +403,7 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
   }
 
   Future<void> _test(AcpAgentProfile agent) async {
-    if (_busyAgentId == agent.id ||
+    if (_checkingAgentIds.contains(agent.id) ||
         _packageOperations.containsKey(agent.id) ||
         !agent.enabled) {
       return;
@@ -407,18 +414,14 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
   void _prepare(AcpAgentProfile agent) {
     if (_packageOperations.containsKey(agent.id) || !agent.enabled) return;
     unawaited(
-      _runAgentAction(
-        agent,
-        prepare: true,
-        upgrade: agent.packageVersion?.updateAvailable == true,
-      ),
+      _runAgentAction(agent, prepare: true, upgrade: _hasUpdate(agent)),
     );
   }
 
   Future<void> _uninstall(AcpAgentProfile agent) async {
     if (!agent.uninstallable ||
         _packageOperations.containsKey(agent.id) ||
-        _busyAgentId == agent.id) {
+        _checkingAgentIds.contains(agent.id)) {
       return;
     }
     final distributionId = _catalog?.distributionId;
@@ -541,7 +544,9 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     required bool prepare,
     bool upgrade = false,
   }) async {
-    if (!prepare) setState(() => _busyAgentId = agent.id);
+    if (!prepare) setState(() => _checkingAgentIds.add(agent.id));
+    String title;
+    String message;
     try {
       final result = prepare
           ? await AgentRuntimeService.prepareAgentInBackground(
@@ -564,7 +569,7 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
           result['agent'] is Map &&
           (result['agent'] as Map)['installed'] == true;
       final initializationFailed = prepare && !ok && installed;
-      final title = upgrade
+      title = upgrade
           ? (ok
                 ? _text('助手升级成功', 'Assistant updated')
                 : verifiedUpgrade
@@ -585,40 +590,33 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
           : (ok
                 ? _text('助手检查通过', 'Assistant is ready')
                 : _text('助手暂时无法启动', 'Assistant could not start'));
-      await _showActionResult(
-        agent,
-        title,
-        upgrade && ok
-            ? _text(
-                '已安装 ${version!.installedVersion}。已运行的助手将在下次启动时使用新版本。',
-                'Installed ${version.installedVersion}. Running assistants will use it on their next launch.',
-              )
-            : upgrade && result['ok'] == true && !verifiedUpgrade
-            ? _text(
-                '尚未检测到目标版本，请检查网络后重试。',
-                'The target version was not detected. Check your connection and try again.',
-              )
-            : ok
-            ? _text('助手已准备好，可以开始对话。', 'The assistant is ready to chat.')
-            : _actionError(
-                result['error'],
-                installation: prepare && !installed,
-              ),
-      );
+      message = upgrade && ok
+          ? _text(
+              '已安装 ${version!.installedVersion}。已运行的助手将在下次启动时使用新版本。',
+              'Installed ${version.installedVersion}. Running assistants will use it on their next launch.',
+            )
+          : upgrade && result['ok'] == true && !verifiedUpgrade
+          ? _text(
+              '尚未检测到目标版本，请检查网络后重试。',
+              'The target version was not detected. Check your connection and try again.',
+            )
+          : ok
+          ? _text('助手已准备好，可以开始对话。', 'The assistant is ready to chat.')
+          : _actionError(result['error'], installation: prepare && !installed);
     } catch (error) {
       if (!mounted) return;
-      await _showActionResult(
-        agent,
-        upgrade
-            ? _text('升级未完成', 'Update incomplete')
-            : prepare
-            ? _text('安装未完成', 'Installation did not finish')
-            : _text('助手暂时无法启动', 'Assistant could not start'),
-        _actionError(error, installation: prepare),
-      );
+      title = upgrade
+          ? _text('升级未完成', 'Update incomplete')
+          : prepare
+          ? _text('安装未完成', 'Installation did not finish')
+          : _text('助手暂时无法启动', 'Assistant could not start');
+      message = _actionError(error, installation: prepare);
     } finally {
-      if (!prepare && mounted) setState(() => _busyAgentId = null);
+      if (!prepare && mounted) {
+        setState(() => _checkingAgentIds.remove(agent.id));
+      }
     }
+    await _showActionResult(agent, title, message);
   }
 
   Future<void> _showActionResult(
@@ -1105,44 +1103,98 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     }
   }
 
+  OmniStatusTag _agentStatusTag(AcpAgentProfile agent) {
+    OmniStatusTag tag(OmniStatusTone tone, String zh, String en) =>
+        OmniStatusTag(label: _text(zh, en), tone: tone);
+
+    final operation = _packageOperations[agent.id];
+    if (operation != null) {
+      final queued = AgentRuntimeService.queuedAgentIds.contains(agent.id);
+      if (operation == AgentPackageOperation.uninstall) {
+        return queued
+            ? tag(OmniStatusTone.info, '等待卸载', 'Queued for uninstall')
+            : tag(OmniStatusTone.info, '卸载中', 'Uninstalling');
+      }
+      if (_hasUpdate(agent)) {
+        return queued
+            ? tag(OmniStatusTone.info, '等待升级', 'Update queued')
+            : tag(OmniStatusTone.info, '升级中', 'Updating');
+      }
+      return queued
+          ? tag(OmniStatusTone.info, '等待安装', 'Install queued')
+          : tag(OmniStatusTone.info, '安装中', 'Installing');
+    }
+    if (!agent.enabled) {
+      return tag(OmniStatusTone.neutral, '已停用', 'Disabled');
+    }
+    if (_checkingAgentIds.contains(agent.id)) {
+      return tag(OmniStatusTone.info, '检测中', 'Checking');
+    }
+    if (agent.status == 'online') {
+      return tag(OmniStatusTone.success, '可用', 'Available');
+    }
+    final installed = _installationStatus(agent);
+    if (installed == false) {
+      return agent.managedAdapter
+          ? tag(OmniStatusTone.neutral, '未安装', 'Not installed')
+          : tag(OmniStatusTone.warning, '未找到启动命令', 'Command not found');
+    }
+    if (agent.status == 'offline') {
+      return tag(OmniStatusTone.error, '启动失败', 'Could not start');
+    }
+    if (agent.lastCheckError != null) {
+      return tag(OmniStatusTone.warning, '检测失败', 'Check failed');
+    }
+    if (agent.status != 'unchecked') {
+      return tag(OmniStatusTone.neutral, '状态未知', 'Unknown status');
+    }
+    if (agent.id == 'na-cloud') {
+      return tag(OmniStatusTone.warning, '连接待检测', 'Connection not checked');
+    }
+    if (agent.id == 'xiaowan-acp') {
+      return tag(OmniStatusTone.warning, '内置 · 待检测', 'Built-in · Untested');
+    }
+    if (installed == true) {
+      return tag(OmniStatusTone.warning, '已安装 · 待验证', 'Installed · Untested');
+    }
+    if (agent.lastCheckAt != null ||
+        agent.packageVersion?.error == 'local_probe_failed') {
+      return tag(OmniStatusTone.warning, '检测无结果', 'Check inconclusive');
+    }
+    return agent.managedAdapter
+        ? tag(OmniStatusTone.warning, '安装状态待检测', 'Install not checked')
+        : tag(OmniStatusTone.warning, '启动命令待检测', 'Command not checked');
+  }
+
   Widget _buildAgentTile(
     AcpAgentProfile agent, {
     required bool first,
     required bool last,
   }) {
     final palette = context.omniPalette;
-    final isUninstalled = _isUninstalledAgent(agent);
-    final status = _statusPresentation(
-      agent.status,
-      _english,
-      palette.textTertiary,
-    );
-    final statusColor = agent.enabled ? status.color : palette.textTertiary;
+    final installed = _installationStatus(agent);
+    final isUninstalled = installed == false;
     // Uninstalled optional agents are a normal neutral state, never an error.
     final hasError =
+        agent.enabled &&
         !isUninstalled &&
-        (agent.lastCheckError ?? '').isNotEmpty &&
+        agent.lastCheckError != null &&
         agent.status != 'online';
     final canTest =
         agent.enabled && (agent.status != 'missing' || agent.managedAdapter);
-    final operation = _packageOperations[agent.id];
-    final changingPackage = operation != null;
-    final queued = AgentRuntimeService.queuedAgentIds.contains(agent.id);
-    final busy = agent.id == _busyAgentId || changingPackage;
-    final isInstalled =
-        agent.installed == true ||
-        agent.packageVersion?.installedVersion != null;
+    final busy =
+        _checkingAgentIds.contains(agent.id) ||
+        _packageOperations.containsKey(agent.id);
     final canUninstall =
         agent.builtIn &&
         agent.managedAdapter &&
         agent.uninstallable &&
-        isInstalled;
-    final updateAvailable =
-        agent.managedAdapter && agent.packageVersion?.updateAvailable == true;
+        installed == true;
+    final updateAvailable = _hasUpdate(agent);
     final testLabel = agent.managedAdapter
         ? updateAvailable
               ? _text('升级', 'Update')
-              : isInstalled
+              : installed == true
               ? _text('重新安装', 'Reinstall')
               : _text('安装', 'Install')
         : _text('重新检测', 'Check again');
@@ -1154,7 +1206,7 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
             updateAvailable ||
             agent.status == 'offline' ||
             agent.packageVersion?.error != null ||
-            (hasError && agent.status != 'online'));
+            hasError);
     // Tuck low-frequency maintenance ("Reinstall" / "Check again" / "Uninstall")
     // into a quiet overflow menu instead of cluttering the primary list.
     // Built-in core assistants (Xiaowan / Na) stay free of overflow buttons
@@ -1171,6 +1223,19 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
     final showChevron =
         !isUninstalled &&
         (agent.id == 'na-cloud' || agent.configurationAvailable);
+    final versionError = !isUninstalled && agent.packageVersion?.error != null;
+    final showVersion =
+        !busy && (isUninstalled || updateAvailable || versionError);
+    String? errorText;
+    if (hasError && !busy) {
+      errorText = agent.status == 'offline'
+          ? _actionError(agent.lastCheckError)
+          : formatAgentRuntimeErrorForUser(
+              agent.lastCheckError,
+              english: _english,
+              fallback: '',
+            );
+    }
     Widget buildTile(VoidCallback? onTap) => _AgentContactTile(
       tileKey: Key('agent-config-${agent.id}'),
       leading: AgentBrandIcon(
@@ -1179,38 +1244,13 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
         fallbackColor: palette.accentPrimary,
       ),
       title: agent.name,
-      statusColor: changingPackage
-          ? const Color(0xFFE3A52B)
-          : isUninstalled
-          ? null
-          : statusColor,
-      statusLabel: changingPackage
-          ? operation == AgentPackageOperation.uninstall
-                ? queued
-                      ? _text('等待卸载', 'Queued for uninstall')
-                      : _text('卸载中', 'Uninstalling')
-                : queued
-                ? _text('等待安装 / 升级', 'Queued')
-                : _text('后台安装 / 升级中', 'Installing / updating')
-          : !agent.enabled
-          ? _text('已停用', 'Disabled')
-          : status.label,
+      statusTag: _agentStatusTag(agent),
       subtitle: !agent.builtIn && agent.description.isNotEmpty
           ? agent.description
           : null,
-      detailText:
-          !isUninstalled &&
-              (agent.packageVersion?.updateAvailable == true ||
-                  agent.packageVersion?.error != null)
-          ? _versionSummary(agent)
-          : null,
-      detailIsError: agent.packageVersion?.error != null,
-      errorText: hasError && !changingPackage
-          ? _actionError(
-              agent.lastCheckError,
-              installation: agent.installed == false,
-            )
-          : null,
+      detailText: showVersion ? _versionSummary(agent) : null,
+      detailIsError: versionError,
+      errorText: errorText,
       primaryPillLabel: showInlinePrimaryPill ? testLabel : null,
       primaryPillKey: showInlinePrimaryPill
           ? Key('agent-check-${agent.id}')
@@ -1255,11 +1295,14 @@ class _AgentModeSettingPageState extends State<AgentModeSettingPage>
   }
 
   String? _versionSummary(AcpAgentProfile agent) {
-    if (!agent.managedAdapter ||
-        (agent.status == 'missing' && agent.installed == false)) {
-      return null;
-    }
+    if (!agent.managedAdapter) return null;
     final version = agent.packageVersion;
+    if (_installationStatus(agent) == false) {
+      final target = version?.targetVersion;
+      return agent.enabled && target != null
+          ? _text('可安装版本 $target', 'Version $target available')
+          : null;
+    }
     if (version == null) return _text('版本未检测', 'Version not checked');
     final current = version.installedVersion;
     final prefix = current == null ? '' : '$current · ';
@@ -1610,17 +1653,15 @@ class _AddCustomAgentDialogState extends State<_AddCustomAgentDialog> {
   }
 }
 
-/// The contact identity follows the settings group's spacing and typography.
-/// Rows stay single-line and quiet: optional installs show a soft inline pill,
-/// while reinstall/uninstall live inside the overflow menu and detail screen.
+/// Keep the status beside the name when it fits. Give long labels and
+/// maintenance actions their own space on compact layouts.
 class _AgentContactTile extends StatelessWidget {
   const _AgentContactTile({
     required this.leading,
     required this.title,
+    required this.statusTag,
     required this.onTap,
     this.tileKey,
-    this.statusColor,
-    this.statusLabel,
     this.subtitle,
     this.errorText,
     this.detailText,
@@ -1639,10 +1680,9 @@ class _AgentContactTile extends StatelessWidget {
 
   final Widget leading;
   final String title;
+  final OmniStatusTag statusTag;
   final VoidCallback? onTap;
   final Key? tileKey;
-  final Color? statusColor;
-  final String? statusLabel;
   final String? subtitle;
   final String? errorText;
   final String? detailText;
@@ -1706,11 +1746,14 @@ class _AgentContactTile extends StatelessWidget {
         onTap: onTap,
         child: LayoutBuilder(
           builder: (context, constraints) {
+            final largeText = MediaQuery.textScalerOf(context).scale(15) >= 18;
+            final twoActions = showMore && navigationLabel != null;
             final compactWidth =
-                constraints.maxWidth < 300 ||
-                (constraints.maxWidth < 380 &&
-                    MediaQuery.textScalerOf(context).scale(15) >= 18);
+                constraints.maxWidth < (twoActions ? 340 : 300) ||
+                (constraints.maxWidth < 380 && largeText);
             final inlinePill = showPrimaryPill && !compactWidth;
+            final statusBelow =
+                largeText && compactWidth && (twoActions || busy);
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               child: Column(
@@ -1726,8 +1769,10 @@ class _AgentContactTile extends StatelessWidget {
                       ),
                       const SizedBox(width: 14),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
                               title,
@@ -1740,36 +1785,7 @@ class _AgentContactTile extends StatelessWidget {
                                 height: 1.35,
                               ),
                             ),
-                            if (statusLabel != null) ...[
-                              const SizedBox(height: 3),
-                              Row(
-                                children: [
-                                  if (statusColor != null) ...[
-                                    Container(
-                                      width: 6,
-                                      height: 6,
-                                      decoration: BoxDecoration(
-                                        color: statusColor,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  Expanded(
-                                    child: Text(
-                                      statusLabel!,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        height: 1.4,
-                                        color: statusColor == null
-                                            ? palette.textTertiary
-                                            : palette.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
+                            if (!statusBelow) statusTag,
                           ],
                         ),
                       ),
@@ -1781,12 +1797,13 @@ class _AgentContactTile extends StatelessWidget {
                         ),
                       ] else ...[
                         if (inlinePill) ...[
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                           _pillButton(
                             context,
                             key: primaryPillKey,
                             label: primaryPillLabel!,
                             emphasized: primaryPillEmphasized,
+                            compact: twoActions,
                             onPressed: onPrimaryPill,
                           ),
                         ],
@@ -1821,15 +1838,22 @@ class _AgentContactTile extends StatelessWidget {
                         ),
                     ],
                   ),
-                  if (details.isNotEmpty || (showPrimaryPill && !inlinePill))
+                  if (statusBelow ||
+                      details.isNotEmpty ||
+                      (showPrimaryPill && !inlinePill))
                     Padding(
                       padding: const EdgeInsets.only(left: 58, top: 6),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (statusBelow) ...[
+                            statusTag,
+                            if (details.isNotEmpty) const SizedBox(height: 6),
+                          ],
                           ...details,
                           if (showPrimaryPill && !inlinePill) ...[
-                            if (details.isNotEmpty) const SizedBox(height: 8),
+                            if (statusBelow || details.isNotEmpty)
+                              const SizedBox(height: 8),
                             _pillButton(
                               context,
                               key: primaryPillKey,
@@ -1855,6 +1879,7 @@ class _AgentContactTile extends StatelessWidget {
     required String label,
     required Key? key,
     required bool emphasized,
+    bool compact = false,
     required VoidCallback? onPressed,
   }) {
     final palette = context.omniPalette;
@@ -1871,7 +1896,10 @@ class _AgentContactTile extends StatelessWidget {
         backgroundColor: background,
         foregroundColor: foreground,
         minimumSize: const Size(56, 32),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 14,
+          vertical: 6,
+        ),
         shape: const StadiumBorder(),
         tapTargetSize: MaterialTapTargetSize.padded,
         visualDensity: VisualDensity.compact,
@@ -1911,26 +1939,4 @@ Map<String, String> _parseEnvironment(String source) {
     environment[key] = line.substring(separator + 1);
   }
   return environment;
-}
-
-({String label, Color color}) _statusPresentation(
-  String status,
-  bool english,
-  Color inactiveColor,
-) {
-  return switch (status) {
-    'online' => (
-      label: english ? 'Available' : '可用',
-      color: const Color(0xFF2EAF67),
-    ),
-    'missing' => (
-      label: english ? 'Not installed' : '未安装',
-      color: inactiveColor,
-    ),
-    'offline' => (
-      label: english ? 'Could not start' : '启动失败',
-      color: const Color(0xFFE05252),
-    ),
-    _ => (label: english ? 'Unchecked' : '未检测', color: const Color(0xFFE3A52B)),
-  };
 }

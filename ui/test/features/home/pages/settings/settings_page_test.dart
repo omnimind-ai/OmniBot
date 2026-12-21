@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -142,6 +143,254 @@ void main() {
         findsNothing,
       );
     }
+  });
+
+  Future<void> enableLocalService(
+    WidgetTester tester,
+    Future<Object?> Function(MethodCall) onServiceCall, {
+    bool dark = false,
+  }) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(mcpChannel, (call) async {
+          if (call.method == 'state' || call.method == 'setEnabled') {
+            final enabled = call.method == 'setEnabled';
+            return <String, Object?>{
+              'enabled': enabled,
+              'running': enabled,
+              'host': '192.168.1.2',
+              'port': 8765,
+              'token': 'test-token',
+            };
+          }
+          return onServiceCall(call);
+        });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
+        locale: const Locale('zh'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DefaultAssetBundle(
+          bundle: _SvgTestAssetBundle(),
+          child: const SettingsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('本机服务'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('本机服务'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('custom local token is saved, copied, and can be regenerated', (
+    tester,
+  ) async {
+    const custom = 'my.Token_2026-~+/==';
+    final changes = <MethodCall>[];
+    final saved = Completer<void>();
+    await enableLocalService(tester, (call) async {
+      if (call.method == 'webChatProgress') return {'phase': 'ready'};
+      changes.add(call);
+      if (call.method == 'setToken') await saved.future;
+      return {
+        'enabled': true,
+        'running': true,
+        'host': '192.168.1.2',
+        'port': 8765,
+        'token': call.method == 'setToken' ? custom : 'generated-token',
+      };
+    });
+    await tester.tap(find.text('本机服务'));
+    await tester.pumpAndSettle();
+    expect(find.text('test-token'), findsOneWidget);
+    await tester.tap(find.text('设置 Token'));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('local-service-token-input'));
+    final keyboardTop =
+        tester.view.physicalSize.height - tester.view.viewInsets.bottom;
+    expect(tester.getBottomLeft(field).dy, lessThan(keyboardTop));
+    expect(tester.getBottomLeft(find.text('保存')).dy, lessThan(keyboardTop));
+    expect(tester.widget<TextField>(field).obscureText, isTrue);
+    expect(find.text('test-token'), findsNothing);
+    await tester.enterText(field, '  $custom  ');
+    await tester.tap(find.byTooltip('显示 Token'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).obscureText, isFalse);
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+    expect(tester.widget<TextField>(field).enabled, isFalse);
+    expect(find.text('刷新 Token'), findsNothing);
+    expect(changes.single.method, 'setToken');
+    expect(changes.single.arguments, {'token': custom});
+    saved.complete();
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(find.text(custom), findsOneWidget);
+
+    String? copied;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = call.arguments['text'];
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.tap(find.text('复制 Token'));
+    await tester.pumpAndSettle();
+    expect(copied, custom);
+    await tester.tap(find.text('本机服务'));
+    await tester.pumpAndSettle();
+    expect(find.text(custom), findsOneWidget);
+    await tester.tap(find.text('刷新 Token'));
+    await tester.pumpAndSettle();
+    expect(changes.last.method, 'refreshToken');
+    expect(find.text('generated-token'), findsOneWidget);
+  });
+
+  testWidgets('invalid tokens, write failure and cancel keep the old token', (
+    tester,
+  ) async {
+    var writes = 0;
+    await enableLocalService(tester, (call) async {
+      if (call.method == 'webChatProgress') return {'phase': 'ready'};
+      writes++;
+      throw PlatformException(code: 'MCP_ERROR');
+    }, dark: true);
+    await tester.tap(find.text('本机服务'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设置 Token'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('local-service-token-input'));
+    for (final invalid in ['   ', 'Bearer abc', 'a=b']) {
+      await tester.enterText(field, invalid);
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).decoration!.errorText, isNotNull);
+    }
+    expect(writes, 0);
+    await tester.enterText(field, 'custom-test-token');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(writes, 1);
+    expect(find.text('设置失败'), findsOneWidget);
+    expect(find.text('custom-test-token'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(find.text('test-token'), findsOneWidget);
+    expect(writes, 1);
+  });
+
+  testWidgets('first download opens the existing sheet and tracks real bytes', (
+    tester,
+  ) async {
+    var phase = 'downloading';
+    var received = 2;
+    var reads = 0;
+    await enableLocalService(tester, (call) async {
+      expect(call.method, 'webChatProgress');
+      reads++;
+      return {
+        'phase': phase,
+        'downloadedBytes': received * 1024 * 1024,
+        'totalBytes': 8 * 1024 * 1024,
+        'available': phase == 'ready',
+      };
+    });
+    final sheet = find.byKey(const ValueKey('local-service-sheet'));
+    expect(sheet, findsOneWidget);
+    expect(find.text('正在下载 WebUI'), findsOneWidget);
+    expect(find.text('25%'), findsOneWidget);
+    expect(find.text('2.00 / 8.00 MiB'), findsOneWidget);
+    expect(find.text('复制地址'), findsOneWidget);
+    expect(find.text('复制 Token'), findsOneWidget);
+    final bar = find.descendant(
+      of: sheet,
+      matching: find.byType(LinearProgressIndicator),
+    );
+    expect(tester.widget<LinearProgressIndicator>(bar).value, .25);
+    received = 5;
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('62%'), findsOneWidget);
+    expect(tester.widget<LinearProgressIndicator>(bar).value, .625);
+
+    await tester.tapAt(const Offset(15, 50));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    final afterDismiss = reads;
+    await tester.pump(const Duration(seconds: 3));
+    expect(reads, afterDismiss);
+    received = 8;
+    phase = 'verifying';
+    await tester.tap(find.text('本机服务'));
+    await tester.pumpAndSettle();
+    expect(find.text('正在校验 WebUI'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
+    phase = 'ready';
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.text('WebUI 已就绪'), findsOneWidget);
+    expect(bar, findsNothing);
+    final afterReady = reads;
+    await tester.pump(const Duration(seconds: 3));
+    expect(reads, afterReady);
+  });
+
+  testWidgets(
+    'failed WebUI update keeps the cached version and retries in place',
+    (tester) async {
+      var retries = 0;
+      await enableLocalService(tester, (call) async {
+        if (call.method == 'retryWebChat') retries++;
+        return {
+          'phase': retries == 0 ? 'failed' : 'downloading',
+          'available': true,
+          'downloadedBytes': 0,
+          'totalBytes': 8000000,
+        };
+      }, dark: true);
+      expect(find.text('WebUI 下载或校验失败'), findsOneWidget);
+      expect(find.text('仍可使用已缓存的版本。'), findsOneWidget);
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+      expect(retries, 1);
+      expect(find.text('正在下载 WebUI'), findsOneWidget);
+      expect(find.text('0%'), findsOneWidget);
+      expect(find.byKey(const ValueKey('local-service-sheet')), findsOneWidget);
+      await tester.tapAt(const Offset(15, 50));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('verified cache does not pop up the download sheet', (
+    tester,
+  ) async {
+    var reads = 0;
+    await enableLocalService(tester, (call) async {
+      expect(call.method, 'webChatProgress');
+      return {'phase': ++reads == 1 ? 'preparing' : 'ready'};
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(reads, 2);
+    expect(find.byKey(const ValueKey('local-service-sheet')), findsNothing);
+    await tester.tap(find.text('本机服务'));
+    await tester.pumpAndSettle();
+    expect(find.text('WebUI 已就绪'), findsOneWidget);
   });
 
   testWidgets('local service actions start at the left edge of the sheet', (

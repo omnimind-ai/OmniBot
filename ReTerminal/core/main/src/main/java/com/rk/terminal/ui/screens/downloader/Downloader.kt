@@ -2,6 +2,7 @@ package com.rk.terminal.ui.screens.downloader
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -12,10 +13,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.rk.components.compose.appbars.TopBar
-import com.rk.terminal.runtime.TerminalCommand
+import com.rk.components.compose.glass.omniGlass
 import com.rk.resources.strings
 import com.rk.terminal.runtime.EmbeddedRuntimeInstaller
+import com.rk.terminal.runtime.TerminalCommand
 import com.rk.terminal.runtime.TerminalDistribution
+import com.rk.terminal.ui.components.OmniActionButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,25 +54,31 @@ fun Downloader(request: TerminalCommand, onReady: () -> Unit, onCancel: () -> Un
 
     Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         TopBar(stringResource(strings.terminal_title))
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+        Box(
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            val message = error
-            if (message == null) {
-                Text(
-                    if (TerminalDistribution.isLinuxWorkingMode(mode)) distribution.displayName else "Android",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                val value = progress
-                if (value == null) LinearProgressIndicator() else LinearProgressIndicator(progress = { value })
-                Text(stringResource(strings.terminal_preparing), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                Text(stringResource(strings.setup_failed, message), textAlign = TextAlign.Center)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onCancel) { Text(stringResource(strings.cancel)) }
-                    Button(onClick = { attempt++ }) { Text(stringResource(strings.terminal_retry)) }
+            Column(
+                modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth()
+                    .omniGlass(RoundedCornerShape(22.dp)).padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+            ) {
+                val message = error
+                if (message == null) {
+                    Text(
+                        if (TerminalDistribution.isLinuxWorkingMode(mode)) distribution.displayName else "Android",
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    val value = progress
+                    if (value == null) LinearProgressIndicator() else LinearProgressIndicator(progress = { value })
+                    Text(stringResource(strings.terminal_preparing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Text(stringResource(strings.setup_failed, message), textAlign = TextAlign.Center)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OmniActionButton(stringResource(strings.cancel), Modifier.weight(1f), onClick = onCancel)
+                        OmniActionButton(stringResource(strings.terminal_retry), Modifier.weight(1f), primary = true) { attempt++ }
+                    }
                 }
             }
         }

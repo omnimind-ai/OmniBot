@@ -5,11 +5,16 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
@@ -27,18 +33,23 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.rk.components.compose.glass.GlassStyle
+import com.rk.components.compose.glass.LocalOmniGlass
+import com.rk.components.compose.glass.OmniGlassBackdrop
+import com.rk.components.compose.glass.omniGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
-import kotlin.coroutines.coroutineContext
 
 /** Controlled settings toggle with a solid track and a lifted, stretching thumb. */
 @Composable
@@ -49,7 +60,6 @@ internal fun OmniSwitch(
     interactionSource: MutableInteractionSource,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
     val position = remember { Animatable(if (checked) 1f else 0f) }
     val lift = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
@@ -95,7 +105,7 @@ internal fun OmniSwitch(
         if (!enabled) dragging = false
     }
 
-    Canvas(
+    Box(
         modifier = modifier
             .size(60.dp, 48.dp)
             .pointerInput(enabled, rtl, travel) {
@@ -134,61 +144,96 @@ internal fun OmniSwitch(
                 )
             },
     ) {
-        val along = if (dragging) dragPosition else position.value
-        val on = along.coerceIn(0f, 1f)
-        val stretch = sin(PI.toFloat() * on)
-        val pressedFraction = lift.value
-        val trackWidth = 52.dp.toPx()
-        val trackHeight = 32.dp.toPx()
-        val trackTopLeft = Offset((size.width - trackWidth) / 2, (size.height - trackHeight) / 2)
-        val trackSize = Size(trackWidth, trackHeight)
-        val trackColor = if (enabled) {
-            lerp(colors.surfaceContainerHighest, colors.primary, on)
-        } else {
-            lerp(colors.surfaceContainerHighest.copy(alpha = 0.12f), colors.onSurface.copy(alpha = 0.12f), on)
-        }
-        val restingColor = if (enabled) {
-            lerp(colors.outline, colors.onPrimary, on)
-        } else {
-            lerp(colors.onSurface.copy(alpha = 0.38f), colors.surface, on)
-        }
-        drawRoundRect(trackColor, trackTopLeft, trackSize, CornerRadius(trackHeight / 2))
+        SwitchFace(
+            along = if (dragging) dragPosition else position.value,
+            lift = lift.value,
+            enabled = enabled,
+            focused = focused && enabled,
+            rtl = rtl,
+        )
+    }
+}
 
-        val restingWidth = 24f + 10f * stretch
-        val restingHeight = 24f - 2f * stretch
-        val thumbWidth = (restingWidth + (40f + 10f * stretch - restingWidth) * pressedFraction).dp.toPx()
-        val thumbHeight = (restingHeight + (40f - 2f * stretch - restingHeight) * pressedFraction).dp.toPx()
-        val thumbX = trackTopLeft.x + trackHeight / 2 +
-            (trackWidth - trackHeight) * if (rtl) 1 - along else along
-        val thumbTopLeft = Offset(thumbX - thumbWidth / 2, size.height / 2 - thumbHeight / 2)
-        val thumbSize = Size(thumbWidth, thumbHeight)
-        if (pressedFraction > 0) {
-            // Soft lift shadow stays outside the track without changing its hit target.
-            for (band in 3 downTo 1) {
-                val spread = band.dp.toPx()
+@Composable
+private fun SwitchFace(along: Float, lift: Float, enabled: Boolean, focused: Boolean, rtl: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val on = along.coerceIn(0f, 1f)
+    val stretch = sin(PI.toFloat() * on)
+    val width = (24f + 10f * stretch + 16f * lift).dp
+    val height = (24f - 2f * stretch + 16f * lift).dp
+    val offset = (20f * (along - 0.5f)).dp
+    val track = if (enabled) {
+        lerp(colors.surfaceContainerHighest, colors.primary, on)
+    } else {
+        lerp(colors.surfaceContainerHighest.copy(alpha = 0.12f), colors.onSurface.copy(alpha = 0.12f), on)
+    }
+    val thumb = if (enabled) {
+        lerp(colors.outline, colors.onPrimary, on)
+    } else {
+        lerp(colors.onSurface.copy(alpha = 0.38f), colors.surface, on)
+    }
+    val lens = LocalOmniGlass.current.enabled && enabled && lift > 0f
+    val drawTrack: @Composable () -> Unit = {
+        Canvas(Modifier.fillMaxSize()) {
+            val trackSize = Size(52.dp.toPx(), 32.dp.toPx())
+            val origin = Offset(center.x - trackSize.width / 2, center.y - trackSize.height / 2)
+            drawRoundRect(track, origin, trackSize, CornerRadius(trackSize.height / 2))
+            val thumbSize = Size(width.toPx(), height.toPx())
+            val thumbX = center.x + (if (rtl) -offset else offset).toPx()
+            val thumbOrigin = Offset(thumbX - thumbSize.width / 2, center.y - thumbSize.height / 2)
+            if (lift > 0f) {
+                for (band in 3 downTo 1) {
+                    val spread = band.dp.toPx()
+                    drawRoundRect(
+                        Color.Black.copy(alpha = 0.035f * lift),
+                        thumbOrigin + Offset(-spread, 2.dp.toPx() - spread),
+                        Size(thumbSize.width + spread * 2, thumbSize.height + spread * 2),
+                        CornerRadius(thumbSize.height / 2 + spread),
+                    )
+                }
+            }
+            if (!lens) {
                 drawRoundRect(
-                    Color.Black.copy(alpha = 0.035f * pressedFraction),
-                    thumbTopLeft + Offset(-spread, 2.dp.toPx() - spread),
-                    Size(thumbWidth + spread * 2, thumbHeight + spread * 2),
-                    CornerRadius(thumbHeight / 2 + spread),
+                    lerp(thumb, Color.White, lift),
+                    thumbOrigin,
+                    thumbSize,
+                    CornerRadius(thumbSize.height / 2),
+                )
+            }
+            if (focused) {
+                val outset = 3.dp.toPx()
+                drawRoundRect(
+                    colors.primary,
+                    origin - Offset(outset, outset),
+                    Size(trackSize.width + outset * 2, trackSize.height + outset * 2),
+                    CornerRadius(trackSize.height / 2 + outset),
+                    style = Stroke(2.dp.toPx()),
                 )
             }
         }
-        drawRoundRect(
-            lerp(restingColor, Color.White, pressedFraction),
-            thumbTopLeft,
-            thumbSize,
-            CornerRadius(thumbHeight / 2),
+    }
+    if (lens) {
+        // Capture just this track while the thumb is lifted. Drag ownership stays on the outer box.
+        OmniGlassBackdrop(
+            modifier = Modifier.fillMaxSize(),
+            background = drawTrack,
+            content = {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val material = Modifier.omniGlass(CircleShape, GlassStyle.Lens, fallback = Color.White)
+                    Box(
+                        // Keep the filtered layer stable while the thumb stretches under a finger.
+                        Modifier.offset(x = offset).size(40.dp)
+                            .graphicsLayer {
+                                scaleX = width / 40.dp
+                                scaleY = height / 40.dp
+                            }
+                            .then(material)
+                            .background(thumb.copy(alpha = thumb.alpha * (1f - lift))),
+                    )
+                }
+            },
         )
-        if (focused && enabled) {
-            val outset = 3.dp.toPx()
-            drawRoundRect(
-                colors.primary,
-                trackTopLeft - Offset(outset, outset),
-                Size(trackWidth + outset * 2, trackHeight + outset * 2),
-                CornerRadius(trackHeight / 2 + outset),
-                style = Stroke(2.dp.toPx()),
-            )
-        }
+    } else {
+        drawTrack()
     }
 }

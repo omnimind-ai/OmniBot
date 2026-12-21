@@ -1,5 +1,6 @@
 package cn.com.omnimind.bot.mcp
 
+import android.content.Context
 import cn.com.omnimind.bot.webchat.AgentRunService
 import cn.com.omnimind.bot.webchat.BrowserMirrorService
 import cn.com.omnimind.bot.webchat.ConversationDomainService
@@ -39,11 +40,17 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito.anyString
+import org.mockito.Mockito.eq
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
+import org.mockito.Mockito.reset
+import org.mockito.Mockito.`when`
+import javax.crypto.spec.SecretKeySpec
 
 class WebChatAuthenticationTest {
     private lateinit var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>
@@ -62,7 +69,7 @@ class WebChatAuthenticationTest {
         tokenField.set(McpServerManager, TOKEN)
         // Initialize the manager's lazy preferences on this thread; no Android/JNI storage is used.
         mockStatic(MMKV::class.java).use { mmkv ->
-            mmkv.`when`<MMKV> { MMKV.defaultMMKV() }.thenReturn(mock(MMKV::class.java))
+            mmkv.`when`<MMKV> { MMKV.defaultMMKV() }.thenReturn(preferences)
             McpServerManager.currentState()
         }
         server = embeddedServer(CIO, host = "127.0.0.1", port = 0) {
@@ -165,6 +172,65 @@ class WebChatAuthenticationTest {
     }
 
     @Test
+    fun `invalid or unchanged custom token preserves the current login`() {
+        val context = mock(Context::class.java)
+        val cookie = bootstrap("{}", bearer = TOKEN).use { it.header("Set-Cookie")!!.substringBefore(';') }
+        for (invalid in listOf("", "   ", "Bearer abc", "abc\r\ndef", "中文", "a=b", "==")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                McpServerManager.setToken(context, invalid)
+            }
+        }
+        assertEquals(TOKEN, McpServerManager.setToken(context, TOKEN).token)
+        request("/webchat/api/conversations", cookie = cookie).use { assertEquals(200, it.code) }
+    }
+
+    @Test
+    fun `custom token persists encrypted and replaces both bearer and cookie logins only after a successful write`() {
+        val context = mock(Context::class.java)
+        val custom = "my.Token_2026-~+/=="
+        val cookie = bootstrap("{}", bearer = TOKEN).use { it.header("Set-Cookie")!!.substringBefore(';') }
+        // Use the real vault with a test key instead of an Android signing certificate.
+        val key = Class.forName("cn.com.omnimind.bot.mcp.TokenVault")
+            .getDeclaredField("cachedKey").apply { isAccessible = true }
+        val previousKey = key.get(null)
+        try {
+            key.set(null, SecretKeySpec(ByteArray(32), "AES"))
+            assertThrows(IllegalStateException::class.java) {
+                McpServerManager.setToken(context, custom)
+            }
+            assertEquals(TOKEN, McpServerManager.currentState().token)
+            request("/webchat/api/conversations", cookie = cookie).use { assertEquals(200, it.code) }
+
+            var stored: String? = null
+            val vault = "mcp_server_token_v2"
+            `when`(preferences.encode(eq(vault), anyString())).thenAnswer {
+                stored = it.getArgument(1)
+                true
+            }
+            `when`(preferences.decodeString(vault)).thenAnswer { stored }
+            val updated = McpServerManager.setToken(context, "  $custom  ")
+            assertEquals(custom, updated.token)
+            assertFalse(updated.running)
+            assertNotNull(stored)
+            assertFalse(stored!!.contains(custom))
+            tokenField.set(McpServerManager, null)
+            assertEquals(custom, McpServerManager.currentState().token)
+            request("/webchat/api/conversations", bearer = TOKEN).use { assertEquals(401, it.code) }
+            request("/webchat/api/conversations", cookie = cookie).use { assertEquals(401, it.code) }
+            request("/webchat/api/conversations", bearer = custom).use { assertEquals(200, it.code) }
+            bootstrap("""{"token":"$custom"}""").use { assertEquals(200, it.code) }
+
+            val generated = McpServerManager.refreshToken(context).token
+            assertTrue(generated.isNotBlank() && generated != custom)
+            request("/webchat/api/conversations", bearer = custom).use { assertEquals(401, it.code) }
+            request("/webchat/api/conversations", bearer = generated).use { assertEquals(200, it.code) }
+        } finally {
+            key.set(null, previousKey)
+            reset(preferences)
+        }
+    }
+
+    @Test
     fun `wrong and missing tokens never create a session`() {
         for (body in listOf("""{"token":"wrong"}""", "{}", """{"token":""}""", "{", "null", "[]")) {
             bootstrap(body).use {
@@ -250,6 +316,7 @@ class WebChatAuthenticationTest {
         }
 
     private companion object {
+        val preferences: MMKV = mock(MMKV::class.java)
         const val TOKEN = "test-local-service-token_0123456789="
     }
 }

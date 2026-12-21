@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:ui/widgets/omni_adaptive_layout.dart';
 import 'package:ui/core/router/go_router_manager.dart';
+import 'package:ui/features/home/pages/settings/local_service_sheet.dart';
 import 'package:ui/l10n/l10n.dart';
 import 'package:ui/services/mcp_server_service.dart';
 import 'package:ui/services/storage_service.dart';
@@ -60,22 +61,27 @@ class _SettingsPageState extends State<SettingsPage> with FlClashPageLoadMixin {
       runPageLoad(#mcpState, _readMcpServerState, revalidate: true);
 
   Future<void> _readMcpServerState() async {
+    final previous = _mcpInfo;
     try {
       final info = await McpServerService.getState();
       if (!await waitForPageReady() || !pageLoadIsCurrent(#mcpState)) return;
-      final enabled = info?.enabled == true;
-      setState(() {
-        _mcpInfo = info;
-        _mcpEnabled = enabled;
-      });
-      // 回写缓存，供下次首帧同步渲染。
-      await StorageService.setBool(
-        StorageService.kMcpLocalServiceEnabledKey,
-        enabled,
-      );
+      // A completed toggle or token change supersedes an older state query.
+      if (_mcpBusy || _mcpInfo != previous) return;
+      await _applyMcpState(info);
     } catch (e) {
       debugPrint('Load MCP state failed: $e');
     }
+  }
+
+  Future<void> _applyMcpState(McpServerInfo? info) async {
+    setState(() {
+      _mcpInfo = info;
+      _mcpEnabled = info?.enabled == true;
+    });
+    await StorageService.setBool(
+      StorageService.kMcpLocalServiceEnabledKey,
+      _mcpEnabled,
+    );
   }
 
   Future<void> _loadWorkspaceMemoryState() => runPageLoad(
@@ -120,33 +126,10 @@ class _SettingsPageState extends State<SettingsPage> with FlClashPageLoadMixin {
     try {
       final info = await McpServerService.setEnabled(enable);
       if (!mounted) return;
-      final enabled = info?.enabled == true;
-      setState(() {
-        _mcpInfo = info;
-        _mcpEnabled = enabled;
-      });
-      // 同步更新缓存，保证下次进入设置页首帧即正确。
-      unawaited(
-        StorageService.setBool(
-          StorageService.kMcpLocalServiceEnabledKey,
-          enabled,
-        ),
-      );
-      if (enable) {
-        final endpoint = info?.endpoint ?? '';
-        if (info?.isLoopbackOnly == true) {
-          showToast(
-            Localizations.localeOf(context).languageCode != 'zh'
-                ? 'Service is available on this device only. Connect to a local network to share it.'
-                : '服务当前仅在此设备可用，连接局域网后可供电脑访问。',
-          );
-        } else if (endpoint.isNotEmpty) {
-          showToast(
-            context.l10n.settingsMcpEnabledToast(endpoint),
-            type: ToastType.success,
-          );
-        }
-      } else {
+      unawaited(_applyMcpState(info));
+      if (enable && info != null && info.enabled) {
+        unawaited(_showEnabledService(info));
+      } else if (!enable) {
         showToast(context.l10n.settingsMcpDisabledToast);
       }
     } on PlatformException catch (e) {
@@ -173,142 +156,68 @@ class _SettingsPageState extends State<SettingsPage> with FlClashPageLoadMixin {
     }
   }
 
-  void _showMcpInfo() {
+  Future<void> _showEnabledService(McpServerInfo info) async {
+    // Let the local cache check finish without blocking the switch. Discard
+    // this request if the user navigates, opens the sheet, or toggles again.
+    WebChatProgress? progress;
+    do {
+      if (progress != null) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      progress = await McpServerService.webChatProgress();
+      if (!mounted ||
+          !widget.active ||
+          !_mcpEnabled ||
+          _mcpInfo != info ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+    } while (progress?.phase == WebChatPhase.preparing);
+
+    if (progress != null &&
+        progress.phase != WebChatPhase.ready &&
+        progress.phase != WebChatPhase.idle) {
+      _showMcpInfo(initialProgress: progress);
+    } else if (info.isLoopbackOnly) {
+      showToast(
+        Localizations.localeOf(context).languageCode != 'zh'
+            ? 'Service is available on this device only. Connect to a local network to share it.'
+            : '服务当前仅在此设备可用，连接局域网后可供电脑访问。',
+      );
+    } else if (info.endpoint.isNotEmpty) {
+      showToast(
+        context.l10n.settingsMcpEnabledToast(info.endpoint),
+        type: ToastType.success,
+      );
+    }
+  }
+
+  void _showMcpInfo({WebChatProgress? initialProgress}) {
     final info = _mcpInfo;
     if (info == null || info.endpoint.isEmpty) return;
-    final l10n = context.l10n;
-    final isEnglish = Localizations.localeOf(context).languageCode != 'zh';
-
     showSettingsDetailSheet<void>(
       context: context,
-      builder: (sheetContext) {
-        final sheetPalette = sheetContext.omniPalette;
-        final labelStyle = TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
-          color: sheetPalette.textTertiary,
-        );
-        final valueStyle = TextStyle(
-          fontSize: 13,
-          color: sheetPalette.textPrimary,
-          height: 1.4,
-        );
-        final actionStyle = settingsDetailSheetActionStyle(sheetContext);
-
-        Widget buildInfoBox(String label, String value) {
-          return Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: sheetPalette.surfaceSecondary,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: labelStyle),
-                const SizedBox(height: 4),
-                SelectableText(value, style: valueStyle),
-              ],
-            ),
-          );
-        }
-
-        return SettingsDetailSheet(
-          key: const ValueKey('local-service-sheet'),
-          title: l10n.settingsMcpLocalService,
-          body: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (info.isLoopbackOnly) ...[
-                Text(
-                  isEnglish
-                      ? 'This address works only on this device. To use the WebUI or MCP from a computer, connect to a local network and enable local network access.'
-                      : '此地址仅能在当前设备访问。电脑访问 WebUI 或 MCP 前，请连接局域网并开启局域网访问。',
-                  style: valueStyle,
-                ),
-                const SizedBox(height: 12),
-              ],
-              Text(
-                isEnglish
-                    ? 'The phone downloads the WebUI once. You can then open it on the local network without internet access.'
-                    : '手机首次联网下载 WebUI 后，无需外网即可在局域网内打开。',
-                style: valueStyle,
-              ),
-              const SizedBox(height: 12),
-              buildInfoBox(l10n.settingsMcpAddress, info.endpoint),
-              const SizedBox(height: 8),
-              buildInfoBox(
-                l10n.settingsMcpToken,
-                info.token.isEmpty ? l10n.settingsNotGenerated : info.token,
-              ),
-            ],
-          ),
-          actionsKey: const ValueKey('local-service-actions'),
-          actions: [
-            if (info.isLoopbackOnly)
-              TextButton(
-                key: const ValueKey('local-service-enable-lan'),
-                style: actionStyle,
-                onPressed: () {
-                  Navigator.of(sheetContext).pop();
-                  _toggleMcpServer(true);
-                },
-                child: Text(
-                  isEnglish ? 'Enable local network access' : '开启局域网访问',
-                ),
-              ),
-            TextButton(
-              style: actionStyle,
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: info.endpoint));
-                Navigator.of(sheetContext).pop();
-                showToast(l10n.settingsCopiedAddress);
-              },
-              child: Text(l10n.settingsCopyAddress),
-            ),
-            TextButton(
-              style: actionStyle,
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: info.token));
-                Navigator.of(sheetContext).pop();
-                showToast(l10n.settingsCopiedToken);
-              },
-              child: Text(l10n.settingsCopyToken),
-            ),
-            TextButton(
-              style: actionStyle,
-              onPressed: () async {
-                Navigator.of(sheetContext).pop();
-                try {
-                  final refreshed = await McpServerService.refreshToken();
-                  if (!mounted) return;
-                  setState(() {
-                    _mcpInfo = refreshed ?? _mcpInfo;
-                  });
-                  showToast(l10n.settingsTokenRefreshed);
-                } catch (_) {
-                  showToast(
-                    l10n.settingsTokenRefreshFailed,
-                    type: ToastType.error,
-                  );
-                }
-              },
-              child: Text(l10n.settingsRefreshToken),
-            ),
-          ],
-          footer: Text(
-            info.isLoopbackOnly
-                ? (isEnglish
-                      ? 'The local service remains available to agents on this device.'
-                      : '本机 Agent 仍可使用本地服务。')
-                : l10n.settingsMcpSecurityNotice,
-            style: TextStyle(fontSize: 12, color: sheetPalette.textSecondary),
-          ),
-        );
-      },
+      isScrollControlled: true,
+      builder: (_) => LocalServiceSheet(
+        initialInfo: info,
+        initialProgress: initialProgress,
+        onEnableLan: () => _toggleMcpServer(true),
+        onUpdateToken: _updateMcpToken,
+      ),
     );
+  }
+
+  Future<McpServerInfo> _updateMcpToken(String? token) async {
+    setState(() => _mcpBusy = true);
+    try {
+      final info = token == null
+          ? await McpServerService.refreshToken()
+          : await McpServerService.setToken(token);
+      if (mounted) unawaited(_applyMcpState(info));
+      return info;
+    } finally {
+      if (mounted) setState(() => _mcpBusy = false);
+    }
   }
 
   @override

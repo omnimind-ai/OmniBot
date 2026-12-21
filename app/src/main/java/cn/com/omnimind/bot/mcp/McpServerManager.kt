@@ -3,7 +3,6 @@ package cn.com.omnimind.bot.mcp
 import android.content.Context
 import android.content.pm.PackageManager
 import cn.com.omnimind.baselib.permission.LocalNetworkPermission
-import android.util.Base64
 import cn.com.omnimind.baselib.util.OmniLog
 import cn.com.omnimind.bot.mcp.WebChatRoutes.receiveJson
 import cn.com.omnimind.bot.mcp.WebChatRoutes.respondJson
@@ -53,6 +52,7 @@ import java.net.ServerSocket
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Base64
 import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
@@ -77,6 +77,8 @@ object McpServerManager {
     private const val PORT_SEARCH_ATTEMPTS = 100
     private const val WEBCHAT_SESSION_COOKIE = "omnibot_webchat_session"
     private const val WEBCHAT_SESSION_TTL_MS = 7L * 24L * 60L * 60L * 1000L
+    // RFC 6750 §2.1. The same token must work in the MCP Authorization header.
+    private val bearerTokenPattern = Regex("[A-Za-z0-9._~+/-]+=*")
 
     internal val gson by lazy { Gson() }
     internal val serverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -136,14 +138,21 @@ object McpServerManager {
         return startServer(context, port)
     }
 
-    fun refreshToken(context: Context): McpServerState {
-        val newToken = generateToken()
-        TokenVault.encryptAndStore(mmkv, PREF_TOKEN_VAULT, newToken)
-        cachedToken = newToken
-        if (isRunning || mmkv.decodeBool(PREF_ENABLE, false)) {
-            return restart(context)
+    fun refreshToken(context: Context): McpServerState = setToken(context, generateToken())
+
+    fun setToken(context: Context, token: String): McpServerState {
+        val newToken = token.trim()
+        require(bearerTokenPattern.matches(newToken)) { "Invalid MCP bearer token" }
+        synchronized(serverLock) {
+            if (newToken == cachedToken) return currentState()
+            TokenVault.encryptAndStore(mmkv, PREF_TOKEN_VAULT, newToken)
+            // The MCP handlers capture the token at startup. Retire them and
+            // their WebUI sessions before publishing the new token in state.
+            val restart = isRunning || isPersistedEnabled()
+            stopServerLocked()
+            cachedToken = newToken
+            return if (restart) ensureRunning(context) else currentState()
         }
-        return currentState()
     }
 
     fun currentState(): McpServerState {
@@ -284,14 +293,6 @@ object McpServerManager {
     }
 
     // ==================== 私有方法 ====================
-
-    private fun restart(context: Context): McpServerState {
-        val port = mmkv.decodeInt(PREF_PORT, DEFAULT_PORT).takeIf { it > 0 } ?: DEFAULT_PORT
-        synchronized(serverLock) {
-            stopServerLocked()
-        }
-        return startServer(context, port)
-    }
 
     private fun startServer(context: Context, port: Int): McpServerState {
         synchronized(serverLock) {
@@ -612,27 +613,25 @@ object McpServerManager {
      * 确保存在有效 token，优先从内存缓存取，否则从加密存储解密。
      * 首次运行时自动生成并通过 [TokenVault] 加密存储到 MMKV。
      */
-    private fun ensureToken(): String {
-        cachedToken?.let { return it }
+    private fun ensureToken(): String = cachedToken ?: synchronized(serverLock) {
+        cachedToken ?: loadToken().also { cachedToken = it }
+    }
+
+    private fun loadToken(): String {
         // 尝试从加密存储解密
         val decrypted = TokenVault.decryptFrom(mmkv, PREF_TOKEN_VAULT)
-        if (decrypted != null) {
-            cachedToken = decrypted
-            return decrypted
-        }
+        if (decrypted != null) return decrypted
         // 兼容旧版：尝试读取明文 token 并迁移到加密存储
         val legacyPlain = mmkv.decodeString("mcp_server_token")
         if (!legacyPlain.isNullOrBlank()) {
             TokenVault.encryptAndStore(mmkv, PREF_TOKEN_VAULT, legacyPlain)
             mmkv.remove("mcp_server_token")
-            cachedToken = legacyPlain
             OmniLog.i(TAG, "Migrated legacy plain token to encrypted vault")
             return legacyPlain
         }
         // 全新生成
         val newToken = generateToken()
         TokenVault.encryptAndStore(mmkv, PREF_TOKEN_VAULT, newToken)
-        cachedToken = newToken
         return newToken
     }
 
@@ -640,7 +639,7 @@ object McpServerManager {
         val random = SecureRandom()
         val buffer = ByteArray(32)
         random.nextBytes(buffer)
-        return Base64.encodeToString(buffer, Base64.NO_WRAP or Base64.URL_SAFE)
+        return Base64.getUrlEncoder().encodeToString(buffer)
     }
 
     // ==================== 安全工具方法 ====================
@@ -675,8 +674,9 @@ private object TokenVault {
      * 从应用签名证书的 SHA-256 摘要派生 AES 密钥。
      * 同一 APK 签名 → 同一密钥；换签名后旧密文无法解密（需重新生成 token）。
      */
-    private fun deriveKey(context: Context): SecretKeySpec {
+    private fun deriveKey(): SecretKeySpec {
         cachedKey?.let { return it }
+        val context = cn.com.omnimind.bot.App.instance
         val pm = context.packageManager
         val packageName = context.packageName
         val packageInfo = pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
@@ -697,22 +697,12 @@ private object TokenVault {
      * 加密明文 token 并 Base64 编码后存入 MMKV。
      */
     fun encryptAndStore(mmkv: com.tencent.mmkv.MMKV, key: String, plainText: String) {
-        try {
-            val context = cn.com.omnimind.bot.App.instance
-            val secretKey = deriveKey(context)
-            val iv = ByteArray(GCM_IV_SIZE).also { SecureRandom().nextBytes(it) }
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey, GCMParameterSpec(128, iv))
-            val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-            // IV + ciphertext 拼接
-            val combined = iv + encrypted
-            val encoded = Base64.encodeToString(combined, Base64.NO_WRAP or Base64.URL_SAFE)
-            mmkv.encode(key, encoded)
-        } catch (e: Exception) {
-            OmniLog.e("TokenVault", "encryptAndStore failed: ${e.message}")
-            // 降级：加密失败时仍存储明文（保底可用）
-            mmkv.encode(key, plainText)
-        }
+        val iv = ByteArray(GCM_IV_SIZE).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, deriveKey(), GCMParameterSpec(128, iv))
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        val encoded = Base64.getUrlEncoder().encodeToString(iv + encrypted)
+        check(mmkv.encode(key, encoded)) { "Failed to store MCP token" }
     }
 
     /**
@@ -721,9 +711,8 @@ private object TokenVault {
     fun decryptFrom(mmkv: com.tencent.mmkv.MMKV, key: String): String? {
         val stored = mmkv.decodeString(key) ?: return null
         try {
-            val context = cn.com.omnimind.bot.App.instance
-            val secretKey = deriveKey(context)
-            val combined = Base64.decode(stored, Base64.NO_WRAP or Base64.URL_SAFE)
+            val secretKey = deriveKey()
+            val combined = Base64.getUrlDecoder().decode(stored)
             if (combined.size < GCM_IV_SIZE + 16) return null // 数据太短，不合法
             val iv = combined.copyOfRange(0, GCM_IV_SIZE)
             val encrypted = combined.copyOfRange(GCM_IV_SIZE, combined.size)

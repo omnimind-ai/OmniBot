@@ -102,6 +102,8 @@ import 'package:ui/widgets/app_background_widgets.dart';
 import 'package:ui/widgets/conversation_model_selector.dart';
 import 'package:ui/widgets/glass_popup.dart';
 import 'package:ui/widgets/omni_glass.dart';
+import 'package:ui/widgets/omni_circle_button.dart';
+import 'package:ui/features/home/pages/termux_setting/terminal_action.dart';
 
 part 'chat_page_browser.dart';
 part 'chat_page_lifecycle.dart';

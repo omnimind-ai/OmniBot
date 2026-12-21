@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
 class App : BaseApplication(), TerminalHost {
     override fun terminalContext(base: android.content.Context) = AppLocaleManager.localizedContext(base)
 
+    override fun terminalGlass() = StartupThemeResolver.readTerminalGlass(this)
+
     override fun terminalDarkTheme(): Boolean? = when (StartupThemeResolver.readStoredThemeMode(this)) {
         StartupThemeResolver.StartupThemeMode.DARK -> true
         StartupThemeResolver.StartupThemeMode.LIGHT -> false

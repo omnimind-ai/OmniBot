@@ -26,10 +26,13 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.rk.components.compose.glass.LocalOmniGlass
+import com.rk.components.compose.glass.OmniGlassSettings
+import com.rk.settings.Settings
+import com.rk.terminal.TerminalGlass
+import com.rk.terminal.TerminalHost
 import com.rk.terminal.runtime.OMNIBOT_SETUP_SESSION_ID
 import com.rk.terminal.runtime.TerminalCommand
-import com.rk.settings.Settings
-import com.rk.terminal.TerminalHost
 import com.rk.terminal.service.SessionService
 import com.rk.terminal.ui.navHosts.MainActivityNavHost
 import com.rk.terminal.ui.routes.MainActivityRoutes
@@ -65,6 +68,7 @@ class MainActivity : ComponentActivity() {
     internal val modifiers = TerminalModifiers()
     internal var pendingOpen by mutableStateOf<TerminalCommand?>(null)
         private set
+    private var glass by mutableStateOf(OmniGlassSettings())
     private var darkOverride by mutableStateOf<Boolean?>(null)
 
     private val serviceConnection = object : ServiceConnection {
@@ -116,14 +120,16 @@ class MainActivity : ComponentActivity() {
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        darkOverride = (application as? TerminalHost)?.terminalDarkTheme()
+        refreshAppearancePreferences()
         lifecycleScope.launch { appearance.load(this@MainActivity) }
 
         setContent {
             KarbonTheme(darkTheme = darkOverride ?: isSystemInDarkTheme()) {
                 Surface {
                     val navController = rememberNavController()
-                    MainActivityNavHost(navController = navController, mainActivity = this@MainActivity)
+                    CompositionLocalProvider(LocalOmniGlass provides glass) {
+                        MainActivityNavHost(navController = navController, mainActivity = this@MainActivity)
+                    }
                     val entry by navController.currentBackStackEntryAsState()
                     val destination = entry?.destination
                     val focus = LocalFocusManager.current
@@ -158,9 +164,16 @@ class MainActivity : ComponentActivity() {
         if (opened) pendingOpen = null else finish()
     }
 
+    private fun refreshAppearancePreferences() {
+        val host = application as? TerminalHost ?: return
+        darkOverride = host.terminalDarkTheme()
+        val mode = host.terminalGlass()
+        glass = OmniGlassSettings(enabled = mode != TerminalGlass.OFF, ultra = mode == TerminalGlass.ULTRA)
+    }
+
     override fun onStart() {
         super.onStart()
-        darkOverride = (application as? TerminalHost)?.terminalDarkTheme()
+        refreshAppearancePreferences()
         binding = bindService(Intent(this, SessionService::class.java), serviceConnection, BIND_AUTO_CREATE)
         if (!binding) finish()
     }

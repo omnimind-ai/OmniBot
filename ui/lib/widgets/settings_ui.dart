@@ -9,6 +9,8 @@ import 'package:ui/widgets/glass_popup.dart';
 import 'package:ui/widgets/flclash/liquid_glass.dart';
 import 'package:ui/widgets/omni_menu.dart';
 
+export 'package:ui/widgets/omni_status_tag.dart';
+
 /// Triggers a crisp toggle haptic feedback.
 void performOmniSwitchHaptic(bool nextValue) {
   if (nextValue) {
@@ -518,7 +520,7 @@ class _OmniSettingsSwitchState extends State<OmniSettingsSwitch>
   );
 }
 
-/// Minimalist status indicator: a 6px colored dot followed by a 12sp label.
+/// A dot with a label. Use [OmniStatusTag] for a tinted tag beside a title.
 class OmniSettingsStatusBadge extends StatelessWidget {
   const OmniSettingsStatusBadge({
     super.key,

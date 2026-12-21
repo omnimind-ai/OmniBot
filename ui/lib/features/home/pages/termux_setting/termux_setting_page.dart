@@ -2,12 +2,9 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:ui/widgets/omni_adaptive_layout.dart';
-import 'package:ui/widgets/omni_segmented_slider.dart';
-import 'package:ui/widgets/omni_glass.dart';
-import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:ui/features/home/pages/termux_setting/terminal_action.dart';
 import 'package:ui/l10n/l10n.dart';
 import 'package:ui/services/omnibot_resource_service.dart';
 import 'package:ui/services/special_permission.dart';
@@ -15,10 +12,14 @@ import 'package:ui/services/workspace_mount_service.dart';
 import 'package:ui/theme/theme_context.dart';
 import 'package:ui/utils/ui.dart';
 import 'package:ui/widgets/common_app_bar.dart';
+import 'package:ui/widgets/flclash/liquid_glass.dart';
 import 'package:ui/widgets/flclash/page_activity.dart';
+import 'package:ui/widgets/omni_adaptive_layout.dart';
+import 'package:ui/widgets/omni_circle_button.dart';
+import 'package:ui/widgets/omni_glass.dart';
+import 'package:ui/widgets/omni_segmented_slider.dart';
 import 'package:ui/widgets/settings_section_title.dart';
 import 'package:ui/widgets/settings_ui.dart';
-import 'package:ui/widgets/omni_circle_button.dart';
 
 class _EnvironmentDefinition {
   const _EnvironmentDefinition({
@@ -219,7 +220,8 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
   String get _workspaceMountEmptyDesc => context.trLegacy('还没有挂载任何宿主目录。');
   String get _workspaceMountPickTitle => context.trLegacy('选择宿主目录');
   String get _workspaceMountAliasTitle => context.trLegacy('挂载名称');
-  String get _workspaceMountAliasHint => context.trLegacy('会显示为 `/workspace/<名称>`');
+  String get _workspaceMountAliasHint =>
+      context.trLegacy('会显示为 `/workspace/<名称>`');
   String get _workspaceMountAliasSave => context.trLegacy('挂载');
   String get _workspaceMountUnmountTitle => context.trLegacy('卸载挂载');
   String _workspaceMountUnmountMessage(String alias) =>
@@ -441,6 +443,7 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
         initSnapshot = null;
       }
       if (!await waitForPageReady() || request != _distributionRequest) return;
+      if (!mounted) return;
       final changed = distribution != _selectedDistribution;
       final nextStartupError =
           initSnapshot != null &&
@@ -489,7 +492,8 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
       _switchingDistribution = distribution;
       _distributionSwitchProgress = null;
       _distributionSwitchStage = context.trLegacy(
-          '正在准备 ${distribution == EmbeddedTerminalDistribution.ubuntu ? 'Ubuntu' : 'Alpine'}…');
+        '正在准备 ${distribution == EmbeddedTerminalDistribution.ubuntu ? 'Ubuntu' : 'Alpine'}…',
+      );
       _hasInitializedSelection = false;
       _inventory = const <String, EmbeddedTerminalSetupInventoryItem>{};
       _selectedPackageIds = <String>{};
@@ -504,7 +508,8 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
       switched = true;
       showToast(
         context.trLegacy(
-            '终端系统已切换为 ${saved == EmbeddedTerminalDistribution.ubuntu ? 'Ubuntu' : 'Alpine'}'),
+          '终端系统已切换为 ${saved == EmbeddedTerminalDistribution.ubuntu ? 'Ubuntu' : 'Alpine'}',
+        ),
       );
     } on PlatformException catch (error) {
       if (!mounted) return;
@@ -523,10 +528,7 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
       setState(() {
         _selectedDistribution = previous;
       });
-      showToast(
-        context.trLegacy('切换终端系统失败'),
-        type: ToastType.error,
-      );
+      showToast(context.trLegacy('切换终端系统失败'), type: ToastType.error);
     } finally {
       if (mounted) {
         setState(() {
@@ -950,6 +952,7 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
   }
 
   void _togglePackage(String packageId, bool? value) {
+    performOmniSelectionHaptic();
     setState(() {
       if (value == true) {
         _selectedPackageIds = <String>{..._selectedPackageIds, packageId};
@@ -981,15 +984,28 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
           repairBusy: _isRepairingEnvironment,
         ),
       for (final entry in groupedItems.entries)
-        () => OmniSettingsGroup(
+        () => _buildSectionCard(
           title: entry.key,
-          dividerIndent: 54,
-          dividerEndIndent: 18,
-          children: entry.value.map(_buildEnvironmentTile).toList(),
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (final (index, item) in entry.value.indexed) ...[
+                if (index > 0)
+                  const Divider(
+                    height: 1,
+                    thickness: 0.65,
+                    indent: 54,
+                    endIndent: 18,
+                  ),
+                _buildEnvironmentTile(item),
+              ],
+            ],
+          ),
         ),
       () => SizedBox(
         width: double.infinity,
-        child: FilledButton.icon(
+        child: TerminalAction(
+          primary: true,
           onPressed: _canStartSetup && !_isOpeningSetup
               ? _handleOpenSetupPage
               : null,
@@ -1044,7 +1060,8 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
                   includeTop: true,
                 ),
                 itemCount: sections.length,
-                separatorBuilder: (context, index) => const SizedBox(height: 28),
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: 28),
                 itemBuilder: (context, index) => sections[index](),
               ),
             ),
@@ -1107,8 +1124,7 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
                 children: [
                   Expanded(
                     child: Text(
-                      _distributionSwitchStage ??
-                          context.trLegacy('正在准备终端系统…'),
+                      _distributionSwitchStage ?? context.trLegacy('正在准备终端系统…'),
                       style: TextStyle(
                         color: _secondaryTextColor,
                         fontSize: 12,
@@ -1117,11 +1133,12 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  TextButton(
+                  TerminalAction(
+                    inline: true,
                     onPressed: _isDistributionCancelling
                         ? null
                         : () => unawaited(_cancelDistributionSwitch()),
-                    child: Text(context.trLegacy('取消下载')),
+                    label: Text(context.trLegacy('取消下载')),
                   ),
                 ],
               ),
@@ -1172,7 +1189,8 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
           ),
           OmniCircleButton(
             tooltip: context.trLegacy('刷新'),
-            onPressed: _isDetecting ||
+            onPressed:
+                _isDetecting ||
                     _isDistributionSwitching ||
                     _isRepairingEnvironment
                 ? null
@@ -1202,7 +1220,7 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
+            child: TerminalAction(
               onPressed: _isMountsBusy ? null : _pickAndMountWorkspaceDirectory,
               icon: _isMountsBusy
                   ? const SizedBox(
@@ -1254,11 +1272,14 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
     bool repairBusy = false,
   }) {
     final colors = Theme.of(context).colorScheme;
+    final glass = LiquidGlassScope.of(context);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: colors.errorContainer,
+        color: glass
+            ? colors.error.withValues(alpha: 0.12)
+            : colors.errorContainer,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: colors.error.withValues(alpha: 0.22)),
       ),
@@ -1278,7 +1299,8 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(
+              child: TerminalAction(
+                inline: true,
                 key: const ValueKey('terminal-environment-repair-button'),
                 onPressed: repairBusy ? null : () => unawaited(onRepair()),
                 icon: repairBusy
@@ -1316,12 +1338,6 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
     final stateLabel = entry.isBroken
         ? context.trLegacy('异常')
         : context.trLegacy('已挂载');
-    final stateBackground = entry.isBroken
-        ? const Color(0xFFFFF7ED)
-        : context.omniPalette.surfaceSecondary;
-    final stateForeground = entry.isBroken
-        ? const Color(0xFFC2410C)
-        : context.omniPalette.textSecondary;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1354,8 +1370,8 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
                     const SizedBox(height: 6),
                     Text(
                       _workspaceMountBrokenMessage(entry.sourcePath),
-                      style: const TextStyle(
-                        color: Color(0xFFC2410C),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                         height: 1.5,
@@ -1369,17 +1385,15 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                _buildLegendTag(
+                OmniStatusTag(
                   label: stateLabel,
-                  backgroundColor: stateBackground,
-                  foregroundColor: stateForeground,
-                  darkBackgroundColor: context.omniPalette.surfaceSecondary,
-                  darkForegroundColor: entry.isBroken
-                      ? const Color(0xFFE7D2B6)
-                      : context.omniPalette.textSecondary,
+                  tone: entry.isBroken
+                      ? OmniStatusTone.warning
+                      : OmniStatusTone.success,
                 ),
                 const SizedBox(height: 10),
-                TextButton.icon(
+                TerminalAction(
+                  inline: true,
                   onPressed: _isMountsBusy
                       ? null
                       : () => _unmountWorkspaceDirectory(entry),
@@ -1413,7 +1427,7 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
+                child: TerminalAction(
                   onPressed: _isAutoStartBusy
                       ? null
                       : () => _openAutoStartTaskDialog(),
@@ -1423,7 +1437,7 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: OutlinedButton.icon(
+                child: TerminalAction(
                   onPressed: _isAutoStartBusy
                       ? null
                       : () => openNativeTerminal(),
@@ -1492,40 +1506,21 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _buildLegendTag(
+                      OmniStatusTag(
                         label: task.enabled
                             ? context.l10n.alpineBootOnAppOpen
                             : context.l10n.alpineNotEnabled,
-                        backgroundColor: context.omniPalette.surfaceSecondary,
-                        foregroundColor: task.enabled
-                            ? context.omniPalette.textPrimary
-                            : context.omniPalette.textSecondary,
-                        darkBackgroundColor:
-                            context.omniPalette.surfaceSecondary,
-                        darkForegroundColor: task.enabled
-                            ? context.omniPalette.textPrimary
-                            : context.omniPalette.textSecondary,
+                        tone: task.enabled
+                            ? OmniStatusTone.info
+                            : OmniStatusTone.neutral,
                       ),
-                      _buildLegendTag(
+                      OmniStatusTag(
                         label: task.running
                             ? context.trLegacy('运行中')
                             : context.trLegacy('空闲'),
-                        backgroundColor: task.running
-                            ? const Color(0xFFE8F7EE)
-                            : context.omniPalette.surfaceSecondary,
-                        foregroundColor: task.running
-                            ? const Color(0xFF17803D)
-                            : context.omniPalette.textSecondary,
-                        darkBackgroundColor: task.running
-                            ? Color.lerp(
-                                context.omniPalette.surfaceSecondary,
-                                const Color(0xFF72A778),
-                                0.22,
-                              )
-                            : context.omniPalette.surfaceSecondary,
-                        darkForegroundColor: task.running
-                            ? const Color(0xFFD6E7D6)
-                            : context.omniPalette.textSecondary,
+                        tone: task.running
+                            ? OmniStatusTone.success
+                            : OmniStatusTone.neutral,
                       ),
                     ],
                   ),
@@ -1544,7 +1539,9 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
           width: double.infinity,
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: _mutedSurfaceColor,
+            color: LiquidGlassScope.of(context)
+                ? _primaryTextColor.withValues(alpha: 0.05)
+                : _mutedSurfaceColor,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: context.omniPalette.borderSubtle),
           ),
@@ -1578,7 +1575,8 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
         Wrap(
           spacing: 4,
           children: [
-            TextButton.icon(
+            TerminalAction(
+              inline: true,
               onPressed: _isAutoStartBusy
                   ? null
                   : () => _runAutoStartTask(task),
@@ -1589,14 +1587,16 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
                     : context.l10n.alpineStartNow,
               ),
             ),
-            TextButton.icon(
+            TerminalAction(
+              inline: true,
               onPressed: _isAutoStartBusy
                   ? null
                   : () => _openAutoStartTaskDialog(task: task),
               icon: const Icon(LucideIcons.pencil, size: 18),
               label: Text(context.l10n.alpineEdit),
             ),
-            TextButton.icon(
+            TerminalAction(
+              inline: true,
               onPressed: _isAutoStartBusy
                   ? null
                   : () => _deleteAutoStartTask(task),
@@ -1634,7 +1634,9 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
               child: Icon(
                 ready ? LucideIcons.circleCheck : LucideIcons.package,
                 size: 20,
-                color: ready ? const Color(0xFF16A34A) : _tertiaryTextColor,
+                color: ready
+                    ? context.omniPalette.accentPrimary
+                    : _tertiaryTextColor,
               ),
             ),
             const SizedBox(width: 14),
@@ -1689,47 +1691,18 @@ class _TermuxSettingPageState extends State<TermuxSettingPage>
     );
   }
 
-  Widget _buildLegendTag({
-    required String label,
-    required Color backgroundColor,
-    required Color foregroundColor,
-    Color? darkBackgroundColor,
-    Color? darkForegroundColor,
+  Widget _buildSectionCard({
+    required String title,
+    required Widget child,
+    EdgeInsetsGeometry padding = const EdgeInsets.all(18),
   }) {
-    final resolvedBackgroundColor = context.isDarkTheme
-        ? (darkBackgroundColor ?? context.omniPalette.surfaceSecondary)
-        : backgroundColor;
-    final resolvedForegroundColor = context.isDarkTheme
-        ? (darkForegroundColor ?? context.omniPalette.textSecondary)
-        : foregroundColor;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: resolvedBackgroundColor,
-        borderRadius: BorderRadius.circular(999),
-        border: context.isDarkTheme
-            ? Border.all(color: resolvedForegroundColor.withValues(alpha: 0.16))
-            : null,
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: resolvedForegroundColor,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionCard({required String title, required Widget child}) {
     return SizedBox(
       width: double.infinity,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SettingsSectionTitle(label: title, bottomPadding: 12),
-          OmniSettingsCard(padding: const EdgeInsets.all(18), child: child),
+          OmniGlassCard(padding: padding, child: child),
         ],
       ),
     );
@@ -1850,39 +1823,28 @@ class _AutoStartTaskDialogState extends State<_AutoStartTaskDialog> {
               ),
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.l10n.alpineBootAutoStart,
-                    style: TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w500,
-                      color: context.omniPalette.textPrimary,
-                    ),
-                  ),
-                ),
-                OmniSettingsSwitch(
-                  value: _enabled,
-                  onToggle: (value) {
-                    setState(() {
-                      _enabled = value;
-                    });
-                  },
-                ),
-              ],
+            OmniSettingsTile(
+              padding: EdgeInsets.zero,
+              title: context.l10n.alpineBootAutoStart,
+              translateText: false,
+              trailing: OmniSettingsSwitch(
+                value: _enabled,
+                onToggle: (value) => setState(() => _enabled = value),
+              ),
             ),
           ],
         ),
       ),
       actions: [
-        TextButton(
+        TerminalAction(
+          inline: true,
           onPressed: () => Navigator.of(context).pop(),
-          child: Text(context.trLegacy('取消')),
+          label: Text(context.trLegacy('取消')),
         ),
-        FilledButton(
+        TerminalAction(
+          primary: true,
           onPressed: _submit,
-          child: Text(
+          label: Text(
             editing ? context.trLegacy('保存') : context.trLegacy('创建'),
           ),
         ),

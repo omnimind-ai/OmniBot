@@ -241,6 +241,35 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsMcpLocalService => 'Serviço local';
 
   @override
+  String get settingsWebUiFirstUse =>
+      'Após o primeiro download da WebUI, você pode usá-la na rede local sem internet.';
+
+  @override
+  String get settingsWebUiPreparing => 'Preparando a WebUI';
+
+  @override
+  String get settingsWebUiDownloading => 'Baixando a WebUI';
+
+  @override
+  String get settingsWebUiVerifying => 'Verificando a WebUI';
+
+  @override
+  String get settingsWebUiReady => 'WebUI pronta';
+
+  @override
+  String get settingsWebUiOffline => 'Disponível na rede local sem internet.';
+
+  @override
+  String get settingsWebUiFailed => 'Falha ao baixar ou verificar a WebUI';
+
+  @override
+  String get settingsWebUiRetryHint =>
+      'Confira a conexão e o armazenamento ou altere a fonte de download do APK.';
+
+  @override
+  String get settingsWebUiPrevious => 'A versão salva ainda está disponível.';
+
+  @override
   String get settingsMcpAddress => 'Endereço';
 
   @override
@@ -257,6 +286,32 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get settingsRefreshToken => 'Atualizar token';
+
+  @override
+  String get settingsSetToken => 'Definir token';
+
+  @override
+  String get settingsTokenHint => 'Digite um novo token';
+
+  @override
+  String get settingsTokenNotice =>
+      'Use uma sequência longa e aleatória. Os clientes precisarão se reconectar com o novo token.';
+
+  @override
+  String get settingsTokenInvalid =>
+      'Use letras A–Z, a–z, dígitos ou - . _ ~ + /. Use = apenas no final.';
+
+  @override
+  String get settingsTokenSaved => 'Token salvo';
+
+  @override
+  String get dialogSave => 'Salvar';
+
+  @override
+  String get settingsShowToken => 'Mostrar token';
+
+  @override
+  String get settingsHideToken => 'Ocultar token';
 
   @override
   String get settingsMcpSecurityNotice =>

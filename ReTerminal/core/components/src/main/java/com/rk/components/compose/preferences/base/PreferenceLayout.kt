@@ -20,18 +20,33 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.rk.components.compose.appbars.TopBar
+import com.rk.components.compose.glass.LocalOmniGlass
+import com.rk.components.compose.glass.OmniGlassBackdrop
 
 /** Only visible groups are composed. The page and the terminal share the same back action. */
 @Composable
@@ -40,20 +55,49 @@ fun PreferenceLayout(
     modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    val glass = LocalOmniGlass.current.enabled
+    val list: @Composable (Modifier, PaddingValues) -> Unit = { listModifier, insets ->
+        LazyColumn(
+            modifier = listModifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(
+                start = 18.dp,
+                end = 18.dp,
+                top = insets.calculateTopPadding() + 12.dp,
+                bottom = insets.calculateBottomPadding() + 32.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+            content = content,
+        )
+    }
     Box(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = modifier.fillMaxSize().then(
+            if (glass) Modifier else Modifier.background(MaterialTheme.colorScheme.background)
+        ),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Scaffold(
-            modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
-            topBar = { TopBar(label) },
-        ) { insets ->
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(insets),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
-                content = content,
+        val page = Modifier.widthIn(max = 840.dp).fillMaxSize()
+        if (glass) {
+            val safe = WindowInsets.safeDrawing.asPaddingValues()
+            var barHeight by remember { mutableIntStateOf(0) }
+            val top = if (barHeight > 0) with(LocalDensity.current) { barHeight.toDp() }
+                else safe.calculateTopPadding() + 64.dp
+            // Only the list is sampled. Its top padding scrolls away beneath the stationary bar.
+            OmniGlassBackdrop(
+                modifier = page,
+                background = {
+                    list(
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                        PaddingValues(top = top, bottom = safe.calculateBottomPadding()),
+                    )
+                },
+                content = { TopBar(label, Modifier.onSizeChanged { barHeight = it.height }) },
             )
+        } else {
+            Scaffold(modifier = page, topBar = { TopBar(label) }) { insets ->
+                list(Modifier.padding(insets), PaddingValues(0.dp))
+            }
         }
     }
 }

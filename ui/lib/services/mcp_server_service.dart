@@ -1,6 +1,36 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+enum WebChatPhase { idle, preparing, downloading, verifying, ready, failed }
+
+@immutable
+class WebChatProgress {
+  const WebChatProgress({
+    required this.phase,
+    required this.downloadedBytes,
+    required this.totalBytes,
+    required this.available,
+  });
+
+  final WebChatPhase phase;
+  final int downloadedBytes;
+  final int totalBytes;
+  final bool available;
+
+  double get fraction =>
+      totalBytes > 0 ? (downloadedBytes / totalBytes).clamp(0.0, 1.0) : 0;
+
+  factory WebChatProgress.fromMap(Map<dynamic, dynamic> raw) => WebChatProgress(
+    phase: WebChatPhase.values.firstWhere(
+      (phase) => phase.name == raw['phase'],
+      orElse: () => WebChatPhase.idle,
+    ),
+    downloadedBytes: raw['downloadedBytes'] as int? ?? 0,
+    totalBytes: raw['totalBytes'] as int? ?? 0,
+    available: raw['available'] == true,
+  );
+}
+
 class McpServerInfo {
   final bool enabled;
   final bool running;
@@ -38,6 +68,20 @@ class McpServerService {
     'cn.com.omnimind.bot/McpServer',
   );
 
+  static Future<WebChatProgress?> webChatProgress({bool retry = false}) async {
+    try {
+      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        retry ? 'retryWebChat' : 'webChatProgress',
+      );
+      return raw == null ? null : WebChatProgress.fromMap(raw);
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (e) {
+      debugPrint('WebUI status unavailable: ${e.code}');
+      return null;
+    }
+  }
+
   static Future<McpServerInfo?> getState() async {
     try {
       final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>('state');
@@ -61,15 +105,23 @@ class McpServerService {
     }
   }
 
-  static Future<McpServerInfo?> refreshToken() async {
-    try {
-      final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
-        'refreshToken',
-      );
-      return McpServerInfo.fromMap(raw);
-    } on PlatformException catch (e) {
-      debugPrint('refreshToken failed: ${e.message}');
-      rethrow;
+  static Future<McpServerInfo> setToken(String token) =>
+      _updateToken('setToken', {'token': token});
+
+  static Future<McpServerInfo> refreshToken() => _updateToken('refreshToken');
+
+  static Future<McpServerInfo> _updateToken(
+    String method, [
+    Map<String, String>? arguments,
+  ]) async {
+    final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      method,
+      arguments,
+    );
+    final info = McpServerInfo.fromMap(raw);
+    if (info == null || info.token.isEmpty) {
+      throw PlatformException(code: 'MCP_TOKEN_UPDATE_FAILED');
     }
+    return info;
   }
 }

@@ -11,6 +11,7 @@ import 'package:ui/services/models_dev_catalog_service.dart';
 import 'package:ui/services/storage_service.dart';
 import 'package:ui/theme/app_theme.dart';
 import 'package:ui/widgets/omni_glass.dart';
+import 'package:ui/widgets/omni_status_tag.dart';
 
 final _discoveryModels = <String, List<ProviderModelOption>>{};
 
@@ -186,6 +187,7 @@ void main() {
 
       expect(find.text('当前提供商'), findsNothing);
       expect(find.text('当前使用中'), findsNothing);
+      expect(find.byType(OmniStatusTag), findsNothing);
       expect(
         find.byKey(const ValueKey<String>('provider-list-item-provider-1')),
         findsOneWidget,
@@ -471,7 +473,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Missing API Key'), findsWidgets);
+      final tag = find.widgetWithText(OmniStatusTag, 'Missing API Key');
+      expect(tester.widget<OmniStatusTag>(tag).tone, OmniStatusTone.warning);
+      final title = tester.getRect(find.text('DeepSeek'));
+      expect(tester.getRect(tag).left - title.right, closeTo(8, 0.01));
+      expect(tester.getRect(tag).center.dy, closeTo(title.center.dy, 0.01));
+
+      tester.view.physicalSize = const Size(320, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(tag).top,
+        greaterThan(tester.getRect(find.text('DeepSeek')).bottom),
+      );
+      expect(tester.takeException(), isNull);
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      await tester.pumpAndSettle();
 
       await openFirstProviderDetail(tester, profileId: 'deepseek-official');
 

@@ -2,8 +2,10 @@ package com.rk.terminal.ui.screens.terminal
 
 import android.view.KeyEvent
 import androidx.annotation.StringRes
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,18 +13,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -30,10 +32,15 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.rk.components.compose.glass.GlassStyle
+import com.rk.components.compose.glass.LocalOmniGlass
+import com.rk.components.compose.glass.omniGlass
+import com.rk.components.compose.glass.omniGlassPress
 import com.rk.resources.strings
 import com.rk.settings.Settings
 import com.rk.settings.ShortcutAction
 import com.rk.settings.ShortcutBinding
+import com.rk.terminal.ui.components.OmniActionButton
 import com.rk.terminal.ui.components.OmniModalSheet
 
 @get:StringRes
@@ -54,13 +61,20 @@ fun ShortcutCaptureDialog(
 ) {
     val focusRequester = remember { FocusRequester() }
     var captured by remember(action) { mutableStateOf<ShortcutBinding?>(null) }
-    var modifierHint by remember { mutableStateOf("") }
-    var reserved by remember { mutableStateOf(false) }
+    var modifierHint by remember(action) { mutableStateOf("") }
+    var reserved by remember(action) { mutableStateOf(false) }
+    var keyPressed by remember(action) { mutableStateOf(false) }
     val conflict = remember(action, captured) {
         ShortcutAction.entries.firstOrNull { it != action && Settings.getShortcutBinding(it) == captured }
     }
 
     OmniModalSheet(onDismissRequest = onDismiss, title = stringResource(action.labelRes)) {
+        val colors = MaterialTheme.colorScheme
+        val error = when {
+            reserved -> stringResource(strings.terminal_shortcut_reserved)
+            conflict != null -> stringResource(strings.terminal_shortcut_conflict, stringResource(conflict.labelRes))
+            else -> null
+        }
         Column(
             modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -70,16 +84,28 @@ fun ShortcutCaptureDialog(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+            val shape = RoundedCornerShape(16.dp)
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .omniGlassPress(keyPressed, enabled = LocalOmniGlass.current.enabled)
+                    .omniGlass(shape, GlassStyle.Control, fallback = colors.surfaceVariant)
+                    .border(
+                        1.dp,
+                        when {
+                            error != null -> colors.error
+                            keyPressed -> colors.primary.copy(alpha = 0.65f)
+                            else -> Color.Transparent
+                        },
+                        shape,
+                    )
                     .focusRequester(focusRequester)
                     .onPreviewKeyEvent { event ->
                         val native = event.nativeKeyEvent
                         val key = native.keyCode
                         if (key == KeyEvent.KEYCODE_BACK) return@onPreviewKeyEvent false
                         if (native.repeatCount > 0) return@onPreviewKeyEvent true
+                        keyPressed = event.type == KeyEventType.KeyDown
                         if (ShortcutBinding.isModifierKey(key)) {
                             if (event.type == KeyEventType.KeyDown) {
                                 captured = null
@@ -111,31 +137,32 @@ fun ShortcutCaptureDialog(
                         else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            val error = when {
-                reserved -> stringResource(strings.terminal_shortcut_reserved)
-                conflict != null -> stringResource(strings.terminal_shortcut_conflict, stringResource(conflict.labelRes))
-                else -> null
-            }
             if (error != null) {
                 Text(text = error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(
-                    onClick = { onConfirm(ShortcutBinding()) },
+                OmniActionButton(
+                    label = stringResource(strings.shortcut_clear),
+                    destructive = true,
                     modifier = Modifier.weight(1f),
-                ) { Text(stringResource(strings.shortcut_clear), color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(strings.cancel)) }
-                TextButton(
-                    onClick = { captured?.let(onConfirm) },
+                ) { onConfirm(ShortcutBinding()) }
+                OmniActionButton(
+                    label = stringResource(strings.cancel),
+                    modifier = Modifier.weight(1f),
+                    onClick = onDismiss,
+                )
+                OmniActionButton(
+                    label = stringResource(strings.apply),
                     enabled = captured != null && error == null,
+                    primary = true,
                     modifier = Modifier.weight(1f),
-                ) { Text(stringResource(strings.apply)) }
+                ) { captured?.let(onConfirm) }
             }
         }
         // Wait for the sheet window before asking for hardware key events.
         val focused = LocalWindowInfo.current.isWindowFocused
         LaunchedEffect(focused) {
-            if (focused) focusRequester.requestFocus()
+            if (focused) focusRequester.requestFocus() else keyPressed = false
         }
     }
 }

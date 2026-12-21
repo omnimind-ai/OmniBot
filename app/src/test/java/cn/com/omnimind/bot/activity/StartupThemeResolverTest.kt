@@ -10,6 +10,7 @@ import android.os.Build
 import android.util.TypedValue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import com.rk.terminal.TerminalGlass
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -19,6 +20,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 34], application = Application::class)
 class StartupThemeResolverTest {
+    @Test
+    fun terminalGlassSharesFlutterDefaultsAndQuality() {
+        val context = RuntimeEnvironment.getApplication()
+        val prefs = context.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+        assertEquals(TerminalGlass.ULTRA, StartupThemeResolver.readTerminalGlass(context))
+        prefs.edit().putString("flutter.liquid_glass_quality", "standard").apply()
+        assertEquals(TerminalGlass.STANDARD, StartupThemeResolver.readTerminalGlass(context))
+        prefs.edit().putBoolean("flutter.liquid_glass_enabled", false).apply()
+        assertEquals(TerminalGlass.OFF, StartupThemeResolver.readTerminalGlass(context))
+        prefs.edit().putBoolean("flutter.liquid_glass_enabled", true)
+            .putString("flutter.liquid_glass_quality", "ultra").apply()
+        assertEquals(TerminalGlass.ULTRA, StartupThemeResolver.readTerminalGlass(context))
+    }
+
     @Test
     fun `manifest cold start and saved Flutter theme resolve all six splash assets`() {
         val context = RuntimeEnvironment.getApplication()

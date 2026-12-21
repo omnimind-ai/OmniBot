@@ -39,6 +39,22 @@ internal fun isWebAssetPath(path: String): Boolean =
         path.none { it.isISOControl() || it in "\\:%?#" } &&
         path.split('/').none { it.isBlank() || it == "." || it == ".." }
 
+internal enum class WebChatPhase { IDLE, PREPARING, DOWNLOADING, VERIFYING, READY, FAILED }
+
+internal data class WebChatProgress(
+    val phase: WebChatPhase = WebChatPhase.IDLE,
+    val downloadedBytes: Long = 0,
+    val totalBytes: Long = 0,
+    val available: Boolean = false,
+) {
+    fun toMap(): Map<String, Any> = mapOf(
+        "phase" to phase.name.lowercase(),
+        "downloadedBytes" to downloadedBytes,
+        "totalBytes" to totalBytes,
+        "available" to available,
+    )
+}
+
 private data class BundleDescriptor(
     val tag: String,
     val githubUrl: String,
@@ -114,8 +130,9 @@ internal class WebChatBundleStore(
 ) {
     @Volatile var current: WebChatBundle? = null
         private set
-    @Volatile var failed: Boolean = false
+    @Volatile var progress = WebChatProgress()
         private set
+    val failed: Boolean get() = progress.phase == WebChatPhase.FAILED
     private var attempt: Job? = null
     @Volatile private var attemptedSource: ApkDownloadSource? = null
 
@@ -125,18 +142,31 @@ internal class WebChatBundleStore(
             if (!it.isCompleted || !failed) return it
             if (!retry && (attemptedSource == null || attemptedSource == downloadSource())) return it
         }
-        failed = false
+        progress = WebChatProgress(WebChatPhase.PREPARING, available = current != null)
         attemptedSource = null
-        return scope.launch(Dispatchers.IO) {
+        val job = scope.launch(Dispatchers.IO) {
             try {
                 prepareOnDisk()
+                progress = progress.copy(phase = WebChatPhase.READY, available = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                failed = true
+                progress = progress.copy(phase = WebChatPhase.FAILED, available = current != null)
                 onFailure(e)
             }
-        }.also { attempt = it }
+        }
+        attempt = job
+        // A cancelled service scope may never start the IO block. Allow the
+        // next service instance to prepare again instead of reporting a stale transfer.
+        job.invokeOnCompletion { cause ->
+            if (cause is CancellationException) synchronized(this) {
+                if (attempt === job && progress.phase != WebChatPhase.READY && !failed) {
+                    progress = WebChatProgress(available = current != null)
+                    attempt = null
+                }
+            }
+        }
+        return job
     }
 
     private fun prepareOnDisk() {
@@ -148,6 +178,7 @@ internal class WebChatBundleStore(
         // A process restart (including an APK upgrade) rechecks all bytes
         // before exposing any content. A cache hit performs no network I/O.
         if (target != null) {
+            progress = progress.copy(totalBytes = target.size)
             val cached = versions.firstOrNull { it.name == target.hash }
             if (cached != null) {
                 val verified = runCatching { verify(cached, target.hash, target.size) }.getOrNull()
@@ -161,6 +192,7 @@ internal class WebChatBundleStore(
             current = versions.asSequence().filter { it.name != target?.hash }.mapNotNull {
                 runCatching { verify(it, it.name) }.getOrNull()
             }.firstOrNull()
+            if (current != null) progress = progress.copy(available = true)
         }
         val requested = descriptor.getOrThrow()
         val staging = File(root, ".incoming")
@@ -170,9 +202,14 @@ internal class WebChatBundleStore(
         try {
             val selected = downloadSource()
             attemptedSource = selected
+            progress = progress.copy(phase = WebChatPhase.DOWNLOADING)
             download(requested.urlFor(selected)).use { source ->
                 File(staging, ZIP_NAME).outputStream().use { output ->
-                    require(source.consumeBounded(requested.size, output) == requested.size)
+                    val written = source.consumeBounded(requested.size, output) { bytes ->
+                        progress = progress.copy(downloadedBytes = bytes)
+                    }
+                    require(written == requested.size)
+                    progress = progress.copy(phase = WebChatPhase.VERIFYING)
                     output.fd.sync()
                 }
             }
@@ -256,6 +293,7 @@ private fun InputStream.consumeBounded(
     output: OutputStream? = null,
     digest: MessageDigest? = null,
     crc: CRC32? = null,
+    onWritten: ((Long) -> Unit)? = null,
 ): Long {
     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
     var total = 0L
@@ -264,7 +302,10 @@ private fun InputStream.consumeBounded(
         if (read == -1) return total
         total += read
         require(total <= limit)
-        output?.write(buffer, 0, read)
+        if (output != null) {
+            output.write(buffer, 0, read)
+            onWritten?.invoke(total)
+        }
         digest?.update(buffer, 0, read)
         crc?.update(buffer, 0, read)
     }

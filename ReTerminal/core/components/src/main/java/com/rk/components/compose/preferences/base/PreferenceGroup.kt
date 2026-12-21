@@ -31,6 +31,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rk.components.compose.glass.LocalOmniGlass
+import com.rk.components.compose.glass.LocalOmniGlassPanel
+import com.rk.components.compose.glass.omniGlass
 
 /** One inset surface per section, with dividers aligned to the row titles. */
 @Composable
@@ -52,12 +55,21 @@ fun PreferenceGroup(
                 color = extras.textTertiary,
             )
         }
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = if (extras.isDark) null else BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            DividerColumn(startIndent = dividerStartIndent, content = content)
+        val shape = RoundedCornerShape(22.dp)
+        if (LocalOmniGlass.current.enabled) {
+            // A modal sheet already owns the glass behind all of its options.
+            val background = if (LocalOmniGlassPanel.current) Modifier else Modifier.omniGlass(shape)
+            Column(background) {
+                DividerColumn(startIndent = dividerStartIndent, content = content)
+            }
+        } else {
+            Surface(
+                shape = shape,
+                color = MaterialTheme.colorScheme.surface,
+                border = if (extras.isDark) null else BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+            ) {
+                DividerColumn(startIndent = dividerStartIndent, content = content)
+            }
         }
     }
 }

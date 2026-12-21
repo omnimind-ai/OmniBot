@@ -239,6 +239,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsMcpLocalService => 'Local Service';
 
   @override
+  String get settingsWebUiFirstUse =>
+      'The phone downloads the WebUI once. You can then open it on the local network without internet access.';
+
+  @override
+  String get settingsWebUiPreparing => 'Preparing WebUI';
+
+  @override
+  String get settingsWebUiDownloading => 'Downloading WebUI';
+
+  @override
+  String get settingsWebUiVerifying => 'Verifying WebUI';
+
+  @override
+  String get settingsWebUiReady => 'WebUI is ready';
+
+  @override
+  String get settingsWebUiOffline =>
+      'Available on your local network without internet access.';
+
+  @override
+  String get settingsWebUiFailed => 'WebUI download or verification failed';
+
+  @override
+  String get settingsWebUiRetryHint =>
+      'Check your connection and storage, or change the APK download source.';
+
+  @override
+  String get settingsWebUiPrevious => 'The saved version is still available.';
+
+  @override
   String get settingsMcpAddress => 'Address';
 
   @override
@@ -255,6 +285,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsRefreshToken => 'Refresh Token';
+
+  @override
+  String get settingsSetToken => 'Set Token';
+
+  @override
+  String get settingsTokenHint => 'Enter a new token';
+
+  @override
+  String get settingsTokenNotice =>
+      'Use a long random string. Clients will need to reconnect with the new token.';
+
+  @override
+  String get settingsTokenInvalid =>
+      'Use letters A–Z, a–z, digits or - . _ ~ + /. Use = only at the end.';
+
+  @override
+  String get settingsTokenSaved => 'Token saved';
+
+  @override
+  String get dialogSave => 'Save';
+
+  @override
+  String get settingsShowToken => 'Show token';
+
+  @override
+  String get settingsHideToken => 'Hide token';
 
   @override
   String get settingsMcpSecurityNotice =>

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import cn.com.omnimind.baselib.util.OmniLog
+import cn.com.omnimind.bot.mcp.WebChatRoutes.respondJson
 import cn.com.omnimind.bot.update.AppUpdateManager
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -24,7 +25,6 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -67,10 +67,11 @@ object WebChatStaticHandler {
     }
 
     fun prewarm(context: Context) {
-        McpServerManager.serverScope.launch {
-            store(context).prepare(this, retry = true)
-        }
+        // prepare publishes the initial state synchronously and performs I/O in the service scope.
+        store(context).prepare(McpServerManager.serverScope, retry = true)
     }
+
+    internal fun progress(context: Context): WebChatProgress = store(context).progress
 
     fun Route.registerWebChatStaticRoutes(context: Context) {
         registerStaticRoutes(McpServerManager.serverScope) { store(context) }
@@ -78,6 +79,11 @@ object WebChatStaticHandler {
 
     internal fun Route.registerStaticRoutes(scope: CoroutineScope, store: () -> WebChatBundleStore) {
         get("/webchat") { call.respondRedirect("/webchat/") }
+        get("/webchat/progress") {
+            // Available before sign-in. Reading a snapshot never starts or retries a download.
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            call.respondJson(store().progress.toMap())
+        }
         post("/webchat/retry") {
             if (!McpServerManager.requireWebChatAuth(call)) return@post
             store().prepare(scope, retry = true)
@@ -113,7 +119,7 @@ object WebChatStaticHandler {
         val bundle = store.current
         if (bundle == null && isPage) {
             call.response.header(HttpHeaders.CacheControl, "no-store")
-            call.respondText(statusPage(store.failed), ContentType.Text.Html, HttpStatusCode.ServiceUnavailable)
+            call.respondText(webChatStatusPage(store.progress), ContentType.Text.Html, HttpStatusCode.ServiceUnavailable)
             return
         }
         val entry = if (isPage && bundle != null && path !in bundle) "index.html" else path
@@ -132,54 +138,6 @@ object WebChatStaticHandler {
         call.respondOutputStream(contentType = contentTypeForPath(entry)) {
             bundle.write(entry, this)
         }
-    }
-
-    private fun statusPage(failed: Boolean): String {
-        val content = if (failed) {
-            """
-            <h1>WebUI 下载或校验失败</h1>
-            <p>请检查手机网络和存储空间，或在手机「设置 → 关于小万 → 安装包下载源」切换来源后刷新页面。</p>
-            <p>也可以输入本机服务 Token 重试下载。</p>
-            <form id="retry" method="post">
-              <input id="token" aria-label="本机服务 Token" type="password" autocomplete="off" required placeholder="本机服务 Token">
-              <button>重试下载</button>
-            </form>
-            <p role="status" id="info"></p>
-            <script>
-            document.getElementById('retry').onsubmit = async function(event) {
-              event.preventDefault();
-              const info = document.getElementById('info');
-              const token = document.getElementById('token');
-              try {
-                const result = await fetch('/webchat/retry', {
-                  method: 'POST', headers: {Authorization: 'Bearer ' + token.value.trim()}
-                });
-                if (result.ok) location.reload();
-                else info.textContent = '请检查本机服务 Token。';
-              } catch {
-                info.textContent = '连接失败，请确认本机服务正在运行。';
-              }
-            };
-            </script>
-            """
-        } else {
-            """
-            <h1>正在准备 WebUI</h1>
-            <p>首次使用需联网下载，完成后会自动打开。之后可在局域网内离线访问。</p>
-            """
-        }
-        return """
-            <!doctype html>
-            <html lang="zh-CN"><head><meta charset="utf-8">
-            <meta name="viewport" content="width=device-width, initial-scale=1">
-            ${if (failed) "" else """<meta http-equiv="refresh" content="2">"""}
-            <title>OmniBot WebUI</title>
-            <style>
-            body{font:16px/1.65 system-ui,sans-serif;max-width:30rem;margin:18vh auto;padding:0 24px;color:#25324a}
-            h1{font-size:24px}form{display:flex;gap:8px}input,button{font:inherit;padding:8px 12px;border-radius:10px}
-            input{flex:1;min-width:0;border:1px solid #bbc6d4}button{border:0;background:#246ac9;color:white;cursor:pointer}
-            </style></head><body>$content</body></html>
-        """.trimIndent()
     }
 
     private fun contentTypeForPath(path: String): ContentType = when (path.substringAfterLast('.').lowercase()) {

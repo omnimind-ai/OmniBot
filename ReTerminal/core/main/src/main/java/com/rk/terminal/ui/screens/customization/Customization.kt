@@ -8,16 +8,27 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,15 +40,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rk.components.compose.glass.GlassStyle
+import com.rk.components.compose.glass.LocalOmniGlass
+import com.rk.components.compose.glass.omniGlass
+import com.rk.components.compose.icons.OmniCircleButton
 import com.rk.components.compose.preferences.base.LocalOmniPaletteExtras
 import com.rk.components.compose.preferences.base.PreferenceGroup
 import com.rk.components.compose.preferences.base.PreferenceLayout
@@ -46,9 +64,10 @@ import com.rk.components.compose.preferences.switch.PreferenceSwitch
 import com.rk.resources.drawables
 import com.rk.resources.strings
 import com.rk.settings.Settings
+import com.rk.settings.ShortcutAction
 import com.rk.terminal.ui.components.SettingsChevron
 import com.rk.terminal.ui.components.SettingsLink
-import com.rk.settings.ShortcutAction
+import com.rk.terminal.ui.components.settingsAction
 import com.rk.terminal.ui.screens.terminal.ShortcutCaptureDialog
 import com.rk.terminal.ui.screens.terminal.TerminalAppearance
 import com.rk.terminal.ui.screens.terminal.labelRes
@@ -213,6 +232,7 @@ private fun SettingToggle(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingSlider(
     label: String,
@@ -223,18 +243,71 @@ private fun SettingSlider(
     onCommit: (Float) -> Unit,
 ) {
     var value by remember(initialValue) { mutableFloatStateOf(initialValue.coerceIn(range)) }
+    val glass = LocalOmniGlass.current.enabled
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val dragging by source.collectIsDraggedAsState()
+    val activation by animateFloatAsState(
+        targetValue = if (glass && (pressed || dragging)) 1f else 0f,
+        animationSpec = tween(100),
+        label = "Slider press",
+    )
+    val display = format(value)
     Column(Modifier.fillMaxWidth().padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, modifier = Modifier.weight(1f), fontSize = 15.sp)
-            Text(format(value), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val readout = if (glass) {
+                Modifier.graphicsLayer {
+                    scaleX = 1f + 0.08f * activation
+                    scaleY = scaleX
+                }.omniGlass(CircleShape, GlassStyle.Control)
+                    .widthIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 6.dp)
+            } else Modifier
+            Text(
+                text = display,
+                modifier = readout,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
         Slider(
-            modifier = Modifier.semantics { contentDescription = label },
+            modifier = Modifier.semantics {
+                contentDescription = label
+                stateDescription = display
+            },
             value = value,
             valueRange = range,
             steps = steps,
+            interactionSource = source,
             onValueChange = { value = it },
             onValueChangeFinished = { onCommit(value) },
+            thumb = {
+                if (glass) {
+                    // Keep the travel fixed as the bar narrows during a press.
+                    Box(Modifier.size(4.dp, 44.dp), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier.size((4f - 2f * activation).dp, 44.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape),
+                        )
+                    }
+                } else {
+                    SliderDefaults.Thumb(interactionSource = source)
+                }
+            },
+            track = { state ->
+                if (glass) {
+                    SliderDefaults.Track(
+                        sliderState = state,
+                        modifier = Modifier.height(16.dp),
+                        thumbTrackGapSize = 6.dp,
+                        trackInsideCornerSize = 2.dp,
+                        drawStopIndicator = null,
+                    )
+                } else {
+                    SliderDefaults.Track(sliderState = state)
+                }
+            },
         )
     }
 }
@@ -316,7 +389,7 @@ private fun Context.displayName(uri: Uri): String? = runCatching {
 @Composable
 private fun FileRow(file: FileSetting, empty: String, hint: String? = null) {
     PreferenceTemplate(
-        modifier = Modifier.clickable(enabled = file.enabled, onClick = file.pick),
+        modifier = Modifier.settingsAction(enabled = file.enabled, onClick = file.pick),
         enabled = file.enabled,
         title = { Text(file.label) },
         description = {
@@ -326,6 +399,14 @@ private fun FileRow(file: FileSetting, empty: String, hint: String? = null) {
         endWidget = {
             if (file.selectedName == null) {
                 SettingsChevron()
+            } else if (LocalOmniGlass.current.enabled) {
+                OmniCircleButton(
+                    iconRes = drawables.ic_lucide_trash_2,
+                    contentDescription = stringResource(strings.terminal_remove_file, file.label),
+                    tint = MaterialTheme.colorScheme.error,
+                    enabled = file.enabled,
+                    onClick = file.clear,
+                )
             } else {
                 IconButton(enabled = file.enabled, onClick = file.clear) {
                     Icon(

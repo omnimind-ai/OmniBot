@@ -516,6 +516,60 @@ abstract class AppLocalizations {
   /// **'本机服务'**
   String get settingsMcpLocalService;
 
+  /// No description provided for @settingsWebUiFirstUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机首次联网下载 WebUI 后，无需外网即可在局域网内打开。'**
+  String get settingsWebUiFirstUse;
+
+  /// No description provided for @settingsWebUiPreparing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在准备 WebUI'**
+  String get settingsWebUiPreparing;
+
+  /// No description provided for @settingsWebUiDownloading.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在下载 WebUI'**
+  String get settingsWebUiDownloading;
+
+  /// No description provided for @settingsWebUiVerifying.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在校验 WebUI'**
+  String get settingsWebUiVerifying;
+
+  /// No description provided for @settingsWebUiReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebUI 已就绪'**
+  String get settingsWebUiReady;
+
+  /// No description provided for @settingsWebUiOffline.
+  ///
+  /// In zh, this message translates to:
+  /// **'无需外网，即可在局域网内访问。'**
+  String get settingsWebUiOffline;
+
+  /// No description provided for @settingsWebUiFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'WebUI 下载或校验失败'**
+  String get settingsWebUiFailed;
+
+  /// No description provided for @settingsWebUiRetryHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'请检查网络和存储空间，或切换安装包下载源。'**
+  String get settingsWebUiRetryHint;
+
+  /// No description provided for @settingsWebUiPrevious.
+  ///
+  /// In zh, this message translates to:
+  /// **'仍可使用已缓存的版本。'**
+  String get settingsWebUiPrevious;
+
   /// No description provided for @settingsMcpAddress.
   ///
   /// In zh, this message translates to:
@@ -551,6 +605,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'刷新 Token'**
   String get settingsRefreshToken;
+
+  /// No description provided for @settingsSetToken.
+  ///
+  /// In zh, this message translates to:
+  /// **'设置 Token'**
+  String get settingsSetToken;
+
+  /// No description provided for @settingsTokenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'输入新的 Token'**
+  String get settingsTokenHint;
+
+  /// No description provided for @settingsTokenNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议使用长随机串。更改后，客户端需用新 Token 重新连接。'**
+  String get settingsTokenNotice;
+
+  /// No description provided for @settingsTokenInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'请输入英文字母、数字或 - . _ ~ + /，等号只能放在末尾。'**
+  String get settingsTokenInvalid;
+
+  /// No description provided for @settingsTokenSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已保存 Token'**
+  String get settingsTokenSaved;
+
+  /// No description provided for @dialogSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'保存'**
+  String get dialogSave;
+
+  /// No description provided for @settingsShowToken.
+  ///
+  /// In zh, this message translates to:
+  /// **'显示 Token'**
+  String get settingsShowToken;
+
+  /// No description provided for @settingsHideToken.
+  ///
+  /// In zh, this message translates to:
+  /// **'隐藏 Token'**
+  String get settingsHideToken;
 
   /// No description provided for @settingsMcpSecurityNotice.
   ///

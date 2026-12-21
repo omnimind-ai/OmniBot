@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import com.rk.components.compose.glass.LocalOmniGlass
 import com.rk.components.compose.preferences.base.PreferenceTemplate
 
 /** One switch action for the full row, with optional dragging on the thumb. */
@@ -36,7 +37,7 @@ fun PreferenceSwitch(
             value = checked,
             enabled = enabled,
             role = Role.Switch,
-            indication = ripple(),
+            indication = if (LocalOmniGlass.current.enabled) null else ripple(),
             interactionSource = interactionSource,
             onValueChange = toggle,
         ),

@@ -23,6 +23,22 @@ void main() {
     'cn.com.omnimind.bot/PluginPlatform',
   );
 
+  Finder tagFor(String id) => find.descendant(
+    of: find.byKey(Key('agent-config-$id')),
+    matching: find.byType(OmniStatusTag),
+  );
+
+  void expectTag(
+    WidgetTester tester,
+    String id,
+    String label,
+    OmniStatusTone tone,
+  ) {
+    final tag = tester.widget<OmniStatusTag>(tagFor(id));
+    expect(tag.label, label, reason: id);
+    expect(tag.tone, tone, reason: id);
+  }
+
   setUp(() async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await StorageService.init();
@@ -141,6 +157,90 @@ void main() {
   });
 
   testWidgets(
+    'unchecked labels distinguish installation, launch and connection checks',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      Map<String, dynamic> unchecked(String id) => {
+        ..._agent(id, id, id, 'unchecked', managedAdapter: true),
+        'installed': null,
+      };
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(agentRuntimeChannel, (call) async {
+            if (call.method != 'agent/list') return null;
+            return {
+              'agents': [
+                _agent('xiaowan-acp', '小万', 'xiaowan', 'unchecked'),
+                _agent('na-cloud', 'Na', 'na-cloud', 'unchecked'),
+                unchecked('first'),
+                {...unchecked('present'), 'installed': true},
+                {
+                  ...unchecked('version'),
+                  'packageVersion': {'installedVersion': '1.2.3'},
+                },
+                {...unchecked('inconclusive'), 'lastCheckAt': 1000},
+                {
+                  ...unchecked('disabled'),
+                  'enabled': false,
+                  'lastCheckError': 'Agent is disabled.',
+                },
+                {
+                  ...unchecked('custom'),
+                  'builtIn': false,
+                  'managedAdapter': false,
+                },
+                {
+                  ...unchecked('absent'),
+                  'installed': false,
+                  'uninstallable': true,
+                  'packageVersion': {
+                    'installedVersion': '1.0.0',
+                    'targetVersion': '2.0.0',
+                    'updateAvailable': true,
+                  },
+                },
+              ],
+            };
+          });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const AgentModeSettingPage(embedded: true),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final entry in {
+        'xiaowan-acp': '内置 · 待检测',
+        'na-cloud': '连接待检测',
+        'first': '安装状态待检测',
+        'present': '已安装 · 待验证',
+        'version': '已安装 · 待验证',
+        'inconclusive': '检测无结果',
+        'custom': '启动命令待检测',
+      }.entries) {
+        expectTag(tester, entry.key, entry.value, OmniStatusTone.warning);
+      }
+      expectTag(tester, 'disabled', '已停用', OmniStatusTone.neutral);
+      expect(find.textContaining('助手未能启动'), findsNothing);
+      expect(find.byKey(const Key('agent-upgrade-all')), findsNothing);
+      expect(tagFor('absent'), findsNothing);
+      await tester.tap(find.byKey(const Key('agent-more-third-party-toggle')));
+      await tester.pumpAndSettle();
+      expectTag(tester, 'absent', '未安装', OmniStatusTone.neutral);
+      expect(find.text('可安装版本 2.0.0'), findsOneWidget);
+      expect(find.text('安装'), findsOneWidget);
+      expect(find.byKey(const Key('agent-more-absent')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'uninstalled third-party agents stay collapsed without red errors and expand on demand',
     (tester) async {
       tester.view.physicalSize = const Size(390, 900);
@@ -185,6 +285,11 @@ void main() {
 
       // Xiaowan-only users see a calm list with optional agents collapsed.
       expect(find.text('小万'), findsOneWidget);
+      expectTag(tester, 'xiaowan-acp', '可用', OmniStatusTone.success);
+      final title = tester.getRect(find.text('小万'));
+      final tag = tester.getRect(tagFor('xiaowan-acp'));
+      expect(tag.left - title.right, closeTo(8, 0.01));
+      expect(tag.center.dy, closeTo(title.center.dy, 0.01));
       expect(find.byKey(const Key('agent-more-xiaowan-acp')), findsNothing);
       expect(find.text('Codex'), findsNothing);
       expect(find.text('OpenCode'), findsNothing);
@@ -197,6 +302,8 @@ void main() {
       expect(find.text('OpenCode'), findsOneWidget);
       expect(find.textContaining('助手尚未安装完成'), findsNothing);
       expect(find.text('安装'), findsNWidgets(2));
+      expectTag(tester, 'codex-acp', '未安装', OmniStatusTone.neutral);
+      expectTag(tester, 'opencode-acp', '未安装', OmniStatusTone.neutral);
       expect(find.byKey(const Key('agent-check-codex-acp')), findsOneWidget);
       expect(find.byKey(const Key('agent-more-codex-acp')), findsNothing);
       expect(tester.takeException(), isNull);
@@ -206,6 +313,7 @@ void main() {
   for (final scenario in [
     (width: 1100.0, scale: 1.0, inline: true),
     (width: 390.0, scale: 1.0, inline: true),
+    (width: 360.0, scale: 1.0, inline: false),
     (width: 320.0, scale: 1.5, inline: false),
   ]) {
     testWidgets(
@@ -259,6 +367,10 @@ void main() {
         expect(navigation, findsOneWidget);
         final actionBounds = tester.getRect(action);
         final navigationBounds = tester.getRect(navigation);
+        final statusBounds = tester.getRect(tagFor('kimi-code-acp'));
+        expect(statusBounds.overlaps(actionBounds), isFalse);
+        expect(statusBounds.overlaps(tester.getRect(more)), isFalse);
+        expect(statusBounds.overlaps(navigationBounds), isFalse);
         if (scenario.inline) {
           expect(
             actionBounds.center.dy,
@@ -574,6 +686,29 @@ void main() {
           expect(tester.getRect(row).left, 22);
           expect(tester.getRect(row).right, 298);
           expect(tester.widget<Text>(find.text('Codex')).style?.fontSize, 15);
+          expectTag(tester, 'codex-acp', 'Available', OmniStatusTone.success);
+          expectTag(
+            tester,
+            'claude-code-acp',
+            'Command not found',
+            OmniStatusTone.warning,
+          );
+          expectTag(
+            tester,
+            'kimi-code-acp',
+            'Check failed',
+            OmniStatusTone.warning,
+          );
+          final status = tester.getRect(tagFor('codex-acp'));
+          expect(
+            status.top,
+            greaterThanOrEqualTo(tester.getRect(find.text('Codex')).bottom),
+          );
+          final more = tester.getRect(
+            find.byKey(const Key('agent-more-codex-acp')),
+          );
+          expect(status.overlaps(more), isFalse);
+          expect(status.right, lessThanOrEqualTo(tester.getRect(row).right));
           expect(tester.takeException(), isNull);
           await tester.scrollUntilVisible(
             find.byKey(
@@ -877,9 +1012,10 @@ void main() {
     expect(find.text('Kimi Code'), findsOneWidget);
     expect(find.textContaining('Kimi Code ACP Agent'), findsNothing);
     expect(find.textContaining('ACP initialize'), findsNothing);
-    expect(find.text('可用'), findsWidgets);
-    expect(find.text('未安装'), findsOneWidget);
-    expect(find.text('启动失败'), findsOneWidget);
+    expectTag(tester, 'codex-acp', '可用', OmniStatusTone.success);
+    expectTag(tester, 'claude-code-acp', '未找到启动命令', OmniStatusTone.warning);
+    expectTag(tester, 'opencode-acp', '启动失败', OmniStatusTone.error);
+    expectTag(tester, 'kimi-code-acp', '检测失败', OmniStatusTone.warning);
     expect(find.text('我的助手'), findsOneWidget);
     expect(find.text('官方 Agent'), findsNothing);
     expect(find.text('官方'), findsNothing);
@@ -909,17 +1045,24 @@ void main() {
   testWidgets('shows Agent check results in the shared settings detail card', (
     tester,
   ) async {
+    final check = Completer<void>();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(agentRuntimeChannel, (call) async {
           switch (call.method) {
             case 'agent/list':
               return <String, dynamic>{
                 'agents': <Map<String, dynamic>>[
-                  _agent('codex-acp', 'Codex', 'codex-acp', 'online'),
+                  _agent(
+                    'codex-acp',
+                    'Codex',
+                    'codex-acp',
+                    check.isCompleted ? 'online' : 'unchecked',
+                  ),
                 ],
               };
             case 'agent/test':
               expect(call.arguments, <String, Object?>{'agentId': 'codex-acp'});
+              await check.future;
               return <String, dynamic>{
                 'ok': true,
                 'capabilities': <String, dynamic>{
@@ -945,11 +1088,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expectTag(tester, 'codex-acp', '已安装 · 待验证', OmniStatusTone.warning);
     await tester.tap(find.byKey(const Key('agent-more-codex-acp')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('agent-check-codex-acp')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    expectTag(tester, 'codex-acp', '检测中', OmniStatusTone.info);
+    check.complete();
+    await tester.pumpAndSettle();
+    expectTag(tester, 'codex-acp', '可用', OmniStatusTone.success);
 
     final resultSheet = find.byKey(
       const ValueKey('agent-check-result-codex-acp'),
@@ -1084,7 +1232,7 @@ void main() {
       // The page-ready gate publishes the preparation stream after the frame.
       await tester.pump();
 
-      expect(find.text('后台安装 / 升级中'), findsOneWidget);
+      expectTag(tester, 'kimi-code-acp', '安装中', OmniStatusTone.info);
       await tester.tap(find.byTooltip('添加自定义 ACP Agent'));
       await tester.pump(const Duration(milliseconds: 400));
       expect(find.text('添加自定义 ACP Agent'), findsOneWidget);
@@ -1095,7 +1243,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump();
       // Active installation surfaces automatically in the primary section.
-      expect(find.text('后台安装 / 升级中'), findsOneWidget);
+      expectTag(tester, 'kimi-code-acp', '安装中', OmniStatusTone.info);
 
       expect(preparationCalls, 1);
 
@@ -1104,7 +1252,7 @@ void main() {
         'error': 'expected test completion',
       });
       await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('后台安装 / 升级中'), findsNothing);
+      expect(find.text('安装中'), findsNothing);
     },
   );
 

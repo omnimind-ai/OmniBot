@@ -29,9 +29,14 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.rk.components.compose.glass.GlassStyle
+import com.rk.components.compose.glass.LocalOmniGlass
+import com.rk.components.compose.glass.omniGlass
 import com.rk.components.compose.icons.OmniCircleButton
 import com.rk.resources.drawables
 import com.rk.resources.strings
@@ -46,8 +51,10 @@ fun TopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val glass = LocalOmniGlass.current.enabled
+    val background = if (glass) Color.Transparent else MaterialTheme.colorScheme.background
     CenterAlignedTopAppBar(
-        modifier = modifier,
+        modifier = if (glass) modifier.omniGlass(RectangleShape, GlassStyle.Header) else modifier,
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -75,12 +82,13 @@ fun TopBar(
                     contentDescription = stringResource(strings.terminal_back),
                     onClick = { dispatcher?.onBackPressed() },
                     modifier = Modifier.padding(start = 8.dp),
+                    diameter = 40.dp,
                 )
             }
         },
         colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.background,
-            scrolledContainerColor = MaterialTheme.colorScheme.background,
+            containerColor = background,
+            scrolledContainerColor = background,
             titleContentColor = MaterialTheme.colorScheme.onSurface,
         ),
     )

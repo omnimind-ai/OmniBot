@@ -7,15 +7,16 @@ import android.content.res.Configuration
 import android.view.KeyEvent
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
 import com.rk.settings.Settings
 import com.rk.settings.WorkingMode
+import com.rk.terminal.TerminalGlass
 import com.rk.terminal.TerminalHost
-import com.rk.terminal.service.SessionService
 import com.rk.terminal.service.HeadlessTerminalSessionClient
+import com.rk.terminal.service.SessionService
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TextStyle
-import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.*
 import org.junit.runner.RunWith
@@ -27,6 +28,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -39,6 +41,8 @@ class TerminalInteractionTest {
             })
 
         override fun terminalDarkTheme() = true
+        var glass = TerminalGlass.ULTRA
+        override fun terminalGlass() = glass
     }
 
     @get:Rule val compose = createEmptyComposeRule()
@@ -87,6 +91,78 @@ class TerminalInteractionTest {
         controller?.pause()?.stop()?.destroy()
         Settings.toolbar = previousToolbar
         com.rk.libcommons.application = previousApplication
+    }
+
+    @Test
+    @Config(application = ChineseDarkHost::class)
+    fun glassPressKeepsHitAreaCancelsAndRespectsHostChangeOnRestart() {
+        val activity = open()
+        val host = activity.application as ChineseDarkHost
+        val button = compose.onNodeWithContentDescription("会话")
+        val icon = compose.onNodeWithContentDescription("会话", useUnmergedTree = true)
+        fun iconWidth() = icon.fetchSemanticsNode().boundsInRoot.width
+        fun cancelPress(glass: Boolean) {
+            button.assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            val size = iconWidth()
+            button.performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(240)
+            if (glass) Assert.assertTrue(iconWidth() > size)
+            else Assert.assertEquals(size, iconWidth(), .1f)
+            button.performTouchInput { cancel() }
+            compose.waitForIdle()
+            Assert.assertEquals(size, iconWidth(), .1f)
+            compose.onNodeWithContentDescription("设置").assertIsNotDisplayed()
+        }
+        cancelPress(glass = true)
+        compose.runOnIdle {
+            val owner = requireNotNull(controller)
+            owner.pause().stop()
+            host.glass = TerminalGlass.OFF
+            owner.restart().start().resume().visible()
+        }
+        cancelPress(glass = false)
+        button.performClick()
+        compose.onNodeWithContentDescription("设置").assertIsDisplayed()
+        Assert.assertSame(binder.getSession("main-android"), activity.terminalView?.currentSession)
+    }
+
+    @Test
+    fun glassSelectorAndSwitchUseOneActionPerRow() {
+        open()
+        compose.onNodeWithContentDescription("Session").performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        val previousMode = Settings.working_Mode
+        val previousBell = Settings.bell
+        try {
+            compose.onNodeWithText("Default shell").performClick()
+            compose.onNodeWithText("Android shell").assertIsDisplayed().performClick()
+            compose.waitForIdle()
+            Assert.assertEquals(WorkingMode.ANDROID, Settings.working_Mode)
+            compose.onNodeWithText("Appearance and controls").performClick()
+            val bell = compose.onNodeWithText("Bell")
+            bell.performTouchInput { down(center) }
+            compose.mainClock.advanceTimeBy(300)
+            bell.performTouchInput { cancel() }
+            compose.waitForIdle()
+            Assert.assertEquals(previousBell, Settings.bell)
+            bell.performClick()
+            compose.waitForIdle()
+            Assert.assertEquals(!previousBell, Settings.bell)
+        } finally {
+            Settings.working_Mode = previousMode
+            Settings.bell = previousBell
+        }
+    }
+
+    @Test
+    @Config(sdk = [29], qualifiers = "zh-rCN-w320dp-h580dp-notnight")
+    fun smallScreenWithoutPlatformBlurRetainsTheSheetAndKeyboard() {
+        val activity = open()
+        compose.onNodeWithContentDescription("新建会话").performClick()
+        compose.onNodeWithText("Android 系统终端").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasContentDescription("返回") and hasAnyAncestor(isDialog())).performClick()
+        compose.onNodeWithText("Ctrl").assertIsDisplayed()
+        Assert.assertNull(activity.pendingOpen)
     }
 
     @Test

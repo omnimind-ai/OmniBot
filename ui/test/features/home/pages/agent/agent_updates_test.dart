@@ -138,6 +138,10 @@ void main() {
   testWidgets(
     'bulk upgrade continues after page disposal and excludes missing agents',
     (tester) async {
+      tester.view.physicalSize = const Size(390, 1300);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final gate = Completer<Map<String, dynamic>>();
       addTearDown(() {
         if (!gate.isCompleted) gate.complete({'ok': false});
@@ -163,14 +167,12 @@ void main() {
       });
       await tester.pumpWidget(page());
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.byKey(const Key('agent-upgrade-all')),
-        160,
-      );
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('agent-upgrade-all')));
       await tester.pump();
+      await tester.pump();
       expect(started, ['first']);
+      expect(find.text('升级中'), findsOneWidget);
+      expect(find.text('等待升级'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       gate.complete({'ok': false, 'error': 'network'});
       await tester.pumpAndSettle();

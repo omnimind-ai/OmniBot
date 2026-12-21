@@ -1,14 +1,19 @@
 package cn.com.omnimind.bot.mcp
 
 import cn.com.omnimind.bot.update.ApkDownloadSource
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +26,86 @@ import org.junit.rules.TemporaryFolder
 
 class WebChatBundleStoreTest {
     @get:Rule val temp = TemporaryFolder()
+
+    @Test
+    fun progressTracksWrittenNetworkBytesAcrossConcurrentVisits() = runBlocking {
+        val image = "shared image".toByteArray()
+        val shared = """{"assets/assets/agents/na.png":"${image.sha256()}"}"""
+        val data = webZip("shared-assets.json" to shared)
+        val total = data.size.toLong()
+        val entered = Semaphore(0)
+        val resume = Semaphore(0)
+        fun pause() {
+            entered.release()
+            check(resume.tryAcquire(10, TimeUnit.SECONDS))
+        }
+        val store = WebChatBundleStore(
+            root = temp.root,
+            manifest = { pause(); data.descriptor() },
+            downloadSource = { ApkDownloadSource.GITHUB },
+            openAsset = { pause(); image.inputStream() },
+            download = {
+                pause()
+                object : ByteArrayInputStream(data) {
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                        if (pos == 17) pause()
+                        return super.read(buffer, offset, if (pos == 0) minOf(17, length) else length)
+                    }
+                }
+            },
+        )
+        assertEquals(WebChatProgress(), store.progress)
+        val job = store.prepare(this)
+        val snapshots = listOf(
+            WebChatProgress(WebChatPhase.PREPARING),
+            WebChatProgress(WebChatPhase.DOWNLOADING, 0, total),
+            WebChatProgress(WebChatPhase.DOWNLOADING, 17, total),
+            WebChatProgress(WebChatPhase.VERIFYING, total, total),
+        )
+        try {
+            for (snapshot in snapshots) {
+                assertTrue("Timed out waiting for $snapshot", entered.tryAcquire(10, TimeUnit.SECONDS))
+                assertEquals(snapshot, store.progress)
+                assertSame(job, store.prepare(this, retry = true))
+                assertEquals(snapshot, store.progress)
+                resume.release()
+            }
+        } finally {
+            resume.release(snapshots.size)
+        }
+        job.join()
+        assertEquals(
+            mapOf("phase" to "ready", "downloadedBytes" to total, "totalBytes" to total, "available" to true),
+            store.progress.toMap(),
+        )
+    }
+
+    @Test
+    fun failedPartialTransferKeepsItsByteCountAndRetryStartsFromZero() = runBlocking {
+        val data = webZip()
+        val total = data.size.toLong()
+        val starts = mutableListOf<WebChatProgress>()
+        lateinit var install: WebChatBundleStore
+        install = store(data, download = {
+            starts += install.progress
+            if (starts.size == 1) data.copyOf(25).inputStream() else data.inputStream()
+        })
+        install.prepare(this).join()
+        assertEquals(WebChatProgress(WebChatPhase.FAILED, 25, total), install.progress)
+        install.prepare(this, retry = true).join()
+        assertEquals(List(2) { WebChatProgress(WebChatPhase.DOWNLOADING, 0, total) }, starts)
+        assertEquals(WebChatProgress(WebChatPhase.READY, total, total, true), install.progress)
+    }
+
+    @Test
+    fun cancelledScopeDoesNotLeaveAStalePreparingAttempt() = runBlocking {
+        val store = store(webZip())
+        val cancelled = Job().apply { cancel() }
+        store.prepare(CoroutineScope(cancelled)).join()
+        assertEquals(WebChatProgress(), store.progress)
+        store.prepare(this).join()
+        assertEquals(WebChatPhase.READY, store.progress.phase)
+    }
 
     @Test
     fun firstDownloadUsesTheSavedApkSourceAndExactTag() = runBlocking {
@@ -80,6 +165,8 @@ class WebChatBundleStoreTest {
         })
         upgraded.prepare(this).join()
         assertTrue(upgraded.failed)
+        val total = next.size.toLong()
+        assertEquals(WebChatProgress(WebChatPhase.FAILED, total, total, true), upgraded.progress)
         assertEquals("home", upgraded.current!!.read("index.html"))
         selected = ApkDownloadSource.WORKER
         upgraded.prepare(this, retry = true).join()
@@ -106,6 +193,7 @@ class WebChatBundleStoreTest {
         val restarted = store(data, download = { error("offline") })
         restarted.prepare(this).join()
         assertFalse(restarted.failed)
+        assertEquals(WebChatProgress(WebChatPhase.READY, 0, data.size.toLong(), true), restarted.progress)
         assertEquals("home", restarted.current!!.read("index.html"))
     }
 

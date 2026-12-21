@@ -10,16 +10,19 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
-  String get memoryShortRetention => 'تبقى الذكريات قصيرة المدى على هذا الجهاز دون انتهاء صلاحية تلقائي. اضغط مطولاً على أي عنصر لحذفه أو حدد عدة عناصر لحذفها.';
+  String get memoryShortRetention =>
+      'تبقى الذكريات قصيرة المدى على هذا الجهاز دون انتهاء صلاحية تلقائي. اضغط مطولاً على أي عنصر لحذفه أو حدد عدة عناصر لحذفها.';
 
   @override
   String get memoryShortDeleteConfirm => 'حذف الذكريات قصيرة المدى؟';
 
   @override
-  String get memoryShortDeleteScope => 'يحذف نهائياً العناصر المحددة قصيرة المدى وفهرس البحث الخاص بها فقط. يتم الاحتفاظ بسجل المحادثات والملاحظات السريعة الأصلية والذكريات طويلة المدى المستخلصة وسياق المحادثة الحالي.';
+  String get memoryShortDeleteScope =>
+      'يحذف نهائياً العناصر المحددة قصيرة المدى وفهرس البحث الخاص بها فقط. يتم الاحتفاظ بسجل المحادثات والملاحظات السريعة الأصلية والذكريات طويلة المدى المستخلصة وسياق المحادثة الحالي.';
 
   @override
-  String get memoryShortDeleteFailed => 'لم يكتمل الحذف. تم تحديث القائمة؛ حدد العناصر مرة أخرى وأعد المحاولة.';
+  String get memoryShortDeleteFailed =>
+      'لم يكتمل الحذف. تم تحديث القائمة؛ حدد العناصر مرة أخرى وأعد المحاولة.';
 
   @override
   String get memoryShortDeleted => 'تم حذف الذكريات قصيرة المدى';
@@ -46,7 +49,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get themeModeTitle => 'وضع المظهر';
 
   @override
-  String get themeModeSubtitle => 'التبديل بين المظهر الفاتح أو الداكن أو مظهر النظام';
+  String get themeModeSubtitle =>
+      'التبديل بين المظهر الفاتح أو الداكن أو مظهر النظام';
 
   @override
   String get themeModeLight => 'فاتح';
@@ -61,7 +65,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get languageTitle => 'اللغة';
 
   @override
-  String get languageSubtitle => 'اختر لغة عرض واجهة التطبيق وموجهات الوكيل ونصوص الأدوات';
+  String get languageSubtitle =>
+      'اختر لغة عرض واجهة التطبيق وموجهات الوكيل ونصوص الأدوات';
 
   @override
   String get languageFollowSystem => 'النظام';
@@ -97,13 +102,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsModelProviderTitle => 'مزودو النماذج';
 
   @override
-  String get settingsModelProviderSubtitle => 'إعداد نقاط نهاية النماذج ومفاتيح API وقوائم النماذج';
+  String get settingsModelProviderSubtitle =>
+      'إعداد نقاط نهاية النماذج ومفاتيح API وقوائم النماذج';
 
   @override
   String get settingsSceneModelTitle => 'إعداد نماذج المشاهد';
 
   @override
-  String get settingsSceneModelSubtitle => 'ربط النماذج حسب المشهد واستخدام النموذج الافتراضي للمشاهد غير المرتبطة';
+  String get settingsSceneModelSubtitle =>
+      'ربط النماذج حسب المشهد واستخدام النموذج الافتراضي للمشاهد غير المرتبطة';
 
   @override
   String get settingsWorkspaceMemoryTitle => 'ذاكرة مساحة العمل';
@@ -112,70 +119,83 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsWorkspaceMemoryLoading => 'جارٍ التحميل...';
 
   @override
-  String get settingsWorkspaceMemoryEnabled => 'تم تفعيل ذاكرة مساحة العمل (البحث بالمتجهات متاح)';
+  String get settingsWorkspaceMemoryEnabled =>
+      'تم تفعيل ذاكرة مساحة العمل (البحث بالمتجهات متاح)';
 
   @override
-  String get settingsWorkspaceMemoryLexical => 'استخدام ذاكرة مساحة العمل (البحث المعجمي حالياً)';
+  String get settingsWorkspaceMemoryLexical =>
+      'استخدام ذاكرة مساحة العمل (البحث المعجمي حالياً)';
 
   @override
   String get settingsMcpToolsTitle => 'أدوات MCP';
 
   @override
-  String get settingsMcpToolsSubtitle => 'إضافة خدمات MCP البعيدة وتفعيلها وإدارتها';
+  String get settingsMcpToolsSubtitle =>
+      'إضافة خدمات MCP البعيدة وتفعيلها وإدارتها';
 
   @override
   String get settingsLocalServiceTitle => 'الخدمة المحلية';
 
   @override
-  String get settingsLocalServiceSubtitle => 'الوصول إلى Omnibot MCP وWebChat عبر شبكتك المحلية';
+  String get settingsLocalServiceSubtitle =>
+      'الوصول إلى Omnibot MCP وWebChat عبر شبكتك المحلية';
 
   @override
   String get settingsAlpineTitle => 'بيئة الطرفية';
 
   @override
-  String get settingsAlpineSubtitle => 'اختيار وإدارة نظام الطرفية المدمج Alpine أو Ubuntu';
+  String get settingsAlpineSubtitle =>
+      'اختيار وإدارة نظام الطرفية المدمج Alpine أو Ubuntu';
 
   @override
   String get settingsHideRecentsTitle => 'الإخفاء من التطبيقات الحديثة';
 
   @override
-  String get settingsHideRecentsSubtitle => 'إخفاء التطبيق من قائمة المهام الحديثة عند التفعيل';
+  String get settingsHideRecentsSubtitle =>
+      'إخفاء التطبيق من قائمة المهام الحديثة عند التفعيل';
 
   @override
-  String get settingsRecentConversationsOnlyTitle => 'عرض محادثات آخر 7 أيام فقط';
+  String get settingsRecentConversationsOnlyTitle =>
+      'عرض محادثات آخر 7 أيام فقط';
 
   @override
-  String get settingsRecentConversationsOnlySubtitle => 'أرشفة المحادثات التي لم تُحدَّث لأكثر من 7 أيام تلقائياً لتسريع الشريط الجانبي';
+  String get settingsRecentConversationsOnlySubtitle =>
+      'أرشفة المحادثات التي لم تُحدَّث لأكثر من 7 أيام تلقائياً لتسريع الشريط الجانبي';
 
   @override
   String get settingsAlarmTitle => 'إعدادات المنبه';
 
   @override
-  String get settingsAlarmSubtitle => 'إعداد نغمة الرنين الافتراضية أو ملف mp3 محلي أو رابط mp3';
+  String get settingsAlarmSubtitle =>
+      'إعداد نغمة الرنين الافتراضية أو ملف mp3 محلي أو رابط mp3';
 
   @override
   String get settingsAppearanceTitle => 'المظهر';
 
   @override
-  String get settingsAppearanceSubtitle => 'إعداد وضع المظهر واللغة والخلفية المشتركة وحجم خط المحادثة ولون النص';
+  String get settingsAppearanceSubtitle =>
+      'إعداد وضع المظهر واللغة والخلفية المشتركة وحجم خط المحادثة ولون النص';
 
   @override
   String get settingsVibrationTitle => 'الاهتزاز التفاعلي';
 
   @override
-  String get settingsVibrationSubtitle => 'استخدام الاهتزاز للإشارة إلى تقدم المهمة أثناء التنفيذ';
+  String get settingsVibrationSubtitle =>
+      'استخدام الاهتزاز للإشارة إلى تقدم المهمة أثناء التنفيذ';
 
   @override
   String get settingsIndependentSendButtonTitle => 'زر إرسال مستقل';
 
   @override
-  String get settingsIndependentSendButtonSubtitle => 'عند التفعيل، ينشئ مفتاح Enter سطراً جديداً؛ وعند التعطيل، يرسل الرسالة مباشرة';
+  String get settingsIndependentSendButtonSubtitle =>
+      'عند التفعيل، ينشئ مفتاح Enter سطراً جديداً؛ وعند التعطيل، يرسل الرسالة مباشرة';
 
   @override
   String get settingsHabitualHandTitle => 'اليد المفضلة';
 
   @override
-  String get settingsHabitualHandSubtitle => 'يغيّر اتجاه السحب لقوائم سجل المحادثات';
+  String get settingsHabitualHandSubtitle =>
+      'يغيّر اتجاه السحب لقوائم سجل المحادثات';
 
   @override
   String get settingsHabitualHandLeft => 'اليسار';
@@ -187,7 +207,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsAboutTitle => 'حول Omnibot';
 
   @override
-  String get settingsHideRecentsFailed => 'فشل تحديث خيار الإخفاء من التطبيقات الحديثة';
+  String get settingsHideRecentsFailed =>
+      'فشل تحديث خيار الإخفاء من التطبيقات الحديثة';
 
   @override
   String get settingsSaveFailed => 'فشل حفظ الإعدادات';
@@ -219,6 +240,35 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsMcpLocalService => 'الخدمة المحلية';
 
   @override
+  String get settingsWebUiFirstUse =>
+      'بعد تنزيل واجهة الويب لأول مرة، يمكنك فتحها على الشبكة المحلية دون إنترنت.';
+
+  @override
+  String get settingsWebUiPreparing => 'جارٍ تجهيز واجهة الويب';
+
+  @override
+  String get settingsWebUiDownloading => 'جارٍ تنزيل واجهة الويب';
+
+  @override
+  String get settingsWebUiVerifying => 'جارٍ التحقق من واجهة الويب';
+
+  @override
+  String get settingsWebUiReady => 'واجهة الويب جاهزة';
+
+  @override
+  String get settingsWebUiOffline => 'متاحة على شبكتك المحلية دون إنترنت.';
+
+  @override
+  String get settingsWebUiFailed => 'تعذر تنزيل واجهة الويب أو التحقق منها';
+
+  @override
+  String get settingsWebUiRetryHint =>
+      'تحقق من الاتصال ومساحة التخزين أو غيّر مصدر تنزيل حزمة التطبيق.';
+
+  @override
+  String get settingsWebUiPrevious => 'لا يزال الإصدار المحفوظ متاحًا.';
+
+  @override
   String get settingsMcpAddress => 'العنوان';
 
   @override
@@ -237,10 +287,38 @@ class AppLocalizationsAr extends AppLocalizations {
   String get settingsRefreshToken => 'تحديث الرمز';
 
   @override
-  String get settingsMcpSecurityNotice => 'استخدم خدمة MCP المحلية على نفس الشبكة المحلية باستخدام Authorization: Bearer <Token>، وتجنب كشف العنوان أو الرمز على الإنترنت العام.';
+  String get settingsSetToken => 'تعيين الرمز';
 
   @override
-  String get settingsInstalledAppsPermissionFailed => 'فشل طلب إذن التطبيقات المثبتة';
+  String get settingsTokenHint => 'أدخل رمزًا جديدًا';
+
+  @override
+  String get settingsTokenNotice =>
+      'استخدم سلسلة عشوائية طويلة. ستحتاج الأجهزة إلى إعادة الاتصال بالرمز الجديد.';
+
+  @override
+  String get settingsTokenInvalid =>
+      'استخدم أحرفًا إنجليزية أو أرقامًا أو ‎- . _ ~ + /‎، وعلامة = في النهاية فقط.';
+
+  @override
+  String get settingsTokenSaved => 'تم حفظ الرمز';
+
+  @override
+  String get dialogSave => 'حفظ';
+
+  @override
+  String get settingsShowToken => 'إظهار الرمز';
+
+  @override
+  String get settingsHideToken => 'إخفاء الرمز';
+
+  @override
+  String get settingsMcpSecurityNotice =>
+      'استخدم خدمة MCP المحلية على نفس الشبكة المحلية باستخدام Authorization: Bearer <Token>، وتجنب كشف العنوان أو الرمز على الإنترنت العام.';
+
+  @override
+  String get settingsInstalledAppsPermissionFailed =>
+      'فشل طلب إذن التطبيقات المثبتة';
 
   @override
   String get appearanceTitle => 'المظهر';
@@ -249,7 +327,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appearanceAppIconTitle => 'أيقونة التطبيق';
 
   @override
-  String get appearanceAppIconSubtitle => 'تغيير أيقونة المشغل ورسوم البداية والأيقونة داخل التطبيق معاً.';
+  String get appearanceAppIconSubtitle =>
+      'تغيير أيقونة المشغل ورسوم البداية والأيقونة داخل التطبيق معاً.';
 
   @override
   String get appearanceAppIconSparkle => 'بريق الذكاء الاصطناعي';
@@ -273,7 +352,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appearanceAppIconDefault => 'افتراضي';
 
   @override
-  String get appearanceAppIconUpdateFailed => 'تعذر تغيير أيقونة التطبيق. حاول مرة أخرى.';
+  String get appearanceAppIconUpdateFailed =>
+      'تعذر تغيير أيقونة التطبيق. حاول مرة أخرى.';
 
   @override
   String get appearanceAutoSaving => 'جارٍ حفظ التغييرات…';
@@ -300,7 +380,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appearanceEnableBackground => 'تفعيل صورة الخلفية';
 
   @override
-  String get appearanceEnableBackgroundSubtitle => 'تطبيقها على صفحتي المحادثة ومساحة العمل والحفظ تلقائياً';
+  String get appearanceEnableBackgroundSubtitle =>
+      'تطبيقها على صفحتي المحادثة ومساحة العمل والحفظ تلقائياً';
 
   @override
   String get appearanceSourceLocal => 'صورة محلية';
@@ -321,7 +402,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appearanceRemoteImageUrl => 'رابط الصورة';
 
   @override
-  String get appearanceRemoteImageUrlHint => 'https://example.com/background.jpg';
+  String get appearanceRemoteImageUrlHint =>
+      'https://example.com/background.jpg';
 
   @override
   String get appearanceBackgroundBlur => 'ضبابية الخلفية';
@@ -333,25 +415,29 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appearanceOverlayIntensity => 'شدة الطبقة';
 
   @override
-  String get appearanceOverlayIntensitySubtitle => 'زيادة الطبقة الموحدة لجعل الواجهة أنقى';
+  String get appearanceOverlayIntensitySubtitle =>
+      'زيادة الطبقة الموحدة لجعل الواجهة أنقى';
 
   @override
   String get appearanceOverlayBrightness => 'سطوع الطبقة';
 
   @override
-  String get appearanceOverlayBrightnessSubtitle => 'تفتيح أو تعتيم الطبقة دون تعديل الصورة نفسها';
+  String get appearanceOverlayBrightnessSubtitle =>
+      'تفتيح أو تعتيم الطبقة دون تعديل الصورة نفسها';
 
   @override
   String get appearanceChatTextSize => 'حجم نص المحادثة';
 
   @override
-  String get appearanceChatTextSizeSubtitle => 'يؤثر فقط على رسائل المستخدم وردود الذكاء الاصطناعي ولوحة التفكير';
+  String get appearanceChatTextSizeSubtitle =>
+      'يؤثر فقط على رسائل المستخدم وردود الذكاء الاصطناعي ولوحة التفكير';
 
   @override
   String get appearanceTextColorTitle => 'لون نص المحادثة';
 
   @override
-  String get appearanceTextColorSubtitle => 'يتكيف افتراضياً مع الخلفية، أو يمكنك تثبيت لون مخصص';
+  String get appearanceTextColorSubtitle =>
+      'يتكيف افتراضياً مع الخلفية، أو يمكنك تثبيت لون مخصص';
 
   @override
   String get appearanceTextColorAuto => 'تلقائي';
@@ -363,7 +449,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appearanceCustomColorHint => '#FFFFFF أو #FF112233';
 
   @override
-  String get appearancePreviewTip => 'يمكنك سحب الصورة والقرص للتكبير في المعاينة أعلاه. تبقى المعاينة قريبة من التأثير الفعلي.';
+  String get appearancePreviewTip =>
+      'يمكنك سحب الصورة والقرص للتكبير في المعاينة أعلاه. تبقى المعاينة قريبة من التأثير الفعلي.';
 
   @override
   String get appearanceColorWhite => 'أبيض';
@@ -401,7 +488,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get appearancePickLocalImageFirst => 'اختر صورة محلية أولاً';
 
   @override
-  String get appearanceLocalImageMissing => 'لم تعد الصورة المحلية موجودة. يرجى اختيارها مجدداً';
+  String get appearanceLocalImageMissing =>
+      'لم تعد الصورة المحلية موجودة. يرجى اختيارها مجدداً';
 
   @override
   String appearanceAutosaveFailed(Object error) {
@@ -412,7 +500,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get chatToolCalling => 'جارٍ استدعاء الأداة';
 
   @override
-  String get chatFallbackReply => 'لا يمكنني إنشاء رد الآن. يرجى المحاولة مرة أخرى.';
+  String get chatFallbackReply =>
+      'لا يمكنني إنشاء رد الآن. يرجى المحاولة مرة أخرى.';
 
   @override
   String get chatPermissionRequired => 'يجب تفعيل الأذونات قبل تشغيل المهام';
@@ -423,7 +512,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get chatRecentTerminalOutputNotice => '[يتم عرض أحدث مخرجات الطرفية فقط]\n';
+  String get chatRecentTerminalOutputNotice =>
+      '[يتم عرض أحدث مخرجات الطرفية فقط]\n';
 
   @override
   String chatUserPrefix(Object text) {
@@ -446,13 +536,16 @@ class AppLocalizationsAr extends AppLocalizations {
   String get browserOverlayClose => 'إغلاق نافذة المتصفح';
 
   @override
-  String get browserOverlayUnsupported => 'عرض أداة المتصفح غير مدعوم على هذه المنصة بعد';
+  String get browserOverlayUnsupported =>
+      'عرض أداة المتصفح غير مدعوم على هذه المنصة بعد';
 
   @override
-  String get networkErrorMessage => 'عذراً، حدث تعثر في الشبكة للتو. يرجى إعادة الإرسال.';
+  String get networkErrorMessage =>
+      'عذراً، حدث تعثر في الشبكة للتو. يرجى إعادة الإرسال.';
 
   @override
-  String get rateLimitErrorMessage => 'Omnibot مشغول الآن. يرجى المحاولة مرة أخرى بعد لحظة.';
+  String get rateLimitErrorMessage =>
+      'Omnibot مشغول الآن. يرجى المحاولة مرة أخرى بعد لحظة.';
 
   @override
   String get chatHistoryArchivedTitle => 'المحادثات المؤرشفة';
@@ -503,19 +596,23 @@ class AppLocalizationsAr extends AppLocalizations {
   String get memoryNoShortTerm => 'لا توجد ذكريات قصيرة المدى بعد';
 
   @override
-  String get memoryNoShortTermDesc => 'تستقر معلومات المعالجة من المحادثات في الذاكرة قصيرة المدى ثم تُنظَّم لاحقاً في الذاكرة طويلة المدى.';
+  String get memoryNoShortTermDesc =>
+      'تستقر معلومات المعالجة من المحادثات في الذاكرة قصيرة المدى ثم تُنظَّم لاحقاً في الذاكرة طويلة المدى.';
 
   @override
-  String get memoryFilteredNoShortTerm => 'لا توجد ذكريات قصيرة المدى ضمن عامل التصفية الحالي';
+  String get memoryFilteredNoShortTerm =>
+      'لا توجد ذكريات قصيرة المدى ضمن عامل التصفية الحالي';
 
   @override
-  String get memoryFilteredNoShortTermDesc => 'عد لاحقاً، ستظهر ذكريات قصيرة المدى جديدة تدريجياً.';
+  String get memoryFilteredNoShortTermDesc =>
+      'عد لاحقاً، ستظهر ذكريات قصيرة المدى جديدة تدريجياً.';
 
   @override
   String get memoryNoLongTerm => 'لم تتم تهيئة الذاكرة طويلة المدى بعد';
 
   @override
-  String get memoryNoLongTermDesc => 'بمجرد تفعيل ميزة الذاكرة، ستتراكم ذكرياتك طويلة المدى عبر الجلسات هنا.';
+  String get memoryNoLongTermDesc =>
+      'بمجرد تفعيل ميزة الذاكرة، ستتراكم ذكرياتك طويلة المدى عبر الجلسات هنا.';
 
   @override
   String get memoryDeleteConfirmTitle => 'هل أنت متأكد من الحذف؟';
@@ -591,7 +688,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pluginMarketEmpty => 'لا توجد إضافات متاحة';
 
   @override
-  String get pluginMarketEmptyDesc => 'ستظهر الإضافات الرسمية هنا بمجرد الاتصال';
+  String get pluginMarketEmptyDesc =>
+      'ستظهر الإضافات الرسمية هنا بمجرد الاتصال';
 
   @override
   String get pluginInstall => 'تثبيت';
@@ -631,7 +729,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String pluginUninstallConfirmMsg(Object name) {
-    return 'إلغاء تثبيت "$name"؟';
+    return 'إلغاء تثبيت \"$name\"؟';
   }
 
   @override
@@ -717,7 +815,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get pluginEnableTitle => 'تفعيل الإضافة';
 
   @override
-  String get pluginEnableDescription => 'السماح للوكيل باستخدام قدرات هذه الإضافة';
+  String get pluginEnableDescription =>
+      'السماح للوكيل باستخدام قدرات هذه الإضافة';
 
   @override
   String get pluginRetry => 'إعادة المحاولة';
@@ -759,14 +858,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get skillNoDescription => 'لا يوجد وصف';
 
   @override
-  String get skillBuiltinRemovedDesc => 'تمت إزالة هذه المهارة المدمجة من مساحة العمل. يمكنك إعادة تثبيتها في أي وقت.';
+  String get skillBuiltinRemovedDesc =>
+      'تمت إزالة هذه المهارة المدمجة من مساحة العمل. يمكنك إعادة تثبيتها في أي وقت.';
 
   @override
   String get skillDeleteTitle => 'حذف المهارة';
 
   @override
   String skillDeleteConfirmMsg(Object name) {
-    return 'حذف "$name"؟';
+    return 'حذف \"$name\"؟';
   }
 
   @override
@@ -814,7 +914,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modelProviderConfigTitle => 'إعداد المزود';
 
   @override
-  String get modelProviderConfigDesc => 'إضافة وتبديل وصيانة أسماء مزودي خدمة النماذج وعناوينها ومفاتيحها.';
+  String get modelProviderConfigDesc =>
+      'إضافة وتبديل وصيانة أسماء مزودي خدمة النماذج وعناوينها ومفاتيحها.';
 
   @override
   String get modelProviderName => 'اسم المزود';
@@ -823,16 +924,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modelProviderNameHint => 'مثال: DeepSeek';
 
   @override
-  String get modelProviderBaseUrlHint => 'أضف # في النهاية لتعطيل الإكمال التلقائي لمسار الطلب';
+  String get modelProviderBaseUrlHint =>
+      'أضف # في النهاية لتعطيل الإكمال التلقائي لمسار الطلب';
 
   @override
-  String get modelProviderApiKeyHint => 'ستُرسل الطلبات دون مصادقة عند ترك مفتاح API فارغاً.';
+  String get modelProviderApiKeyHint =>
+      'ستُرسل الطلبات دون مصادقة عند ترك مفتاح API فارغاً.';
 
   @override
   String get modelListTitle => 'قائمة النماذج';
 
   @override
-  String get modelListDesc => 'يدعم إضافة النماذج يدوياً أو جلب قائمة النماذج البعيدة من المزود الحالي.';
+  String get modelListDesc =>
+      'يدعم إضافة النماذج يدوياً أو جلب قائمة النماذج البعيدة من المزود الحالي.';
 
   @override
   String modelListCount(Object count) {
@@ -846,7 +950,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modelBuiltinProvider => 'مزود مدمج';
 
   @override
-  String get modelIdEmpty => 'لا يمكن أن يكون معرّف النموذج فارغاً ولا أن يبدأ بـ \'scene.\'';
+  String get modelIdEmpty =>
+      'لا يمكن أن يكون معرّف النموذج فارغاً ولا أن يبدأ بـ \'scene.\'';
 
   @override
   String get modelAlreadyExists => 'النموذج موجود بالفعل';
@@ -882,7 +987,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String modelDeleteProviderMsg(Object name) {
-    return 'حذف "$name"؟ سيتم الاحتفاظ بارتباطات المشاهد، ولكنك ستحتاج إلى إعادة اختيار مزود متاح.';
+    return 'حذف \"$name\"؟ سيتم الاحتفاظ بارتباطات المشاهد، ولكنك ستحتاج إلى إعادة اختيار مزود متاح.';
   }
 
   @override
@@ -905,7 +1010,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get modelProviderBaseUrlRequired => 'أدخل رابط Base URL أولاً';
 
   @override
-  String get modelProviderInvalidBaseUrl => 'أدخل رابط Base URL بصيغة http(s) صالحة';
+  String get modelProviderInvalidBaseUrl =>
+      'أدخل رابط Base URL بصيغة http(s) صالحة';
 
   @override
   String modelProviderFetchedModels(Object count) {
@@ -921,13 +1027,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get sceneModelMapping => 'ربط المشاهد';
 
   @override
-  String get sceneModelMappingDesc => 'اربط المزودين والنماذج حسب المشهد. ستستمر المشاهد غير المرتبطة في استخدام النموذج الافتراضي.';
+  String get sceneModelMappingDesc =>
+      'اربط المزودين والنماذج حسب المشهد. ستستمر المشاهد غير المرتبطة في استخدام النموذج الافتراضي.';
 
   @override
   String get sceneModelRefreshList => 'تحديث قائمة النماذج';
 
   @override
-  String get sceneModelSearchHint => 'انقر على الزر الموجود على اليمين للبحث والطي واختيار النماذج حسب المزود؛ يظل شريط البحث العلوي ثابتاً.';
+  String get sceneModelSearchHint =>
+      'انقر على الزر الموجود على اليمين للبحث والطي واختيار النماذج حسب المزود؛ يظل شريط البحث العلوي ثابتاً.';
 
   @override
   String get sceneModelNoScenes => 'لا توجد مشاهد قابلة للإعداد';
@@ -951,7 +1059,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get sceneModelInvalidModelId => 'لا يمكن أن يبدأ معرّف النموذج بـ scene.';
+  String get sceneModelInvalidModelId =>
+      'لا يمكن أن يبدأ معرّف النموذج بـ scene.';
 
   @override
   String sceneModelBoundToast(Object scene, Object model) {
@@ -1003,13 +1112,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alarmMp3Url => 'رابط MP3';
 
   @override
-  String get alarmMp3UrlDesc => 'استخدم رابط HTTP(S) لتشغيل ملف MP3 عبر الإنترنت';
+  String get alarmMp3UrlDesc =>
+      'استخدم رابط HTTP(S) لتشغيل ملف MP3 عبر الإنترنت';
 
   @override
   String get alarmAudioPermissionDenied => 'لم يُمنح إذن قراءة الصوت';
 
   @override
-  String get alarmInvalidFilePath => 'مسار الملف غير صالح، يرجى الاختيار مجدداً';
+  String get alarmInvalidFilePath =>
+      'مسار الملف غير صالح، يرجى الاختيار مجدداً';
 
   @override
   String get alarmSelectLocalFirst => 'يرجى اختيار ملف MP3 محلي أولاً';
@@ -1030,13 +1141,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get authorizeReceiveNotifications => 'استلام إشعارات الرسائل';
 
   @override
-  String get authorizeNotificationsDesc => 'فعّل هذا الخيار للحصول على تحديثات تقدم المهام في الوقت المناسب';
+  String get authorizeNotificationsDesc =>
+      'فعّل هذا الخيار للحصول على تحديثات تقدم المهام في الوقت المناسب';
 
   @override
   String get storageUsageTitle => 'استخدام التخزين';
 
   @override
-  String get storageUsageSubtitle => 'عرض تفاصيل استخدام التخزين والتنظيف حسب الفئة';
+  String get storageUsageSubtitle =>
+      'عرض تفاصيل استخدام التخزين والتنظيف حسب الفئة';
 
   @override
   String get storageAnalyzeFailed => 'فشل تحليل التخزين، يرجى المحاولة مجدداً';
@@ -1116,7 +1229,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get storageTrendFirst => 'هذا هو التحليل الأول. ستظهر اتجاهات الاستخدام في التحليلات القادمة.';
+  String get storageTrendFirst =>
+      'هذا هو التحليل الأول. ستظهر اتجاهات الاستخدام في التحليلات القادمة.';
 
   @override
   String get storageSmartCleanup => 'تنظيف ذكي';
@@ -1164,16 +1278,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get storageCatCacheDesc => 'ملفات مؤقتة وذاكرة صور، آمنة للتنظيف';
 
   @override
-  String get storageCatCacheHint => 'ستُعاد إنشاؤها تلقائياً أثناء الاستخدام بعد التنظيف';
+  String get storageCatCacheHint =>
+      'ستُعاد إنشاؤها تلقائياً أثناء الاستخدام بعد التنظيف';
 
   @override
   String get storageCatConversation => 'سجل المحادثات';
 
   @override
-  String get storageCatConversationDesc => 'سجل الدردشة وتنفيذ الأدوات (تقديري)';
+  String get storageCatConversationDesc =>
+      'سجل الدردشة وتنفيذ الأدوات (تقديري)';
 
   @override
-  String get storageCatConversationHint => 'سيحذف سجلات الرسائل التاريخية ولا يمكن استعادتها';
+  String get storageCatConversationHint =>
+      'سيحذف سجلات الرسائل التاريخية ولا يمكن استعادتها';
 
   @override
   String get storageCatDatabaseOther => 'قواعد بيانات أخرى';
@@ -1185,73 +1302,88 @@ class AppLocalizationsAr extends AppLocalizations {
   String get storageCatWorkspaceBrowser => 'مخلفات متصفح مساحة العمل';
 
   @override
-  String get storageCatWorkspaceBrowserDesc => 'لقطات المتصفح والتنزيلات والملفات الوسيطة';
+  String get storageCatWorkspaceBrowserDesc =>
+      'لقطات المتصفح والتنزيلات والملفات الوسيطة';
 
   @override
-  String get storageCatWorkspaceBrowserHint => 'سيحذف الملفات الوسيطة لأداة المتصفح';
+  String get storageCatWorkspaceBrowserHint =>
+      'سيحذف الملفات الوسيطة لأداة المتصفح';
 
   @override
   String get storageCatWorkspaceOffloads => 'ملفات مساحة العمل المؤجلة';
 
   @override
-  String get storageCatWorkspaceOffloadsDesc => 'مخرجات الأدوات غير المتصلة والملفات المؤقتة';
+  String get storageCatWorkspaceOffloadsDesc =>
+      'مخرجات الأدوات غير المتصلة والملفات المؤقتة';
 
   @override
-  String get storageCatWorkspaceOffloadsHint => 'يحذف المخرجات المحفوظة محلياً فقط ولا يؤثر على الوظائف الأساسية';
+  String get storageCatWorkspaceOffloadsHint =>
+      'يحذف المخرجات المحفوظة محلياً فقط ولا يؤثر على الوظائف الأساسية';
 
   @override
   String get storageCatWorkspaceAttachments => 'مرفقات مساحة العمل';
 
   @override
-  String get storageCatWorkspaceAttachmentsDesc => 'ملفات المرفقات المستخدمة في المهام السابقة';
+  String get storageCatWorkspaceAttachmentsDesc =>
+      'ملفات المرفقات المستخدمة في المهام السابقة';
 
   @override
-  String get storageCatWorkspaceAttachmentsHint => 'قد يؤثر على عرض المرفقات في المهام السابقة';
+  String get storageCatWorkspaceAttachmentsHint =>
+      'قد يؤثر على عرض المرفقات في المهام السابقة';
 
   @override
   String get storageCatWorkspaceShared => 'مشاركات مساحة العمل';
 
   @override
-  String get storageCatWorkspaceSharedDesc => 'ملفات مساحة العمل المشتركة عبر المهام';
+  String get storageCatWorkspaceSharedDesc =>
+      'ملفات مساحة العمل المشتركة عبر المهام';
 
   @override
-  String get storageCatWorkspaceSharedHint => 'قد يؤثر على المهام اللاحقة التي تعيد استخدام الملفات المشتركة';
+  String get storageCatWorkspaceSharedHint =>
+      'قد يؤثر على المهام اللاحقة التي تعيد استخدام الملفات المشتركة';
 
   @override
   String get storageCatWorkspaceMemory => 'بيانات ذاكرة مساحة العمل';
 
   @override
-  String get storageCatWorkspaceMemoryDesc => 'الذاكرة طويلة/قصيرة المدى وبيانات الفهرس';
+  String get storageCatWorkspaceMemoryDesc =>
+      'الذاكرة طويلة/قصيرة المدى وبيانات الفهرس';
 
   @override
   String get storageCatWorkspaceUserFiles => 'ملفات المستخدم في مساحة العمل';
 
   @override
-  String get storageCatWorkspaceUserFilesDesc => 'الملفات التي حفظها المستخدم يدوياً في مساحة العمل';
+  String get storageCatWorkspaceUserFilesDesc =>
+      'الملفات التي حفظها المستخدم يدوياً في مساحة العمل';
 
   @override
   String get storageCatTerminalLocal => 'بيئة تشغيل الطرفية (محلي)';
 
   @override
-  String get storageCatTerminalLocalDesc => 'مجلد التشغيل المحلي لطرفية Alpine/Ubuntu';
+  String get storageCatTerminalLocalDesc =>
+      'مجلد التشغيل المحلي لطرفية Alpine/Ubuntu';
 
   @override
-  String get storageCatTerminalLocalHint => 'سيحذف المجلد المحلي للطرفية وسيتطلب إعادة التهيئة';
+  String get storageCatTerminalLocalHint =>
+      'سيحذف المجلد المحلي للطرفية وسيتطلب إعادة التهيئة';
 
   @override
   String get storageCatTerminalBootstrap => 'بيئة تشغيل الطرفية (التمهيد)';
 
   @override
-  String get storageCatTerminalBootstrapDesc => 'ملفات التمهيد proot/lib/rootfs';
+  String get storageCatTerminalBootstrapDesc =>
+      'ملفات التمهيد proot/lib/rootfs';
 
   @override
-  String get storageCatTerminalBootstrapHint => 'سيحذف ملفات تمهيد الطرفية وسيتطلب إعادة التهيئة';
+  String get storageCatTerminalBootstrapHint =>
+      'سيحذف ملفات تمهيد الطرفية وسيتطلب إعادة التهيئة';
 
   @override
   String get storageCatSharedDrafts => 'المسودات المشتركة';
 
   @override
-  String get storageCatSharedDraftsDesc => 'ذاكرة مسودات الاستيراد من المشاركة الخارجية';
+  String get storageCatSharedDraftsDesc =>
+      'ذاكرة مسودات الاستيراد من المشاركة الخارجية';
 
   @override
   String get storageCatSharedDraftsHint => 'سيحذف مرفقات المسودات غير المرسلة';
@@ -1263,16 +1395,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get storageCatMcpInboxDesc => 'مجلد استقبال نقل ملفات MCP';
 
   @override
-  String get storageCatMcpInboxHint => 'سيحذف الملفات الموجودة في صندوق وارد MCP';
+  String get storageCatMcpInboxHint =>
+      'سيحذف الملفات الموجودة في صندوق وارد MCP';
 
   @override
   String get storageCatLegacyWorkspace => 'بيانات قديمة';
 
   @override
-  String get storageCatLegacyWorkspaceDesc => 'مجلدات مساحة العمل القديمة المتبقية بعد الترقية';
+  String get storageCatLegacyWorkspaceDesc =>
+      'مجلدات مساحة العمل القديمة المتبقية بعد الترقية';
 
   @override
-  String get storageCatLegacyWorkspaceHint => 'تأكد من عدم الحاجة إليها قبل التنظيف';
+  String get storageCatLegacyWorkspaceHint =>
+      'تأكد من عدم الحاجة إليها قبل التنظيف';
 
   @override
   String get storageCatOtherUserData => 'بيانات أخرى';
@@ -1284,28 +1419,34 @@ class AppLocalizationsAr extends AppLocalizations {
   String get storageStrategySafeQuick => 'تنظيف سريع وآمن';
 
   @override
-  String get storageStrategySafeQuickDesc => 'إعطاء الأولوية لتنظيف الذاكرة المؤقتة منخفضة المخاطرة والملفات المؤقتة';
+  String get storageStrategySafeQuickDesc =>
+      'إعطاء الأولوية لتنظيف الذاكرة المؤقتة منخفضة المخاطرة والملفات المؤقتة';
 
   @override
   String get storageStrategyBalanceDeep => 'تنظيف عميق متوازن';
 
   @override
-  String get storageStrategyBalanceDeepDesc => 'تحرير مساحة أكبر مع الحفاظ على بيانات وملفات المستخدم الأساسية';
+  String get storageStrategyBalanceDeepDesc =>
+      'تحرير مساحة أكبر مع الحفاظ على بيانات وملفات المستخدم الأساسية';
 
   @override
   String get storageStrategyFree1gb => 'هدف تحرير 1GB';
 
   @override
-  String get storageStrategyFree1gbDesc => 'التنظيف بترتيب الأعلى قيمة لتحقيق هدف تحرير 1GB';
+  String get storageStrategyFree1gbDesc =>
+      'التنظيف بترتيب الأعلى قيمة لتحقيق هدف تحرير 1GB';
 
   @override
-  String get storageHintConversation => 'إذا لم تتحرر المساحة، أعد دخول الصفحة وشغّل "إعادة التحليل"';
+  String get storageHintConversation =>
+      'إذا لم تتحرر المساحة، أعد دخول الصفحة وشغّل \"إعادة التحليل\"';
 
   @override
-  String get storageHintTerminal => 'بعد تنظيف بيئة الطرفية، يمكنك إعادة تهيئتها من صفحة بيئة الطرفية';
+  String get storageHintTerminal =>
+      'بعد تنظيف بيئة الطرفية، يمكنك إعادة تهيئتها من صفحة بيئة الطرفية';
 
   @override
-  String get storageHintGeneral => 'إذا فشل التنظيف، حاول مرة أخرى لاحقاً أو أعد تشغيل التطبيق';
+  String get storageHintGeneral =>
+      'إذا فشل التنظيف، حاول مرة أخرى لاحقاً أو أعد تشغيل التطبيق';
 
   @override
   String get storageHintNotCleanable => 'هذه الفئة غير قابلة للتنظيف حالياً';
@@ -1319,7 +1460,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get storageCleanPartialFailedGeneric => 'فشل تنظيف بعض الملفات، يرجى المحاولة لاحقاً';
+  String get storageCleanPartialFailedGeneric =>
+      'فشل تنظيف بعض الملفات، يرجى المحاولة لاحقاً';
 
   @override
   String storageTrendVsLast(Object cleanable, Object total) {
@@ -1332,16 +1474,19 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get aboutDescription => 'Omnibot هو تطبيق مساعد ذكاء اصطناعي يرتكز على\nالمحادثة الذكية، باستخدام الفهم الدلالي\nوالتعلم المستمر للمساعدة في معالجة المعلومات\nودعم القرار والإدارة اليومية.';
+  String get aboutDescription =>
+      'Omnibot هو تطبيق مساعد ذكاء اصطناعي يرتكز على\nالمحادثة الذكية، باستخدام الفهم الدلالي\nوالتعلم المستمر للمساعدة في معالجة المعلومات\nودعم القرار والإدارة اليومية.';
 
   @override
   String get aboutBetaProgramTitle => 'الانضمام للاختبار التجريبي';
 
   @override
-  String get aboutBetaProgramDescription => 'احصل على تحديثات بيتا الرباعية بشكل أسرع.';
+  String get aboutBetaProgramDescription =>
+      'احصل على تحديثات بيتا الرباعية بشكل أسرع.';
 
   @override
-  String get aboutBetaProgramToggleFailed => 'فشل تحديث تفضيل الاختبار التجريبي';
+  String get aboutBetaProgramToggleFailed =>
+      'فشل تحديث تفضيل الاختبار التجريبي';
 
   @override
   String get aboutPreferencesSectionTitle => 'التحديث والاختبار';
@@ -1350,10 +1495,12 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aboutApkSourceTitle => 'مصدر تنزيل APK';
 
   @override
-  String get aboutApkSourceDescription => 'اختر مصدر تنزيل تحديثات التطبيق وواجهة الويب للخدمة المحلية.';
+  String get aboutApkSourceDescription =>
+      'اختر مصدر تنزيل تحديثات التطبيق وواجهة الويب للخدمة المحلية.';
 
   @override
-  String get aboutApkSourceDisclaimer => 'باستخدامك هذا التطبيق، فإنك توافق على سياسة الخصوصية الخاصة بنا وتوافق على جمع معلومات استخدام مجهولة المصدر عبر خادم الموقع مفتوح المصدر للمساعدة في تحسين البرنامج. تتحمل وحدك مسؤولية أي خسارة أو عواقب تنشأ عن استخدامك للتطبيق.';
+  String get aboutApkSourceDisclaimer =>
+      'باستخدامك هذا التطبيق، فإنك توافق على سياسة الخصوصية الخاصة بنا وتوافق على جمع معلومات استخدام مجهولة المصدر عبر خادم الموقع مفتوح المصدر للمساعدة في تحسين البرنامج. تتحمل وحدك مسؤولية أي خسارة أو عواقب تنشأ عن استخدامك للتطبيق.';
 
   @override
   String get aboutApkSourceOptionCnb => 'موقع Omnibot';
@@ -1371,7 +1518,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get aboutApkSourceSwitchFailed => 'فشل تبديل مصدر تنزيل APK';
 
   @override
-  String get aboutUpdateHintDefault => 'تحقق من التحديثات للحصول على أحدث إصدار';
+  String get aboutUpdateHintDefault =>
+      'تحقق من التحديثات للحصول على أحدث إصدار';
 
   @override
   String get workspaceMemoryLoadFailed => 'فشل تحميل إعداد ذاكرة مساحة العمل';
@@ -1395,7 +1543,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get workspaceMemorySaveFailed => 'فشل حفظ MEMORY.md';
 
   @override
-  String get workspaceEmbeddingToggleFailed => 'فشل تحديث مفتاح التضمين الدلالي للذاكرة';
+  String get workspaceEmbeddingToggleFailed =>
+      'فشل تحديث مفتاح التضمين الدلالي للذاكرة';
 
   @override
   String get workspaceRollupToggleFailed => 'فشل تحديث مفتاح التلخيص الليلي';
@@ -1422,7 +1571,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get workspaceEmbeddingNotReady => 'غير مُعد، سيعود للبحث المعجمي';
 
   @override
-  String get workspaceGoToConfig => 'انتقل إلى إعداد نماذج المشاهد لإعداد نموذج التضمين';
+  String get workspaceGoToConfig =>
+      'انتقل إلى إعداد نماذج المشاهد لإعداد نموذج التضمين';
 
   @override
   String get workspaceNightlyRollup => 'تلخيص الذاكرة الليلي (22:00)';
@@ -1526,7 +1676,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String alpineDeleteBootTaskMsg(Object name) {
-    return 'حذف "$name"؟';
+    return 'حذف \"$name\"؟';
   }
 
   @override
@@ -1553,7 +1703,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alpineAllReady => 'الكل جاهز';
 
   @override
-  String get alpineDetectingDesc => 'فحص معلومات إصدارات أدوات التطوير الشائعة في نظام الطرفية المحدد.';
+  String get alpineDetectingDesc =>
+      'فحص معلومات إصدارات أدوات التطوير الشائعة في نظام الطرفية المحدد.';
 
   @override
   String alpineReadyCount(Object ready, Object total) {
@@ -1564,7 +1715,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alpineBootTasks => 'مهام بدء التشغيل';
 
   @override
-  String get alpineBootTasksDesc => 'عند فتح Omnibot، يتم فحص المهام المفعلة في الخلفية وتُبدأ الأوامر في جلسة ReTerminal المقابلة. مناسبة للخدمات المستمرة.';
+  String get alpineBootTasksDesc =>
+      'عند فتح Omnibot، يتم فحص المهام المفعلة في الخلفية وتُبدأ الأوامر في جلسة ReTerminal المقابلة. مناسبة للخدمات المستمرة.';
 
   @override
   String get alpineAddTask => 'إضافة مهمة';
@@ -1573,7 +1725,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get alpineOpenTerminal => 'فتح الطرفية';
 
   @override
-  String get alpineNoTasksDesc => 'لا توجد مهام. يمكنك إضافة أوامر مستمرة مثل `python app.py` أو `node server.js` أو `./start.sh`.';
+  String get alpineNoTasksDesc =>
+      'لا توجد مهام. يمكنك إضافة أوامر مستمرة مثل `python app.py` أو `node server.js` أو `./start.sh`.';
 
   @override
   String get alpineBootOnAppOpen => 'البدء بعد فتح التطبيق عند التشغيل';
@@ -1641,7 +1794,8 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
-  String get workspaceEmbeddingRetrieval => 'الاسترجاع بالتضمين الدلالي للذاكرة';
+  String get workspaceEmbeddingRetrieval =>
+      'الاسترجاع بالتضمين الدلالي للذاكرة';
 
   @override
   String get chatHistoryStartConversation => 'بدء محادثة';
@@ -1653,7 +1807,8 @@ class AppLocalizationsAr extends AppLocalizations {
   String get homeDrawerNoResults => 'لم يتم العثور على محادثات مطابقة';
 
   @override
-  String get homeDrawerSearchHint2 => 'جرّب كلمات مفتاحية أقصر أو أعد صياغة بحثك';
+  String get homeDrawerSearchHint2 =>
+      'جرّب كلمات مفتاحية أقصر أو أعد صياغة بحثك';
 
   @override
   String get homeDrawerSearchResults => 'نتائج البحث';
@@ -1859,16 +2014,20 @@ class AppLocalizationsAr extends AppLocalizations {
   String get webviewReload => 'إعادة التحميل';
 
   @override
-  String get openclawBaseUrlEmpty => 'رابط Base URL لـ OpenClaw فارغ، يرجى إعداده أولاً';
+  String get openclawBaseUrlEmpty =>
+      'رابط Base URL لـ OpenClaw فارغ، يرجى إعداده أولاً';
 
   @override
-  String get openclawConnected => 'تم الاتصال بـ OpenClaw بنجاح، وبروتوكول Gateway سليم';
+  String get openclawConnected =>
+      'تم الاتصال بـ OpenClaw بنجاح، وبروتوكول Gateway سليم';
 
   @override
-  String get openclawConnectedNoChallenge => 'تم الاتصال بـ OpenClaw لكن لم يُستلم التحدي، تحقق من إصدار Gateway';
+  String get openclawConnectedNoChallenge =>
+      'تم الاتصال بـ OpenClaw لكن لم يُستلم التحدي، تحقق من إصدار Gateway';
 
   @override
-  String get openclawTimeout => 'انتهت مهلة الاتصال بـ OpenClaw، تحقق من عنوان الخدمة والشبكة';
+  String get openclawTimeout =>
+      'انتهت مهلة الاتصال بـ OpenClaw، تحقق من عنوان الخدمة والشبكة';
 
   @override
   String openclawFailed(Object error) {
@@ -1910,6 +2069,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get permissionAccessibility => 'إذن إمكانية الوصول';
 
   @override
-  String get permissionAccessibilityAndroidGui => 'إذن إمكانية الوصول لواجهة Android';
-
+  String get permissionAccessibilityAndroidGui =>
+      'إذن إمكانية الوصول لواجهة Android';
 }
