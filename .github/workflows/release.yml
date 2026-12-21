@@ -145,8 +145,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: webchat/pnpm-lock.yaml
 
       - name: Validate Gradle wrappers
         uses: gradle/actions/wrapper-validation@v4

@@ -61,8 +61,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: pnpm
-          cache-dependency-path: webchat/pnpm-lock.yaml
 
       - name: Verify app-update Worker and models.dev sync
         working-directory: workers/app-update-worker
