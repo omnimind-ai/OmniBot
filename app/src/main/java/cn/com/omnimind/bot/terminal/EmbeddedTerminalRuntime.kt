@@ -8,17 +8,18 @@ import cn.com.omnimind.bot.termux.TermuxLiveUpdate
 import com.ai.assistance.operit.terminal.TerminalManager
 import com.ai.assistance.operit.terminal.provider.type.HiddenExecResult
 import com.ai.assistance.operit.terminal.setup.buildAlpinePackageInstallCommand
+import com.rk.libcommons.terminalTempDir
 import com.rk.settings.AlpinePackageMirror
 import com.rk.settings.Settings
 import com.rk.settings.UbuntuPackageMirror
 import com.rk.terminal.runtime.AlpineRepositoryManager
 import com.rk.terminal.runtime.TerminalDistribution
 import com.rk.terminal.runtime.UbuntuRepositoryManager
-import com.rk.terminal.ui.screens.settings.WorkingMode
-import com.rk.terminal.App
-import com.termux.terminal.TerminalSession
+import com.rk.settings.WorkingMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -932,7 +933,8 @@ object EmbeddedTerminalRuntime {
 
         val sessionAccess = ReTerminalSessionBridge.ensureHeadlessSession(
             context = context,
-            sessionId = sessionId
+            sessionId = sessionId,
+            closeOnDetachedExit = true
         )
         if (!sessionAccess.created && sessionAccess.session.isRunning) {
             return BackgroundServiceLaunchResult(
@@ -946,8 +948,7 @@ object EmbeddedTerminalRuntime {
         }
         sessionHandles.remove(sessionId)
         ReTerminalSessionBridge.sendCommand(
-            context = context,
-            sessionId = sessionId,
+            target = sessionAccess,
             command = buildServiceSessionCommand(
                 context = context,
                 command = command,
@@ -956,13 +957,15 @@ object EmbeddedTerminalRuntime {
             )
         )
         delay(150)
-        val session = ReTerminalSessionBridge.getSession(context, sessionId)
+        // A short-lived service can exit before the first read. Retain its final
+        // transcript for this result without keeping it registered indefinitely.
+        val session = sessionAccess.session
         return BackgroundServiceLaunchResult(
             sessionId = sessionId,
             started = true,
             alreadyRunning = false,
-            currentDirectory = normalizeCurrentDirectory(session?.getCwd().orEmpty()),
-            transcript = buildTranscript(session?.getTranscriptText()?.trim('\n').orEmpty()),
+            currentDirectory = normalizeCurrentDirectory(session.getCwd().orEmpty()),
+            transcript = buildTranscript(session.getTranscriptText().trim('\n')),
             message = "后台服务启动命令已发送。"
         )
     }
@@ -976,12 +979,15 @@ object EmbeddedTerminalRuntime {
     internal suspend fun awaitSessionCommandTranscript(
         token: String,
         transcriptStart: Int,
+        outputRevision: StateFlow<Long>,
         readSnapshot: suspend () -> PersistentSessionSnapshot?,
         onLiveOutput: suspend (String) -> Unit = {},
     ): String {
-        var completionTranscript: String? = null
         var previousVisibleOutput = ""
-        while (completionTranscript == null) {
+        while (true) {
+            // Sample the revision before reading so a change during the read,
+            // or while forwarding output, cannot leave the command suspended.
+            val revision = outputRevision.value
             val snapshot = readSnapshot()
                 ?: throw IllegalStateException("终端会话在命令完成前已关闭或被替换")
             val currentTranscript = snapshot.transcript
@@ -996,16 +1002,14 @@ object EmbeddedTerminalRuntime {
             if (liveOutput.outputDelta.isNotBlank()) {
                 onLiveOutput(liveOutput.outputDelta)
             }
-            if (liveOutput.exitCode != null) {
-                completionTranscript = currentTranscript
-                continue
-            }
+            if (liveOutput.exitCode != null) return currentTranscript
             if (!snapshot.running) {
                 throw IllegalStateException("终端进程在命令完成前已退出（exit=${snapshot.exitCode ?: "unknown"}）")
             }
+            // Coalesce bursts without scanning the entire transcript during silence.
             delay(150)
+            outputRevision.first { it != revision }
         }
-        return requireNotNull(completionTranscript)
     }
 
     private suspend fun sendSessionCommandAndAwait(
@@ -1026,8 +1030,7 @@ object EmbeddedTerminalRuntime {
         val transcriptStart = sessionAccess.session.getTranscriptText().length
         handle.activeCommandToken = token
         ReTerminalSessionBridge.sendCommand(
-            context = context,
-            sessionId = handle.externalSessionId,
+            target = sessionAccess,
             command = buildPersistentSessionCommand(
                 context = context,
                 command = command,
@@ -1039,6 +1042,7 @@ object EmbeddedTerminalRuntime {
         val completionTranscript = awaitSessionCommandTranscript(
             token = token,
             transcriptStart = transcriptStart,
+            outputRevision = sessionAccess.outputRevision,
             readSnapshot = {
                 val current = ReTerminalSessionBridge.getSession(context, handle.externalSessionId)
                 if (current !== sessionAccess.session) null else {
@@ -1225,7 +1229,7 @@ object EmbeddedTerminalRuntime {
         fileName: String,
         content: String
     ): File {
-        val directory = App.getTempDir().resolve("agent-session-scripts").apply { mkdirs() }
+        val directory = terminalTempDir(context).resolve("agent-session-scripts").apply { mkdirs() }
         return directory.resolve(fileName).apply {
             parentFile?.mkdirs()
             writeText(content)

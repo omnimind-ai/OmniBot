@@ -1,28 +1,20 @@
 package com.rk.terminal.ui.theme
 
 import android.app.Activity
-import android.os.Build
-import androidx.annotation.ChecksSdkIntAtLeast
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.rk.components.compose.preferences.base.LocalOmniPaletteExtras
 import com.rk.components.compose.preferences.base.OmniPaletteExtras
-import com.rk.libcommons.isDarkMode
-import com.rk.settings.Settings
 
 /*
  * Shape tokens aligned with the OmnibotApp conventions:
@@ -126,33 +118,10 @@ private val DarkColorScheme =
 
 @Composable
 fun KarbonTheme(
-    darkTheme: Boolean = when (Settings.default_night_mode) {
-        AppCompatDelegate.MODE_NIGHT_YES -> true
-        AppCompatDelegate.MODE_NIGHT_NO -> false
-        else -> isDarkMode(LocalContext.current)
-    },
-    highContrastDarkTheme: Boolean = Settings.amoled,
-    dynamicColor: Boolean = Settings.monet,
+    darkTheme: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme =
-        when {
-            dynamicColor && supportsDynamicTheming() -> {
-                val context = LocalContext.current
-                when {
-                    darkTheme && highContrastDarkTheme ->
-                        dynamicDarkColorScheme(context)
-                            .copy(background = Color.Black, surface = Color.Black)
-                    darkTheme -> dynamicDarkColorScheme(context)
-                    else -> dynamicLightColorScheme(context)
-                }
-            }
-
-            darkTheme && highContrastDarkTheme ->
-                DarkColorScheme.copy(background = Color.Black, surface = Color.Black)
-            darkTheme -> DarkColorScheme
-            else -> LightColorScheme
-        }
+    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -169,7 +138,10 @@ fun KarbonTheme(
         if (darkTheme) {
             OmniPaletteExtras(
                 textTertiary = Color(0xFF8E8E8E),
-                rowDivider = Color(0x80383838),
+                rowDivider = Color(0x8C383838),
+                isDark = true,
+                brandPrimary = Color(0xFF98AD90),
+                overlayScrim = Color(0xA6000000),
             )
         } else {
             OmniPaletteExtras()
@@ -178,6 +150,3 @@ fun KarbonTheme(
         MaterialTheme(colorScheme = colorScheme, typography = Typography, shapes = AppShapes, content = content)
     }
 }
-
-@ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
-fun supportsDynamicTheming() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S

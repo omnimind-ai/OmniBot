@@ -1,0 +1,14 @@
+<resources>
+    <string name="terminal_title">الطرفية</string>
+    <string name="terminal_preparing">جارٍ تحضير الطرفية…</string>
+    <string name="terminal_retry">إعادة المحاولة</string>
+    <string name="terminal_input">اكتب نصًا</string>
+    <string name="terminal_enter">إدخال</string>
+    <string name="terminal_insert">إدراج النص</string>
+    <string name="terminal_setup_session">الإعداد</string>
+    <string name="terminal_confirm_close">هل تريد إغلاق %1$s؟</string>
+    <string name="terminal_close_warning">ستتوقف الأوامر قيد التشغيل في هذه الجلسة.</string>
+    <string name="terminal_end_session">إغلاق الجلسة</string>
+    <string name="terminal_numbered_session">الجلسة %1$s</string>
+    <string name="terminal_main_session">الجلسة الرئيسية</string>
+</resources>

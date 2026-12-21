@@ -23,7 +23,6 @@ import cn.com.omnimind.bot.ui.channel.ChannelManager
 import cn.com.omnimind.bot.ui.channel.FileSaveChannel
 import cn.com.omnimind.bot.ui.channel.SpeechInputChannel
 import cn.com.omnimind.bot.ui.platformview.AgentBrowserPlatformViewFactory
-import cn.com.omnimind.bot.ui.platformview.EmbeddedTerminalPlatformViewFactory
 import cn.com.omnimind.bot.update.AppUpdateManager
 import cn.com.omnimind.bot.util.SchemeUtil
 import cn.com.omnimind.bot.util.TaskRuntimeSettings
@@ -116,7 +115,6 @@ class MainActivity : FlutterActivity() {
         channelManager.configureFlutterEngine(flutterEngine)
         speechInputChannel.bind(flutterEngine)
         AgentBrowserPlatformViewFactory.registerWith(flutterEngine = flutterEngine)
-        EmbeddedTerminalPlatformViewFactory.registerWith(flutterEngine = flutterEngine)
 
         OmniLog.d(TAG, "MainActivity configureFlutterEngine cost: ${System.currentTimeMillis() - configStart}ms")
     }

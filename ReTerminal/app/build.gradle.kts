@@ -201,6 +201,8 @@ afterEvaluate {
 dependencies {
     //coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(project(":core:main"))
+    implementation(libs.anrwatchdog)
+    implementation(libs.kotlinx.coroutines)
 
 
 

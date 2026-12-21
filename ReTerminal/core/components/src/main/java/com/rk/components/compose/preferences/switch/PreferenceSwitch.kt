@@ -1,65 +1,53 @@
 package com.rk.components.compose.preferences.switch
 
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import com.rk.components.compose.preferences.base.PreferenceTemplate
 
-/**
- * A Preference that provides a two-state toggleable option.
- *
- * Row layout and the animated switch follow the main OmnibotApp settings style.
- *
- * @author Aquiles Trindade (trindadedev).
- */
-@OptIn(ExperimentalFoundationApi::class)
+/** One switch action for the full row, with optional dragging on the thumb. */
 @Composable
 fun PreferenceSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
     label: String,
-    modifier: Modifier = Modifier,
-    description: String? = null,
-    onLongClick: (() -> Unit)? = null,
+    description: String,
     enabled: Boolean = true,
-    onClick: (() -> Unit)? = null,
-
+    onCheckedChange: (Boolean) -> Unit,
 ) {
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
-    val switchInteractionSource = remember { MutableInteractionSource() }
-
+    val toggle: (Boolean) -> Unit = { value ->
+        if (enabled && value != checked) {
+            view.performHapticFeedback(
+                if (value) HapticFeedbackConstants.VIRTUAL_KEY else HapticFeedbackConstants.CLOCK_TICK,
+            )
+            onCheckedChange(value)
+        }
+    }
     PreferenceTemplate(
-        modifier =
-            modifier.combinedClickable(
-                enabled = enabled,
-                indication = ripple(),
-                onLongClick = {
-                    if (onLongClick != null) {
-                        onLongClick()
-                    }
-                },
-                interactionSource = interactionSource,
-                onClick = {
-                    if (onClick != null) {
-                        onClick()
-                    } else {
-                        onCheckedChange(!checked)
-                    }
-                }
-            ),
-        title = { Text(text = label) },
-        description = { description?.let { Text(text = it) } },
+        modifier = Modifier.toggleable(
+            value = checked,
+            enabled = enabled,
+            role = Role.Switch,
+            indication = ripple(),
+            interactionSource = interactionSource,
+            onValueChange = toggle,
+        ),
+        title = { Text(label) },
+        description = { Text(description) },
         endWidget = {
             OmniSwitch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = toggle,
                 enabled = enabled,
-                interactionSource = switchInteractionSource,
+                interactionSource = interactionSource,
             )
         },
         enabled = enabled,

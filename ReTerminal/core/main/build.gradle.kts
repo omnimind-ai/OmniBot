@@ -9,28 +9,15 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val gitCommitHash: Provider<String> =
-    providers.exec { commandLine("git", "rev-parse", "--short=8", "HEAD") }.standardOutput.asText.map { it.trim() }
-
-val fullGitCommitHash: Provider<String> =
-    providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.map { it.trim() }
-
-val gitCommitDate: Provider<String> =
-    providers.exec { commandLine("git", "show", "-s", "--format=%cI", "HEAD") }.standardOutput.asText.map { it.trim() }
-
-val termuxPackageBaseUrls = listOf(
-    "https://packages-cf.termux.dev/apt/termux-main",
-    "https://packages.termux.dev/apt/termux-main",
-    "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main",
-)
+// The rolling package pool removes previous versions. Keep both verified debs together.
 val bundledRuntimeDir = layout.projectDirectory.dir("src/main/embedded-terminal-runtime")
-val prootDebFileName = "proot_5.1.107.77_aarch64.deb"
-val prootDebFile = bundledRuntimeDir.file(prootDebFileName)
+val prootDebFile = bundledRuntimeDir.file("proot_5.1.107.77_aarch64.deb")
 val prootDebChecksum = "f2cd07bafbebf625c62931994120d469934a8925a831f6e049bb08f91889a00d"
-val libtallocDebUrls = termuxPackageBaseUrls.map {
-    "$it/pool/main/libt/libtalloc/libtalloc_2.5.0_aarch64.deb"
-}
-val libtallocDebChecksum = "556591f43bb773ad8777e1a29522640866a55f95dab71914418b94a8c58ad5a7"
+// https://packages.termux.dev/apt/termux-main/pool/main/libt/libtalloc/
+val libtallocVersion = "2.6.0"
+val libtallocDebFile = bundledRuntimeDir.file("libtalloc_${libtallocVersion}_aarch64.deb")
+val libtallocDebChecksum = "9e1a28ccd53d96cf3f45ee51275f006f642cada4ee551dc38a1a96d4978d753d"
+val libtallocMember = "lib/libtalloc.so.$libtallocVersion"
 val alpineMiniRootfsUrls = listOf(
     "https://dl-cdn.alpinelinux.org/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.0-aarch64.tar.gz",
     "https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.21/releases/aarch64/alpine-minirootfs-3.21.0-aarch64.tar.gz",
@@ -65,26 +52,6 @@ android {
         }
     }
 
-    buildTypes {
-        release {
-            buildConfigField("String", "GIT_COMMIT_HASH", "\"${fullGitCommitHash.get()}\"")
-            buildConfigField("String", "GIT_SHORT_COMMIT_HASH", "\"${gitCommitHash.get()}\"")
-            buildConfigField("String", "GIT_COMMIT_DATE", "\"${gitCommitDate.get()}\"")
-
-            isMinifyEnabled = false
-            isShrinkResources = false
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
-            )
-        }
-        debug{
-            buildConfigField("String", "GIT_COMMIT_HASH", "\"${fullGitCommitHash.get()}\"")
-            buildConfigField("String", "GIT_SHORT_COMMIT_HASH", "\"${gitCommitHash.get()}\"")
-            buildConfigField("String", "GIT_COMMIT_DATE", "\"${gitCommitDate.get()}\"")
-        }
-    }
-
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -92,15 +59,11 @@ android {
 
     buildFeatures {
         buildConfig = true
-        viewBinding = true
         compose = true
     }
-
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.15"
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
-
-
 }
 
 fun sha256(file: File): String {
@@ -220,7 +183,7 @@ fun unpackDebData(debFile: File, targetDir: File) {
         val prefix = "./data/data/com.termux/files/usr/"
         when (debFile.name) {
             "proot.deb" -> listOf("bin/proot", "libexec/proot/loader", "libexec/proot/loader32")
-            "libtalloc.deb" -> listOf("lib/libtalloc.so.2.5.0")
+            "libtalloc.deb" -> listOf(libtallocMember)
             else -> error("Unexpected embedded runtime package: ${debFile.name}")
         }.map { prefix + it }
     } else emptyList()
@@ -245,7 +208,7 @@ val prepareEmbeddedTerminalRuntime = tasks.register("prepareEmbeddedTerminalRunt
     val jniOutputDir = layout.buildDirectory.dir("generated/jniLibs/embeddedTerminalRuntime")
     inputs.file(prootDebFile).withPropertyName("prootDebFile")
     inputs.property("prootDebChecksum", prootDebChecksum)
-    inputs.property("libtallocDebUrls", libtallocDebUrls)
+    inputs.file(libtallocDebFile).withPropertyName("libtallocDebFile")
     inputs.property("libtallocDebChecksum", libtallocDebChecksum)
     inputs.property("alpineMiniRootfsUrls", alpineMiniRootfsUrls)
     inputs.property("alpineMiniRootfsChecksum", alpineMiniRootfsChecksum)
@@ -270,9 +233,9 @@ val prepareEmbeddedTerminalRuntime = tasks.register("prepareEmbeddedTerminalRunt
         val prootPrefix = prootPackageRoot.resolve("data/data/com.termux/files/usr")
 
         val libtallocDeb = workDir.resolve("libtalloc.deb")
-        downloadRuntimeFile(
-            localPath = libtallocDeb.absolutePath,
-            remoteUrls = libtallocDebUrls,
+        copyVerifiedRuntimeFile(
+            source = libtallocDebFile.asFile,
+            target = libtallocDeb,
             expectedChecksum = libtallocDebChecksum
         )
         val libtallocPackageRoot = workDir.resolve("libtalloc")
@@ -305,7 +268,7 @@ val prepareEmbeddedTerminalRuntime = tasks.register("prepareEmbeddedTerminalRunt
             executable = true
         )
         copyRuntimeFile(
-            source = libtallocPackageRoot.resolve("data/data/com.termux/files/usr/lib/libtalloc.so.2.5.0"),
+            source = libtallocPackageRoot.resolve("data/data/com.termux/files/usr/$libtallocMember"),
             target = root.resolve("libtalloc.so.2"),
             executable = false
         )
@@ -321,38 +284,27 @@ tasks.named("preBuild") {
     dependsOn(prepareEmbeddedTerminalRuntime)
 }
 
-
 dependencies {
-    api(libs.appcompat)
-    api(libs.material)
-    api(libs.constraintlayout)
-    api(libs.navigation.fragment)
-    api(libs.navigation.ui)
-    api(libs.navigation.fragment.ktx)
-    api(libs.navigation.ui.ktx)
-    api(libs.activity)
-    api(libs.lifecycle.viewmodel.ktx)
-    api(libs.lifecycle.runtime.ktx)
-    api(libs.activity.compose)
-    api(platform(libs.compose.bom))
-    api(libs.ui)
-    api(libs.ui.graphics)
-    api(libs.material3)
-    api(libs.navigation.compose)
-    implementation(libs.kotlinx.serialization.json)
-    api(project(":core:terminal-view"))
+    implementation(project(":core:resources"))
+    implementation(project(":core:components"))
+    implementation(project(":core:terminal-view"))
     api(project(":core:terminal-emulator"))
-    api(libs.utilcode)
-    //api(libs.commons.net)
-    api(libs.okhttp)
-    api(libs.anrwatchdog)
-    api(libs.androidx.palette)
-    api(libs.accompanist.systemuicontroller)
+
+    implementation(libs.core.ktx)
+    implementation(libs.lifecycle.runtime.ktx)
+    implementation(libs.activity.compose)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.ui)
+    implementation(libs.ui.graphics)
+    implementation(libs.material3)
+    implementation(libs.navigation.compose)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.okhttp)
+
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.ui.test.junit4)
+    testImplementation("org.mockito:mockito-core:5.20.0")
+    testImplementation("org.robolectric:robolectric:4.17")
     testImplementation("org.json:json:20250517")
     testImplementation("com.squareup.okhttp3:mockwebserver:${libs.versions.okhttp.get()}")
-//    api(libs.termux.shared)
-
-    api(project(":core:resources"))
-    api(project(":core:components"))
 }

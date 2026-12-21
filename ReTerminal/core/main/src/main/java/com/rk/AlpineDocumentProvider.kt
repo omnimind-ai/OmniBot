@@ -16,16 +16,12 @@ import android.util.Log
 import android.webkit.MimeTypeMap
 import com.rk.libcommons.selectedTerminalHomeDir
 import com.rk.libcommons.application
-import com.rk.resources.Res
-import com.rk.resources.getString
-import com.rk.resources.strings
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.util.Collections
 import java.util.LinkedList
 import java.util.Locale
-import com.rk.terminal.R
 
 class AlpineDocumentProvider : DocumentsProvider() {
     override fun queryRoots(projection: Array<String>?): Cursor {
@@ -33,7 +29,8 @@ class AlpineDocumentProvider : DocumentsProvider() {
             projection
                 ?: DEFAULT_ROOT_PROJECTION
         )
-        val applicationName = "ReTerminal"
+        val host = checkNotNull(context)
+        val applicationName = host.packageManager.getApplicationLabel(host.applicationInfo)
 
         val row = result.newRow()
         val baseDir = selectedTerminalHomeDir()
@@ -47,7 +44,7 @@ class AlpineDocumentProvider : DocumentsProvider() {
         row.add(DocumentsContract.Root.COLUMN_TITLE, applicationName)
         row.add(DocumentsContract.Root.COLUMN_MIME_TYPES, ALL_MIME_TYPES)
         row.add(DocumentsContract.Root.COLUMN_AVAILABLE_BYTES, baseDir.freeSpace)
-        row.add(DocumentsContract.Root.COLUMN_ICON, R.mipmap.ic_launcher)
+        row.add(DocumentsContract.Root.COLUMN_ICON, host.applicationInfo.icon)
         return result
     }
 
@@ -106,18 +103,9 @@ class AlpineDocumentProvider : DocumentsProvider() {
     }
 
     override fun onCreate(): Boolean {
-        // DocumentsUI may bind this provider before Application.onCreate() has
-        // finished.  The terminal settings singleton reads the shared
-        // application reference during class initialization, so seed the
-        // reference from the provider context before queryRoots() can touch it.
-        // The real Application.onCreate() will assign the same process-wide
-        // references again during normal startup.
-        val providerApplication = context?.applicationContext as? Application
-        if (application == null && providerApplication != null) {
-            application = providerApplication
-        }
-        if (Res.application == null && providerApplication != null) {
-            Res.application = providerApplication
+        // The system can query this provider before Application.onCreate().
+        if (application == null) {
+            application = context?.applicationContext as? Application
         }
         return true
     }
@@ -250,7 +238,6 @@ class AlpineDocumentProvider : DocumentsProvider() {
         row.add(DocumentsContract.Document.COLUMN_MIME_TYPE, mimeType)
         row.add(DocumentsContract.Document.COLUMN_LAST_MODIFIED, file.lastModified())
         row.add(DocumentsContract.Document.COLUMN_FLAGS, flags)
-        row.add(DocumentsContract.Document.COLUMN_ICON, R.mipmap.ic_launcher)
     }
 
     companion object {

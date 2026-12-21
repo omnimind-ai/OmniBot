@@ -1,7 +1,12 @@
 package com.rk.terminal.service
 
 import android.Manifest
-import android.app.*
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -9,102 +14,111 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import androidx.annotation.MainThread
 import androidx.annotation.RequiresApi
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.rk.libcommons.TerminalCommand
+import com.rk.terminal.runtime.TerminalCommand
 import com.rk.resources.drawables
-import com.rk.resources.strings
+import com.rk.terminal.R
+import com.rk.terminal.TerminalHost
 import com.rk.terminal.ui.activities.terminal.MainActivity
-import com.rk.terminal.ui.screens.settings.Settings
-import com.rk.terminal.ui.screens.terminal.HeadlessTerminalSessionClient
-import com.rk.terminal.ui.screens.terminal.MkSession
+import com.rk.terminal.runtime.TerminalSessionFactory
 import com.termux.terminal.TerminalSession
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.lang.ref.WeakReference
 
 class SessionService : Service() {
     companion object {
         private const val TAG = "SessionService"
-        private const val NOTIFICATION_ID = 1
+        private const val NOTIFICATION_ID = 2048123
+        private const val CHANNEL_ID = "session_service_channel"
+        private const val ACTION_EXIT = "ACTION_EXIT"
         private const val DEFAULT_COLUMNS = 120
         private const val DEFAULT_ROWS = 40
         private const val DEFAULT_CELL_WIDTH = 10
         private const val DEFAULT_CELL_HEIGHT = 20
         private const val AGENT_SESSION_ID_PREFIX = "session_"
+
+        // The service and its callers share a process and the main looper. Passive
+        // lookups must neither start a service nor retain a binding to an empty one.
+        private var running = WeakReference<SessionBinder>(null)
+
+        @MainThread
+        fun runningBinder(): SessionBinder? = running.get()
     }
 
     data class HeadlessSessionAccess(
         val sessionId: String,
         val session: TerminalSession,
-        val created: Boolean
+        val created: Boolean,
+        val outputRevision: StateFlow<Long>
     )
 
-    private val sessions = hashMapOf<String, TerminalSession>()
-    val sessionList = mutableStateMapOf<String,Int>()
-    var currentSession = mutableStateOf(Pair("main",com.rk.settings.Settings.working_Mode))
+    data class Session(
+        val terminal: TerminalSession,
+        val workingMode: Int,
+        val closeOnDetachedExit: Boolean = false
+    )
+
+    // Publish selection and insertion order together. Headless sessions need no UI runtime.
+    data class SessionState(
+        val sessions: Map<String, Session> = emptyMap(),
+        val selectedId: String? = null,
+    )
+
+    private val state = MutableStateFlow(SessionState())
+    private val sessions get() = state.value.sessions
+    private val binder = SessionBinder()
+    private val notificationManager by lazy {
+        getSystemService(NotificationManager::class.java)
+    }
 
     inner class SessionBinder : Binder() {
-        fun getService():SessionService{
-            return this@SessionService
-        }
-        fun terminateAllSessions(){
-            sessions.values.forEach{
-                it.finishIfRunning()
-            }
-            sessions.clear()
-            sessionList.clear()
-            currentSession.value = Pair("main", com.rk.settings.Settings.working_Mode)
-            updateNotification()
+        val sessionState = state.asStateFlow()
+
+        fun selectSession(id: String) {
+            if (id in sessions) state.value = state.value.copy(selectedId = id)
         }
 
         fun createSession(
             id: String,
-            context: android.content.Context,
-            workingMode:Int,
+            context: Context,
+            workingMode: Int,
             launchCommand: TerminalCommand? = null
         ): TerminalSession {
+            val setup = launchCommand?.setup == true
             val existing = sessions[id]
-            if (existing != null) {
-                sessionList[id] = workingMode
-                currentSession.value = Pair(id, workingMode)
-                updateNotification()
-                return existing
+            if (existing != null && !setup) {
+                selectSession(id)
+                return existing.terminal
             }
-            return MkSession.createSession(
+            val session = TerminalSessionFactory.createSession(
                 context,
                 HeadlessTerminalSessionClient,
                 id,
                 workingMode = workingMode,
                 launchCommand = launchCommand
-            ).also {
-                sessions[id] = it
-                sessionList[id] = workingMode
-                currentSession.value = Pair(id, workingMode)
-                updateNotification()
-            }
+            )
+            register(id, Session(session, workingMode, closeOnDetachedExit = setup), select = true)
+            return session
         }
 
         fun createHeadlessSession(
             requestedId: String?,
-            context: android.content.Context,
+            context: Context,
             workingMode: Int,
             sessionTitle: String? = null,
-            extraEnv: Map<String, String> = emptyMap()
+            extraEnv: Map<String, String> = emptyMap(),
+            closeOnDetachedExit: Boolean = false
         ): HeadlessSessionAccess {
-            val sessionId = resolveSessionId(requestedId)
-            val existing = sessions[sessionId]
-            if (existing != null) {
-                existing.mSessionName = sessionTitle?.trim().takeUnless { it.isNullOrEmpty() }
-                    ?: existing.mSessionName
-                sessionList[sessionId] = workingMode
-                currentSession.value = Pair(sessionId, workingMode)
-                updateNotification()
+            val id = resolveSessionId(requestedId)
+            val existing = sessions[id]
+            if (existing?.workingMode == workingMode && existing.terminal.isRunning) {
                 return HeadlessSessionAccess(
-                    sessionId = sessionId,
-                    session = existing,
-                    created = false
+                    id, existing.terminal, false, HeadlessTerminalSessionClient.observe(existing.terminal)
                 )
             }
 
@@ -113,93 +127,110 @@ class SessionService : Service() {
                 "HOME" to "/root",
                 "PAGER" to "cat",
                 "GIT_PAGER" to "cat"
-            ).apply {
-                putAll(extraEnv)
-            }
-
-            val session = MkSession.createSession(
+            ).apply { putAll(extraEnv) }
+            val session = TerminalSessionFactory.createSession(
                 context = context,
                 sessionClient = HeadlessTerminalSessionClient,
-                session_id = sessionId,
+                sessionId = id,
                 workingMode = workingMode,
-                extraEnv = mergedEnv,
-                launchCommand = null
-            ).also { created ->
-                created.mSessionName = sessionTitle?.trim().takeUnless { it.isNullOrEmpty() }
-                    ?: "Agent Session"
-                created.updateTerminalSessionClient(HeadlessTerminalSessionClient)
-                if (created.emulator == null) {
-                    created.updateSize(
-                        DEFAULT_COLUMNS,
-                        DEFAULT_ROWS,
-                        DEFAULT_CELL_WIDTH,
-                        DEFAULT_CELL_HEIGHT
-                    )
-                }
-                sessions[sessionId] = created
-                sessionList[sessionId] = workingMode
-                currentSession.value = Pair(sessionId, workingMode)
-                updateNotification()
-            }
-
+                extraEnv = mergedEnv
+            )
+            session.mSessionName = sessionTitle?.trim().takeUnless { it.isNullOrEmpty() }
+                ?: getString(R.string.terminal_background_session)
+            // The PTY is created synchronously on the first size update.
+            session.updateSize(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_CELL_WIDTH, DEFAULT_CELL_HEIGHT)
+            register(id, Session(session, workingMode, closeOnDetachedExit), select = false)
             return HeadlessSessionAccess(
-                sessionId = sessionId,
-                session = session,
-                created = true
+                id, session, true, HeadlessTerminalSessionClient.observe(session)
             )
         }
 
-        fun getSession(id: String): TerminalSession? {
-            return sessions[id]
+        fun getSession(id: String): TerminalSession? = sessions[id]?.terminal
+
+        internal fun onDetachedSessionFinished(session: TerminalSession) {
+            val id = sessions.entries.firstOrNull {
+                it.value.closeOnDetachedExit && it.value.terminal === session
+            }?.key ?: return
+            terminateSession(id)
         }
+
         fun terminateSession(id: String) {
-            runCatching {
-                //crash is here
-                sessions[id]?.apply {
-                    if (emulator != null){
-                        sessions[id]?.finishIfRunning()
-                    }
-                }
+            val removed = sessions[id] ?: return
+            val previousIndex = sessions.keys.indexOf(id)
+            val remaining = sessions - id
+            val selected = if (state.value.selectedId != id) state.value.selectedId
+                else remaining.keys.elementAtOrNull(previousIndex) ?: remaining.keys.lastOrNull()
+            state.value = SessionState(remaining, selected)
+            release(removed.terminal)
+            if (remaining.isEmpty()) stopEmptyService() else updateNotification()
+        }
 
-                sessions.remove(id)
-                sessionList.remove(id)
-                if (sessions.isEmpty()) {
-                    currentSession.value = Pair("main", com.rk.settings.Settings.working_Mode)
-                    stopSelf()
-                } else {
-                    if (currentSession.value.first == id) {
-                        sessionList.entries.firstOrNull()?.let { next ->
-                            currentSession.value = Pair(next.key, next.value)
-                        }
-                    }
-                    updateNotification()
-                }
-            }.onFailure { it.printStackTrace() }
-
+        fun terminateAllSessions() {
+            releaseAll()
+            stopEmptyService()
         }
     }
 
-    private val binder = SessionBinder()
-    private val notificationManager by lazy {
-        getSystemService(NotificationManager::class.java)
+    private fun register(id: String, session: Session, select: Boolean) {
+        val first = sessions.isEmpty()
+        val previous = sessions[id]
+        val selected = if (first || select) id else state.value.selectedId
+        state.value = SessionState(sessions + (id to session), selected)
+        if (previous != null) {
+            // Replace a dead or incompatible shell without transiently stopping
+            // the service, or selecting a background task in the visible view.
+            release(previous.terminal)
+        } else if (first) {
+            try {
+                startSessionService()
+                running = WeakReference(binder)
+            } catch (failure: RuntimeException) {
+                binder.terminateAllSessions()
+                throw failure
+            }
+        } else {
+            updateNotification()
+        }
     }
 
-    override fun onBind(intent: Intent?): IBinder {
-        return binder
+    private fun release(session: TerminalSession) {
+        session.updateTerminalSessionClient(HeadlessTerminalSessionClient)
+        HeadlessTerminalSessionClient.release(session)
+        // A view can close before sizing creates the PTY. PID 0 is not a child.
+        if (session.pid > 0) session.finishIfRunning()
     }
+
+    private fun releaseAll() {
+        val removed = sessions.values
+        state.value = SessionState()
+        removed.forEach { release(it.terminal) }
+    }
+
+    private fun stopEmptyService() {
+        if (running.get() === binder) running.clear()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        val host = newBase.applicationContext as? TerminalHost
+        super.attachBaseContext(host?.terminalContext(newBase) ?: newBase)
+    }
+
+    override fun onBind(intent: Intent?): IBinder = binder
 
     override fun onDestroy() {
-        sessions.forEach { s -> s.value.finishIfRunning() }
+        if (running.get() === binder) running.clear()
+        releaseAll()
         super.onDestroy()
     }
 
-    override fun onCreate() {
-        super.onCreate()
+    private fun startSessionService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             createNotificationChannel()
         }
         val notification = createNotification()
-
+        ContextCompat.startForegroundService(this, Intent(this, SessionService::class.java))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForegroundForAndroid14(notification)
         } else {
@@ -221,8 +252,7 @@ class SessionService : Service() {
             return
         }
 
-        Log.e(TAG, "Unable to start SessionService as a foreground service; stopping.")
-        stopSelf()
+        error("Unable to start the terminal foreground service.")
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -253,39 +283,38 @@ class SessionService : Service() {
         return ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
     }
 
-
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            "ACTION_EXIT" -> {
-                sessions.forEach { s -> s.value.finishIfRunning() }
-                stopSelf()
-                return START_NOT_STICKY
-            }
-        }
-        return START_STICKY
+        if (intent?.action == ACTION_EXIT) binder.terminateAllSessions()
+        // Shell processes cannot be restored after process death.
+        return START_NOT_STICKY
     }
 
     private fun createNotification(): Notification {
-        val intent = Intent(this, MainActivity::class.java)
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+        }
         val pendingIntent = PendingIntent.getActivity(
             this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val exitIntent = Intent(this, SessionService::class.java).apply {
-            action = "ACTION_EXIT"
+            action = ACTION_EXIT
         }
         val exitPendingIntent = PendingIntent.getService(
             this, 1, exitIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("ReTerminal")
-            .setContentText(getNotificationContentText())
+            .setContentTitle(getString(R.string.terminal_service_title))
+            .setOnlyAlertOnce(true)
+            .setContentText(
+                resources.getQuantityString(R.plurals.terminal_session_count, sessions.size, sessions.size)
+            )
             .setSmallIcon(drawables.terminal)
             .setContentIntent(pendingIntent)
             .addAction(
                 NotificationCompat.Action.Builder(
                     null,
-                    "EXIT",
+                    getString(R.string.terminal_service_close_all),
                     exitPendingIntent
                 ).build()
             )
@@ -293,16 +322,14 @@ class SessionService : Service() {
             .build()
     }
 
-    private val CHANNEL_ID = "session_service_channel"
-
     @RequiresApi(Build.VERSION_CODES.O)
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Session Service",
+            getString(R.string.terminal_service_title),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Notification for Terminal Service"
+            description = getString(R.string.terminal_channel_description)
         }
         notificationManager.createNotificationChannel(channel)
     }
@@ -310,14 +337,6 @@ class SessionService : Service() {
     private fun updateNotification() {
         val notification = createNotification()
         notificationManager.notify(NOTIFICATION_ID, notification)
-    }
-
-    private fun getNotificationContentText(): String {
-        val count = sessions.size
-        if (count == 1){
-            return "1 session running"
-        }
-        return "$count sessions running"
     }
 
     private fun resolveSessionId(requestedId: String?): String {

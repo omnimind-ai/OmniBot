@@ -1,0 +1,10 @@
+<resources>
+    <string name="terminal_service_title">Terminal</string>
+    <string name="terminal_service_close_all">Close all sessions</string>
+    <string name="terminal_channel_description">Manage active terminal sessions</string>
+    <string name="terminal_background_session">Background session</string>
+    <plurals name="terminal_session_count">
+        <item quantity="one">%1$d session</item>
+        <item quantity="other">%1$d sessions</item>
+    </plurals>
+</resources>

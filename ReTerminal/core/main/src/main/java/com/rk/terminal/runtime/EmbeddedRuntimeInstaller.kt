@@ -9,8 +9,6 @@ import com.rk.libcommons.localBinDir
 import com.rk.libcommons.localDir
 import com.rk.libcommons.localLibDir
 import com.rk.terminal.BuildConfig
-import com.rk.terminal.ui.screens.terminal.stat
-import com.rk.terminal.ui.screens.terminal.vmstat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart

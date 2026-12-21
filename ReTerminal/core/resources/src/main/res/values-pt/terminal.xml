@@ -1,0 +1,14 @@
+<resources>
+    <string name="terminal_title">Terminal</string>
+    <string name="terminal_preparing">Preparando o terminal…</string>
+    <string name="terminal_retry">Tentar novamente</string>
+    <string name="terminal_input">Digite o texto</string>
+    <string name="terminal_enter">Enter</string>
+    <string name="terminal_insert">Inserir texto</string>
+    <string name="terminal_setup_session">Configuração</string>
+    <string name="terminal_confirm_close">Fechar %1$s?</string>
+    <string name="terminal_close_warning">Os comandos em execução nesta sessão serão interrompidos.</string>
+    <string name="terminal_end_session">Fechar sessão</string>
+    <string name="terminal_numbered_session">Sessão %1$s</string>
+    <string name="terminal_main_session">Sessão principal</string>
+</resources>

@@ -1,250 +1,158 @@
 package com.rk.terminal.ui.screens.terminal
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.res.Configuration
-import android.content.res.Resources
 import android.media.MediaPlayer
 import android.util.Log
 import android.view.KeyEvent
 import android.view.MotionEvent
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
-import com.blankj.utilcode.util.ClipboardUtils
-import com.blankj.utilcode.util.KeyboardUtils
-import com.rk.libcommons.child
-import com.rk.libcommons.createFileIfNot
 import com.rk.libcommons.dpToPx
-import com.rk.libcommons.isOmnibotSetupSessionId
+import com.rk.terminal.runtime.isOmnibotSetupSessionId
+import com.rk.settings.InputMode
 import com.rk.settings.Settings
+import com.rk.terminal.service.HeadlessTerminalSessionClient
+import com.rk.terminal.R
 import com.rk.terminal.ui.activities.terminal.MainActivity
-import com.rk.terminal.ui.screens.terminal.virtualkeys.SpecialButton
-import com.rk.terminal.ui.screens.terminal.virtualkeys.VirtualKeysView
-import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
+import kotlin.coroutines.resume
 
-class TerminalBackEnd(val terminal: TerminalView,val activity: MainActivity) : TerminalViewClient, TerminalSessionClient {
+internal fun Context.readTerminalClipboard(): String? =
+    getSystemService(ClipboardManager::class.java)?.primaryClip
+        ?.takeIf { it.itemCount > 0 }
+        ?.getItemAt(0)?.text?.toString()?.takeIf { it.isNotBlank() }
+
+internal class TerminalBackEnd(
+    private val terminal: TerminalView,
+    private val activity: MainActivity,
+    confirmClose: (TerminalSession) -> Unit,
+) : TerminalViewClient, TerminalSessionClient by HeadlessTerminalSessionClient {
+    private val shortcuts = KeyShortcutHandler(activity, confirmClose)
+    private var bell: Job? = null
+    private var fontSizePx = dpToPx(Settings.terminal_font_size.toFloat(), activity)
+
     override fun onTextChanged(changedSession: TerminalSession) {
-        terminal.onScreenUpdated()
+        HeadlessTerminalSessionClient.onTextChanged(changedSession)
+        if (terminal.mTermSession === changedSession) terminal.onScreenUpdated()
     }
-    
-    override fun onTitleChanged(changedSession: TerminalSession) {
 
-    }
-    
     override fun onSessionFinished(finishedSession: TerminalSession) {
-        activity.runOnUiThread {
-            val binder = activity.sessionBinder ?: return@runOnUiThread
-            val service = binder.getService()
-            val currentId = service.currentSession.value.first
-            if (!isOmnibotSetupSessionId(currentId)) {
-                return@runOnUiThread
-            }
-            if (binder.getSession(currentId) !== finishedSession) {
-                return@runOnUiThread
-            }
-
-            binder.terminateSession(currentId)
-            if (service.sessionList.isEmpty()) {
-                activity.finish()
-            } else {
-                changeSession(activity, service.sessionList.keys.first())
-            }
-        }
+        val id = activity.sessionBinder?.sessionState?.value?.selectedId
+        if (isOmnibotSetupSessionId(id)) closeFinishedSession(finishedSession)
     }
-    
+
+    private fun closeFinishedSession(session: TerminalSession) {
+        val binder = activity.sessionBinder ?: return
+        val id = binder.sessionState.value.selectedId ?: return
+        if (binder.getSession(id) === session) binder.terminateSession(id)
+    }
+
     override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
-        ClipboardUtils.copyText("Terminal", text)
+        activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(
+            ClipData.newPlainText(activity.getString(R.string.terminal_service_title), text)
+        )
     }
-    
+
     override fun onPasteTextFromClipboard(session: TerminalSession?) {
-        val clip = ClipboardUtils.getText().toString()
-        if (clip.trim { it <= ' ' }.isNotEmpty() && terminal.mEmulator != null) {
-            terminal.mEmulator.paste(clip)
-        }
+        val text = activity.readTerminalClipboard() ?: return
+        terminal.mEmulator?.paste(text)
     }
-
-    override fun setTerminalShellPid(
-        session: TerminalSession,
-        pid: Int
-    ) {}
-
 
     override fun onBell(session: TerminalSession) {
-        if (Settings.bell){
-            activity.lifecycleScope.launch{
-                val bellFile = activity.cacheDir.child("bell.oga")
-                if (bellFile.exists().not()){
-                    bellFile.createNewFile()
-                    withContext(Dispatchers.IO){
-                        activity.assets.open("bell.oga").use { assetIS ->
-                            FileOutputStream(bellFile).use { bellFileOutS ->
-                                assetIS.copyTo(bellFileOutS)
+        if (!Settings.bell || bell?.isActive == true) return
+        // Coalesce bursts of BEL and release the player on completion, error or teardown.
+        bell = activity.lifecycleScope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) {
+                    File(activity.cacheDir, "bell.oga").apply {
+                        if (length() == 0L) {
+                            activity.assets.open(name).use { input ->
+                                outputStream().use { output -> input.copyTo(output) }
                             }
                         }
                     }
-
                 }
-
-                val mediaPlayer = MediaPlayer()
-                mediaPlayer.setOnCompletionListener{
-                    it?.release()
+                val player = MediaPlayer()
+                try {
+                    suspendCancellableCoroutine<Unit> { finished ->
+                        player.setOnPreparedListener { it.start() }
+                        player.setOnCompletionListener { if (finished.isActive) finished.resume(Unit) }
+                        player.setOnErrorListener { _, _, _ ->
+                            if (finished.isActive) finished.resume(Unit)
+                            true
+                        }
+                        player.setDataSource(file.absolutePath)
+                        player.prepareAsync()
+                    }
+                } finally {
+                    player.release()
                 }
-                mediaPlayer.setDataSource(bellFile.absolutePath)
-                mediaPlayer.prepare()
-                mediaPlayer.start()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("Terminal", "Unable to play terminal bell", error)
             }
         }
-    }
-    
-    override fun onColorsChanged(session: TerminalSession) {}
-    
-    override fun onTerminalCursorStateChange(state: Boolean) {}
-    
-    override fun getTerminalCursorStyle(): Int {
-        return TerminalEmulator.DEFAULT_TERMINAL_CURSOR_STYLE
-    }
-    
-    override fun logError(tag: String?, message: String?) {
-        Log.e(tag.toString(), message.toString())
-    }
-    
-    override fun logWarn(tag: String?, message: String?) {
-        Log.w(tag.toString(), message.toString())
-    }
-    
-    override fun logInfo(tag: String?, message: String?) {
-        Log.i(tag.toString(), message.toString())
-    }
-    
-    override fun logDebug(tag: String?, message: String?) {
-        Log.d(tag.toString(), message.toString())
-    }
-    
-    override fun logVerbose(tag: String?, message: String?) {
-        Log.v(tag.toString(), message.toString())
-    }
-    
-    override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) {
-        Log.e(tag.toString(), message.toString())
-        e?.printStackTrace()
-    }
-    
-    override fun logStackTrace(tag: String?, e: Exception?) {
-        e?.printStackTrace()
     }
 
     override fun onScale(scale: Float): Float {
-        val fontScale = scale.coerceIn(11f, 45f)
-        terminal.setTextSize(fontScale.toInt())
-        return fontScale
-    }
-
-    val isHardwareKeyboardConnected: Boolean
-        get() {
-            val config = Resources.getSystem().configuration
-            return config.keyboard != Configuration.KEYBOARD_NOKEYS
+        val base = Settings.terminal_font_size.coerceIn(10, 20).toFloat()
+        val size = (base * scale).coerceIn(10f, 20f)
+        val nextPx = dpToPx(size, activity)
+        if (nextPx != fontSizePx) {
+            fontSizePx = nextPx
+            terminal.setTextSize(nextPx)
         }
-
+        return size / base
+    }
 
     override fun onSingleTapUp(e: MotionEvent) {
-        if (!(isHardwareKeyboardConnected && Settings.hide_soft_keyboard_if_hwd)){
-            showSoftInput()
-        }
-    }
-    
-    override fun shouldBackButtonBeMappedToEscape(): Boolean {
-        return false
-    }
-    
-    override fun shouldEnforceCharBasedInput(): Boolean {
-        return Settings.input_mode != 1 // TYPE_NULL mode uses TYPE_NULL inputType
+        val hardwareKeyboard = activity.resources.configuration.keyboard != Configuration.KEYBOARD_NOKEYS
+        if (hardwareKeyboard && Settings.hide_soft_keyboard_if_hwd) return
+        terminal.requestFocus()
+        WindowCompat.getInsetsController(activity.window, terminal).show(WindowInsetsCompat.Type.ime())
     }
 
-    override fun getInputMode(): Int {
-        return Settings.input_mode
-    }
-    
-    override fun shouldUseCtrlSpaceWorkaround(): Boolean {
-        return true
-    }
-    
-    override fun isTerminalViewSelected(): Boolean {
-        return true
-    }
-    
-    override fun copyModeChanged(copyMode: Boolean) {}
-    
+    override fun shouldBackButtonBeMappedToEscape() = false
+    override fun shouldEnforceCharBasedInput() = Settings.input_mode != InputMode.TYPE_NULL
+    override fun getInputMode() = Settings.input_mode
+    override fun shouldUseCtrlSpaceWorkaround() = true
+    override fun isTerminalViewSelected() = terminal === activity.terminalView
+    override fun copyModeChanged(copyMode: Boolean) = Unit
+
     override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
-        if (KeyShortcutHandler.handle(keyCode, e, activity)) {
-            return true
-        }
+        if (shortcuts.handle(keyCode, e, session)) return true
         if (keyCode == KeyEvent.KEYCODE_ENTER && !session.isRunning) {
-            activity.sessionBinder?.terminateSession(activity.sessionBinder!!.getService().currentSession.value.first)
-            if (activity.sessionBinder!!.getService().sessionList.isEmpty()){
-                activity.finish()
-            }else{
-                changeSession(activity,activity.sessionBinder!!.getService().sessionList.keys.first())
-            }
+            closeFinishedSession(session)
             return true
         }
         return false
     }
-    
-    override fun onKeyUp(keyCode: Int, e: KeyEvent): Boolean {
-        return false
-    }
-    
-    override fun onLongPress(event: MotionEvent): Boolean {
-        return false
-    }
-    
-    // keys
-    override fun readControlKey(): Boolean {
-        val state = virtualKeysView.get()?.readSpecialButton(
-            SpecialButton.CTRL, true)
-        return state != null && state
-    }
-    
-    override fun readAltKey(): Boolean {
-       val state = virtualKeysView.get()?.readSpecialButton(
-           SpecialButton.ALT, true)
-        return state != null && state
-    }
-    
-    override fun readShiftKey(): Boolean {
-        val state = virtualKeysView.get()?.readSpecialButton(
-            SpecialButton.SHIFT, true)
-        return state != null && state
-    }
-    
-    override fun readFnKey(): Boolean {
-        val state = virtualKeysView.get()?.readSpecialButton(
-            SpecialButton.FN, true)
-        return state != null && state
-    }
-    
-    override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean {
-        return false
-    }
-    
+
+    override fun onKeyUp(keyCode: Int, e: KeyEvent) = false
+    override fun onLongPress(event: MotionEvent) = false
+    override fun readControlKey() = activity.modifiers.consumeCtrl()
+    override fun readAltKey() = activity.modifiers.consumeAlt()
+    override fun readShiftKey() = false
+    override fun readFnKey() = false
+    override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession) = false
+
     override fun onEmulatorSet() {
-        setTerminalCursorBlinkingState(true)
-    }
-    
-    private fun setTerminalCursorBlinkingState(start: Boolean) {
-        if (terminal.mEmulator != null) {
-            terminal.setTerminalCursorBlinkerState(start, true)
-        }
-    }
-    
-    private fun showSoftInput() {
-        terminal.requestFocus()
-        KeyboardUtils.showSoftInput(terminal)
+        activity.appearance.applyPalette(terminal)
+        terminal.setTerminalCursorBlinkerState(true, true)
     }
 }

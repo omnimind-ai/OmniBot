@@ -13,10 +13,13 @@ import androidx.compose.ui.graphics.Color
  */
 @Immutable
 data class OmniPaletteExtras(
+    val isDark: Boolean = false,
+    val brandPrimary: Color = Color(0xFF2C7FEB),
+    val overlayScrim: Color = Color(0x4D000000),
     /** Tertiary text color (section headers, chevrons, hints). */
     val textTertiary: Color = Color(0xFF8E8E93),
-    /** Hairline between setting rows (borderSubtle at 78%). */
-    val rowDivider: Color = Color(0xC7EBEBEF),
+    /** Hairline between setting rows (borderSubtle at 75% light, 55% dark). */
+    val rowDivider: Color = Color(0xBFEBEBEF),
 )
 
 val LocalOmniPaletteExtras = compositionLocalOf { OmniPaletteExtras() }

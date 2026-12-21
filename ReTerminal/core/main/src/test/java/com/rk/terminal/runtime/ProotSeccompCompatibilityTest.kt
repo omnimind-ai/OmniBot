@@ -50,19 +50,6 @@ class ProotSeccompCompatibilityTest {
     }
 
     @Test
-    fun appliesConsistentRulesToSessionEnvironmentList() {
-        val enabledList = mutableListOf("PATH=/bin", "SECCOMP=0")
-        ProotSeccompCompatibility.applyEnvironmentList(enabledList, seccompCompatEnabled = true)
-        assertTrue(enabledList.contains("SECCOMP=1"))
-        assertTrue(enabledList.contains("PROOT_NO_SECCOMP=1"))
-
-        val userOverrideList = mutableListOf("PATH=/bin", "PROOT_NO_SECCOMP=1", "SECCOMP=1")
-        ProotSeccompCompatibility.applyEnvironmentList(userOverrideList, seccompCompatEnabled = false)
-        assertFalse(userOverrideList.any { it.startsWith("SECCOMP=") })
-        assertTrue(userOverrideList.contains("PROOT_NO_SECCOMP=1"))
-    }
-
-    @Test
     fun detectsSamsungAndKernelSeccompExecveFailures() {
         val enosysError = """
             proot error: execve("/system/bin/tar"): Function not implemented

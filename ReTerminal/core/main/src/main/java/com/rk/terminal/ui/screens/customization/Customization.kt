@@ -1,23 +1,17 @@
 package com.rk.terminal.ui.screens.customization
 
-import android.content.ContentResolver
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -25,8 +19,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,455 +29,313 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.unit.dp
-import androidx.palette.graphics.Palette
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.rk.components.compose.preferences.base.LocalOmniPaletteExtras
 import com.rk.components.compose.preferences.base.PreferenceGroup
 import com.rk.components.compose.preferences.base.PreferenceLayout
 import com.rk.components.compose.preferences.base.PreferenceTemplate
 import com.rk.components.compose.preferences.switch.PreferenceSwitch
 import com.rk.resources.drawables
 import com.rk.resources.strings
-import com.rk.libcommons.child
-import com.rk.libcommons.createFileIfNot
-import com.rk.libcommons.dpToPx
 import com.rk.settings.Settings
-import com.rk.terminal.ui.components.OmniModalSheet
-import com.rk.terminal.ui.components.SettingsToggle
-import com.rk.terminal.ui.navHosts.horizontal_statusBar
-import com.rk.terminal.ui.navHosts.showStatusBar
-import com.rk.terminal.ui.screens.terminal.bitmap
-import com.rk.terminal.ui.screens.terminal.darkText
-import com.rk.terminal.ui.screens.terminal.setFont
-import com.rk.terminal.ui.screens.terminal.showHorizontalToolbar
-import com.rk.terminal.ui.screens.terminal.showToolbar
-import com.rk.terminal.ui.screens.terminal.showVirtualKeys
-import com.rk.terminal.ui.screens.terminal.terminalView
-import com.rk.terminal.ui.screens.terminal.wallAlpha
-import com.rk.terminal.ui.screens.terminal.ShortcutAction
+import com.rk.terminal.ui.components.SettingsChevron
+import com.rk.terminal.ui.components.SettingsLink
+import com.rk.settings.ShortcutAction
 import com.rk.terminal.ui.screens.terminal.ShortcutCaptureDialog
+import com.rk.terminal.ui.screens.terminal.TerminalAppearance
+import com.rk.terminal.ui.screens.terminal.labelRes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.math.RoundingMode
-import java.text.DecimalFormat
 import kotlin.math.roundToInt
 
-
-private const val min_text_size = 10f
-private const val max_text_size = 20f
-
 @Composable
-fun Customization(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-
-    PreferenceLayout(label = stringResource(strings.customizations)) {
-        var sliderPosition by remember { mutableFloatStateOf(Settings.terminal_font_size.toFloat()) }
-        PreferenceGroup {
-            PreferenceTemplate(title = { Text(stringResource(strings.text_size)) }) {
-                Text(sliderPosition.toInt().toString())
-            }
-            PreferenceTemplate(title = {}) {
-                Slider(
-                    modifier = modifier,
-                    value = sliderPosition,
-                    onValueChange = {
-                        sliderPosition = it
-                        Settings.terminal_font_size = it.toInt()
-                        terminalView.get()?.setTextSize(dpToPx(it.toFloat(), context))
-                    },
-                    steps = (max_text_size - min_text_size).toInt() - 1,
-                    valueRange = min_text_size..max_text_size,
-                )
-            }
-        }
-
-        fun getFileNameFromUri(context: Context, uri: Uri): String? {
-            if (uri.scheme == ContentResolver.SCHEME_CONTENT) {
-                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (cursor.moveToFirst() && nameIndex != -1) {
-                        return cursor.getString(nameIndex)
-                    }
-                }
-            } else if (uri.scheme == ContentResolver.SCHEME_FILE) {
-                return File(uri.path!!).name
-            }
-            return null
-        }
-
-        PreferenceGroup {
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(15.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(imageVector = ImageVector.vectorResource(drawables.ic_lucide_info), contentDescription = null)
-                }
-                Text(
-                    text = stringResource(strings.font_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 8.dp)
-                )
-            }
-
-            val scope = rememberCoroutineScope()
-            val font by remember { mutableStateOf<File>(context.filesDir.child("font.ttf")) }
-            var fontExists by remember { mutableStateOf(font.exists()) }
-
-            val noFontSelected = stringResource(strings.no_font_selected)
-            var fontName by remember { mutableStateOf(if (!fontExists || !font.canRead()){
-                noFontSelected
-            }else{
-                Settings.custom_font_name
-            }) }
-
-            val fontLauncher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.GetContent()
-            ) { uri: Uri? ->
-                uri?.let {
-                    scope.launch(Dispatchers.IO){
-                        font.createFileIfNot()
-                        context.contentResolver.openInputStream(it)?.use { inputStream ->
-                            font.outputStream().use { outputStream ->
-                                inputStream.copyTo(outputStream)
-                            }
-                        }
-
-                        val name = getFileNameFromUri(context,uri).toString()
-                        Settings.custom_font_name = name
-                        fontName = name
-                        fontExists = font.exists()
-                        setFont(Typeface.createFromFile(font))
-                    }
-                }
-
-            }
-
-            PreferenceTemplate(
-                modifier = Modifier.clickable(onClick = {
-                    scope.launch{
-                        fontLauncher.launch("font/ttf")
-                    }
-                }),
-                title = {
-                    Text(stringResource(strings.custom_font))
-                },
-                description = {
-                    Text(fontName)
-                },
-                endWidget = {
-                    if (fontExists){
-                        IconButton(onClick = {
-                            scope.launch{
-                                font.delete()
-                                fontName = noFontSelected
-                                Settings.custom_font_name = noFontSelected
-                                setFont(Typeface.MONOSPACE)
-                                fontExists = font.exists()
-                            }
-                        }) {
-                            Icon(imageVector = ImageVector.vectorResource(drawables.ic_lucide_trash_2),contentDescription = "delete")
-                        }
-                    }
-                }
-            )
-        }
-
-        PreferenceGroup {
-            val context = LocalContext.current
-            val scope = rememberCoroutineScope()
-            val image by remember { mutableStateOf<File>(context.filesDir.child("background")) }
-
-
-            var imageExists by remember { mutableStateOf(image.exists()) }
-
-
-
-            val noImageSelected = stringResource(strings.no_image_selected)
-            var backgroundName by remember { mutableStateOf(if (!imageExists || !image.canRead()){
-                noImageSelected
-            }else{
-                Settings.custom_background_name
-            }) }
-
-
-
-            val launcher = rememberLauncherForActivityResult(
-                contract = ActivityResultContracts.GetContent()
-            ) { uri: Uri? ->
-                uri?.let {
-                    scope.launch(Dispatchers.IO){
-                        image.createFileIfNot()
-                        context.contentResolver.openInputStream(it)?.use { inputStream ->
-                            image.outputStream().use { outputStream ->
-                                inputStream.copyTo(outputStream)
-                            }
-                        }
-
-                        val name = getFileNameFromUri(context,uri).toString()
-                        Settings.custom_background_name = name
-                        backgroundName = name
-
-
-                        withContext(Dispatchers.IO) {
-                            val file = context.filesDir.child("background")
-                            if (!file.exists()) return@withContext
-                            bitmap.value = BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
-                            bitmap.value?.apply {
-                                val androidBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                                val buffer = IntArray(width * height)
-                                readPixels(buffer, 0, 0, width, height)
-                                androidBitmap.setPixels(buffer, 0, width, 0, 0, width, height)
-                                Palette.from(androidBitmap).generate { palette ->
-                                    val dominantColor = palette?.getDominantColor(android.graphics.Color.WHITE)
-                                    val luminance = androidx.core.graphics.ColorUtils.calculateLuminance(dominantColor ?: android.graphics.Color.WHITE)
-                                    val blackText = luminance > 0.5f
-                                    Settings.blackTextColor = blackText
-                                    darkText.value = blackText
-                                }
-                            }
-
-                        }
-                        imageExists = image.exists()
-                    }
-
-                }
-
-
-            }
-
-            PreferenceTemplate(
-                modifier = Modifier.clickable(onClick = {
-                    scope.launch{
-                        launcher.launch("image/*")
-                    }
-                }),
-                title = {
-                    Text(stringResource(strings.custom_background))
-                },
-                description = {
-                    Text(backgroundName)
-                },
-                endWidget = {
-                    val darkMode = isSystemInDarkTheme()
-                    if (imageExists){
-                        IconButton(onClick = {
-                            scope.launch{
-                                image.delete()
-                                Settings.custom_background_name = noImageSelected
-                                backgroundName = noImageSelected
-                                darkText.value = !darkMode
-                                imageExists = image.exists()
-                                bitmap.value = null
-                            }
-                        }) {
-                            Icon(imageVector = ImageVector.vectorResource(drawables.ic_lucide_trash_2),contentDescription = "delete")
-                        }
-                    }
-
-                }
-            )
-
-        }
-
-        PreferenceGroup {
-            PreferenceTemplate(title = {
-                Text(stringResource(strings.wallpaper_alpha))
-            }) { Text(
-                DecimalFormat("0.##")
-                .apply { roundingMode = RoundingMode.HALF_UP }
-                .format(wallAlpha)) }
-            PreferenceTemplate(title = {}){
-                Slider(
-                    value = wallAlpha,
-                    onValueChange = {
-                        wallAlpha = it
-                    },
-                    onValueChangeFinished = {
-                        Settings.wallTransparency = wallAlpha
-                    }
-                )
-            }
-        }
-
-
-        PreferenceGroup {
-            SettingsToggle(label = stringResource(strings.bell), description = stringResource(strings.bell_desc), showSwitch = true, default = Settings.bell, sideEffect = {
-                Settings.bell = it
-            })
-
-            SettingsToggle(label = stringResource(strings.vibrate), description = stringResource(strings.vibrate_desc), showSwitch = true, default = Settings.vibrate, sideEffect = {
-                Settings.vibrate = it
-            })
-        }
-
-        PreferenceGroup {
-            SettingsToggle(
-                label = stringResource(strings.statusbar),
-                description = stringResource(strings.statusbar_desc),
-                showSwitch = true,
-                default = Settings.statusBar, sideEffect = {
-                    Settings.statusBar = it
-                    showStatusBar.value = it
-                })
-
-            SettingsToggle(
-                label = stringResource(strings.horizontal_statusbar),
-                description = stringResource(strings.horizontal_statusbar_desc),
-                showSwitch = true,
-                default = Settings.horizontal_statusBar, sideEffect = {
-                    Settings.horizontal_statusBar = it
-                    horizontal_statusBar.value = it
-                })
-
-
-            val attentionTitle = stringResource(strings.attention)
-            val toolbarWarning = stringResource(strings.toolbar_warning)
-            val cancelStr = stringResource(strings.cancel)
-            var showToolbarWarning by remember { mutableStateOf(false) }
-            if (showToolbarWarning) {
-                OmniModalSheet(onDismissRequest = { showToolbarWarning = false }) {
-                    Column(modifier = Modifier.padding(24.dp)) {
-                        Text(attentionTitle, style = MaterialTheme.typography.titleLarge)
-                        Spacer(Modifier.height(16.dp))
-                        Text(toolbarWarning, style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(24.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(onClick = { showToolbarWarning = false }) {
-                                Text(cancelStr)
-                            }
-                            TextButton(onClick = {
-                                Settings.toolbar = false
-                                showToolbar.value = false
-                                showToolbarWarning = false
-                            }) {
-                                Text("OK")
-                            }
-                        }
-                    }
-                }
-            }
-            val sideEffect:(Boolean)-> Unit = {
-                if (!it && showToolbar.value){
-                    showToolbarWarning = true
-                }else{
-                    Settings.toolbar = it
-                    showToolbar.value = it
-                }
-
-            }
-
-
-            PreferenceSwitch(checked = showToolbar.value,
-                onCheckedChange = {
-                    sideEffect.invoke(it)
-                },
-                label = stringResource(strings.titlebar),
-                modifier = modifier,
-                description = stringResource(strings.titlebar_desc),
-                onClick = {
-                    sideEffect.invoke(!showToolbar.value)
-                })
-
-            SettingsToggle(
-                isEnabled = showToolbar.value,
-                label = stringResource(strings.horizontal_titlebar),
-                description = stringResource(strings.horizontal_titlebar_desc),
-                showSwitch = true,
-                default = Settings.toolbar_in_horizontal, sideEffect = {
-                    Settings.toolbar_in_horizontal = it
-                    showHorizontalToolbar.value = it
-                })
-            SettingsToggle(
-                label = stringResource(strings.virtual_keys),
-                description = stringResource(strings.virtual_keys_desc),
-                showSwitch = true,
-                default = Settings.virtualKeys, sideEffect = {
-                    Settings.virtualKeys = it
-                    showVirtualKeys.value = it
-                })
-
-            SettingsToggle(
-                label = stringResource(strings.hide_soft_keyboard),
-                description = stringResource(strings.hide_soft_keyboard_desc),
-                showSwitch = true,
-                default = Settings.hide_soft_keyboard_if_hwd, sideEffect = {
-                    Settings.hide_soft_keyboard_if_hwd = it
-                })
-
-        }
-
-        // Keyboard Shortcuts
-        PreferenceGroup(heading = stringResource(strings.keyboard_shortcuts)) {
-            var shortcutsEnabled by remember { mutableStateOf(Settings.shortcuts_enabled) }
-            var showCaptureFor by remember { mutableStateOf<ShortcutAction?>(null) }
-
-            SettingsToggle(
-                label = stringResource(strings.keyboard_shortcuts),
-                description = stringResource(strings.keyboard_shortcuts_desc),
-                showSwitch = true,
-                default = Settings.shortcuts_enabled,
-                sideEffect = {
-                    Settings.shortcuts_enabled = it
-                    shortcutsEnabled = it
-                })
-
-            for (action in ShortcutAction.entries) {
-                val binding = Settings.getShortcutBinding(action)
-                val labelRes = when (action) {
-                    ShortcutAction.PASTE -> strings.shortcut_paste
-                    ShortcutAction.NEW_SESSION -> strings.shortcut_new_session
-                    ShortcutAction.CLOSE_SESSION -> strings.shortcut_close_session
-                    ShortcutAction.SWITCH_SESSION_PREV -> strings.shortcut_switch_prev
-                    ShortcutAction.SWITCH_SESSION_NEXT -> strings.shortcut_switch_next
-                }
-                val descRes = when (action) {
-                    ShortcutAction.PASTE -> strings.shortcut_paste_desc
-                    ShortcutAction.NEW_SESSION -> strings.shortcut_new_session_desc
-                    ShortcutAction.CLOSE_SESSION -> strings.shortcut_close_session_desc
-                    ShortcutAction.SWITCH_SESSION_PREV -> strings.shortcut_switch_prev_desc
-                    ShortcutAction.SWITCH_SESSION_NEXT -> strings.shortcut_switch_next_desc
-                }
-                SettingsToggle(
-                    isEnabled = shortcutsEnabled,
-                    label = stringResource(labelRes),
-                    description = "${stringResource(descRes)} (${binding.toDisplayString()})",
-                    showSwitch = false,
-                    default = false,
-                    sideEffect = { showCaptureFor = action },
-                )
-            }
-
-            if (showCaptureFor != null) {
-                ShortcutCaptureDialog(
-                    action = showCaptureFor!!,
-                    onDismiss = { showCaptureFor = null },
-                    onConfirm = { binding ->
-                        Settings.setShortcutBinding(showCaptureFor!!, binding)
-                        showCaptureFor = null
-                    },
-                )
-            }
-        }
-
-
+fun Customization(appearance: TerminalAppearance) {
+    var toolbar by remember { mutableStateOf(Settings.toolbar) }
+    var shortcuts by remember { mutableStateOf(Settings.shortcuts_enabled) }
+    var editing by remember { mutableStateOf<ShortcutAction?>(null) }
+    var bindings by remember {
+        mutableStateOf(ShortcutAction.entries.associateWith(Settings::getShortcutBinding))
     }
 
+    // The activity result launchers must remain registered if the list scrolls off the pickers.
+    val font = rememberFileSetting(
+        "font.ttf", "font/ttf", strings.custom_font, Settings.custom_font_name,
+    ) { file, name ->
+        val typeface = if (file != null) {
+            withContext(Dispatchers.IO) {
+                val loaded = Typeface.createFromFile(file)
+                check(file.renameTo(File(file.parentFile, "font.ttf")))
+                loaded
+            }
+        } else Typeface.MONOSPACE
+        appearance.font = typeface
+        Settings.custom_font_name = name
+    }
+    val context = LocalContext.current
+    val dark = LocalOmniPaletteExtras.current.isDark
+    val wallpaper = rememberFileSetting(
+        "background", "image/*", strings.custom_background, Settings.custom_background_name,
+    ) { file, name ->
+        if (file == null) {
+            appearance.bitmap = null
+            appearance.darkText = !dark
+        } else {
+            checkNotNull(appearance.loadWallpaper(context, file))
+        }
+        Settings.custom_background_name = name
+    }
+    // A transparent wallpaper is not decoded at startup. Load it when the user makes it visible.
+    val visible = appearance.wallAlpha > 0f
+    LaunchedEffect(visible, wallpaper.selectedName, wallpaper.enabled) {
+        if (!wallpaper.enabled) return@LaunchedEffect
+        if (!visible || wallpaper.selectedName == null) {
+            appearance.bitmap = null
+        } else if (appearance.bitmap == null) {
+            appearance.loadWallpaper(context)
+        }
+    }
 
+    PreferenceLayout(label = stringResource(strings.customizations)) {
+        item {
+            PreferenceGroup {
+                SettingSlider(
+                    label = stringResource(strings.text_size),
+                    initialValue = Settings.terminal_font_size.toFloat(),
+                    range = 10f..20f,
+                    steps = 9,
+                    format = { it.roundToInt().toString() },
+                    onCommit = { Settings.terminal_font_size = it.roundToInt() },
+                )
+                FileRow(font, stringResource(strings.no_font_selected), stringResource(strings.font_hint))
+            }
+        }
+        item {
+            PreferenceGroup {
+                FileRow(wallpaper, stringResource(strings.no_image_selected))
+                SettingSlider(
+                    label = stringResource(strings.wallpaper_alpha),
+                    initialValue = appearance.wallAlpha,
+                    format = { "${(it * 100).roundToInt()}%" },
+                    onCommit = {
+                        Settings.wallTransparency = it
+                        appearance.wallAlpha = it
+                    },
+                )
+            }
+        }
+        item {
+            PreferenceGroup {
+                SettingToggle(strings.bell, strings.bell_desc, Settings.bell) { Settings.bell = it }
+                SettingToggle(strings.vibrate, strings.vibrate_desc, Settings.vibrate) { Settings.vibrate = it }
+            }
+        }
+        item {
+            PreferenceGroup {
+                SettingToggle(strings.statusbar, strings.statusbar_desc, Settings.statusBar) { Settings.statusBar = it }
+                SettingToggle(
+                    strings.horizontal_statusbar, strings.horizontal_statusbar_desc, Settings.horizontal_statusBar,
+                ) { Settings.horizontal_statusBar = it }
+                SettingToggle(strings.titlebar, strings.titlebar_desc, toolbar) {
+                    Settings.toolbar = it
+                    toolbar = it
+                }
+                SettingToggle(
+                    strings.horizontal_titlebar, strings.horizontal_titlebar_desc,
+                    Settings.toolbar_in_horizontal, enabled = toolbar,
+                ) { Settings.toolbar_in_horizontal = it }
+                SettingToggle(strings.virtual_keys, strings.virtual_keys_desc, Settings.virtualKeys) {
+                    Settings.virtualKeys = it
+                }
+                SettingToggle(
+                    strings.hide_soft_keyboard, strings.hide_soft_keyboard_desc, Settings.hide_soft_keyboard_if_hwd,
+                ) { Settings.hide_soft_keyboard_if_hwd = it }
+            }
+        }
+        item {
+            PreferenceGroup {
+                SettingToggle(strings.keyboard_shortcuts, strings.keyboard_shortcuts_desc, shortcuts) {
+                    Settings.shortcuts_enabled = it
+                    shortcuts = it
+                }
+                for (action in ShortcutAction.entries) {
+                    val binding = bindings.getValue(action)
+                    SettingsLink(
+                        title = stringResource(action.labelRes),
+                        description = if (binding.isEmpty) stringResource(strings.terminal_shortcut_unset)
+                            else binding.toDisplayString(),
+                        enabled = shortcuts,
+                    ) { editing = action }
+                }
+            }
+        }
+    }
+    editing?.let { action ->
+        ShortcutCaptureDialog(
+            action = action,
+            onDismiss = { editing = null },
+            onConfirm = { binding ->
+                Settings.setShortcutBinding(action, binding)
+                bindings = bindings + (action to binding)
+                editing = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingToggle(
+    @StringRes label: Int,
+    @StringRes description: Int,
+    initialValue: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
+    var checked by remember(initialValue) { mutableStateOf(initialValue) }
+    PreferenceSwitch(
+        checked = checked,
+        label = stringResource(label),
+        description = stringResource(description),
+        enabled = enabled,
+    ) {
+        checked = it
+        onChange(it)
+    }
+}
+
+@Composable
+private fun SettingSlider(
+    label: String,
+    initialValue: Float,
+    range: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    format: (Float) -> String,
+    onCommit: (Float) -> Unit,
+) {
+    var value by remember(initialValue) { mutableFloatStateOf(initialValue.coerceIn(range)) }
+    Column(Modifier.fillMaxWidth().padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), fontSize = 15.sp)
+            Text(format(value), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Slider(
+            modifier = Modifier.semantics { contentDescription = label },
+            value = value,
+            valueRange = range,
+            steps = steps,
+            onValueChange = { value = it },
+            onValueChangeFinished = { onCommit(value) },
+        )
+    }
+}
+
+private data class FileSetting(
+    val label: String,
+    val selectedName: String?,
+    val enabled: Boolean,
+    val pick: () -> Unit,
+    val clear: () -> Unit,
+)
+
+@Composable
+private fun rememberFileSetting(
+    filename: String,
+    mimeType: String,
+    @StringRes title: Int,
+    displayName: String,
+    applyFile: suspend (File?, String) -> Unit,
+): FileSetting {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val target = remember { File(context.filesDir, filename) }
+    val label = stringResource(title)
+    var busy by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf(displayName.takeIf { target.canRead() }) }
+
+    fun update(uri: Uri?) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            var temporary: File? = null
+            try {
+                val selected = withContext(Dispatchers.IO) {
+                    if (uri == null) {
+                        check(!target.exists() || target.delete())
+                        null
+                    } else {
+                        val candidate = File.createTempFile("terminal-", ".tmp", context.filesDir)
+                        temporary = candidate
+                        checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                            candidate.outputStream().use { output -> check(input.copyTo(output) > 0) }
+                        }
+                        context.displayName(uri) ?: label
+                    }
+                }
+                // The decoder validates and replaces the old file only after a successful read.
+                applyFile(temporary, selected.orEmpty())
+                name = selected
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                Toast.makeText(context, context.getString(strings.terminal_file_error, label), Toast.LENGTH_SHORT).show()
+            } finally {
+                temporary?.delete()
+                busy = false
+            }
+        }
+    }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) update(uri)
+    }
+    return FileSetting(
+        label = label,
+        selectedName = name,
+        enabled = !busy,
+        pick = { launcher.launch(mimeType) },
+        clear = { update(null) },
+    )
+}
+
+private fun Context.displayName(uri: Uri): String? = runCatching {
+    contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+        if (it.moveToFirst()) it.getString(0) else null
+    }
+}.getOrNull()?.takeIf { it.isNotBlank() }
+
+@Composable
+private fun FileRow(file: FileSetting, empty: String, hint: String? = null) {
+    PreferenceTemplate(
+        modifier = Modifier.clickable(enabled = file.enabled, onClick = file.pick),
+        enabled = file.enabled,
+        title = { Text(file.label) },
+        description = {
+            Text(file.selectedName ?: empty, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (hint != null) Text(hint)
+        },
+        endWidget = {
+            if (file.selectedName == null) {
+                SettingsChevron()
+            } else {
+                IconButton(enabled = file.enabled, onClick = file.clear) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(drawables.ic_lucide_trash_2),
+                        contentDescription = stringResource(strings.terminal_remove_file, file.label),
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        },
+    )
 }

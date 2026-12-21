@@ -86,7 +86,7 @@ class EmbeddedTerminalRuntimeTest {
     @Test
     fun basePackageBootstrapUsesMirrorFallbackForAlpineAndUbuntu() {
         val alpineBootstrap = EmbeddedTerminalRuntime.buildBasePackageBootstrapCommand(
-            workingMode = com.rk.terminal.ui.screens.settings.WorkingMode.ALPINE,
+            workingMode = com.rk.settings.WorkingMode.ALPINE,
             alpineMirror = com.rk.settings.AlpinePackageMirror.TSINGHUA
         )
         assertTrue(alpineBootstrap.contains("https://mirrors.aliyun.com/alpine"))
@@ -94,7 +94,7 @@ class EmbeddedTerminalRuntimeTest {
         assertTrue(alpineBootstrap.contains("omnibot_apk_add"))
 
         val ubuntuBootstrap = EmbeddedTerminalRuntime.buildBasePackageBootstrapCommand(
-            workingMode = com.rk.terminal.ui.screens.settings.WorkingMode.UBUNTU,
+            workingMode = com.rk.settings.WorkingMode.UBUNTU,
             ubuntuMirror = com.rk.settings.UbuntuPackageMirror.TSINGHUA
         )
         assertTrue(ubuntuBootstrap.contains("http://mirrors.aliyun.com/ubuntu-ports"))

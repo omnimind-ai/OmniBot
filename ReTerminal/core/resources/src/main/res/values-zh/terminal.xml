@@ -1,0 +1,14 @@
+<resources>
+    <string name="terminal_title">终端</string>
+    <string name="terminal_preparing">正在准备终端环境…</string>
+    <string name="terminal_retry">重试</string>
+    <string name="terminal_input">输入文本</string>
+    <string name="terminal_enter">回车</string>
+    <string name="terminal_insert">插入文本</string>
+    <string name="terminal_setup_session">环境配置</string>
+    <string name="terminal_confirm_close">关闭“%1$s”？</string>
+    <string name="terminal_close_warning">这个会话里正在运行的命令也会停止。</string>
+    <string name="terminal_end_session">关闭会话</string>
+    <string name="terminal_numbered_session">会话 %1$s</string>
+    <string name="terminal_main_session">主会话</string>
+</resources>

@@ -25,86 +25,39 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 
 @Composable
-fun DividerColumn(
-    modifier: Modifier = Modifier,
-    color: Color = LocalOmniPaletteExtras.current.rowDivider,
-    thickness: Dp = 1.dp,
-    startIndent: Dp = 0.dp,
-    endIndent: Dp = 0.dp,
-    dividersToSkip: Int = 0,
-    content: @Composable () -> Unit,
-) {
-    val state = remember { DividersState() }
-    val density = LocalDensity.current
-    val thicknessPx = with(density) { thickness.toPx() }
-    val startIndentPx = with(density) { (startIndent + 4.dp).toPx() }
-    val endIndentPx = with(density) { (endIndent + 4.dp).toPx() }
+internal fun DividerColumn(startIndent: Dp, content: @Composable () -> Unit) {
+    val color = LocalOmniPaletteExtras.current.rowDivider
+    var positions by remember { mutableStateOf(emptyList<Int>()) }
     Layout(
-        modifier = modifier.drawDividers(state, color, thicknessPx, startIndentPx, endIndentPx),
+        modifier = Modifier.drawBehind {
+            val inset = startIndent.toPx().coerceAtMost(size.width)
+            val x = if (layoutDirection == LayoutDirection.Ltr) inset else 0f
+            val line = Size(size.width - inset, 0.65.dp.toPx())
+            positions.forEach { y -> drawRect(color, Offset(x, y.toFloat()), line) }
+        },
         content = content,
     ) { measurables, constraints ->
-        // Don't constrain child views further, measure them with given constraints
-        // List of measured children
-        val placeables =
-            measurables.map { measurable ->
-                // Measure each children
-                measurable.measure(constraints)
-            }
-
-        val width = constraints.maxWidth
-        val dividersHeight = thicknessPx.roundToInt() * (placeables.size - 1)
-        val height = placeables.sumOf { it.height } + dividersHeight
-
-        layout(width, height) {
-            val dividerPositions = mutableListOf<Int>()
-            // Track the y co-ord we have placed children up to
-            var yPosition = 0
-
-            // Place children in the parent layout
-            placeables.forEachIndexed { index, placeable ->
-                if (index > dividersToSkip) {
-                    dividerPositions.add(yPosition)
-                    yPosition += thicknessPx.roundToInt()
+        val rows = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
+        val spacing = 1.dp.roundToPx()
+        val height = rows.sumOf { it.height } + spacing * (rows.size - 1).coerceAtLeast(0)
+        layout(constraints.maxWidth, height) {
+            val dividers = mutableListOf<Int>()
+            var y = 0
+            rows.forEachIndexed { index, row ->
+                if (index > 0) {
+                    dividers.add(y)
+                    y += spacing
                 }
-
-                // Position item on the screen
-                placeable.placeRelative(x = 0, y = yPosition)
-
-                // Record the y co-ord placed up to
-                yPosition += placeable.height
+                row.placeRelative(x = 0, y = y)
+                y += row.height
             }
-
-            state.dividerPositions = dividerPositions
+            positions = dividers
         }
     }
-}
-
-private fun Modifier.drawDividers(
-    state: DividersState,
-    color: Color,
-    thickness: Float,
-    startIndentPx: Float,
-    endIndentPx: Float,
-): Modifier {
-    return drawBehind {
-        state.dividerPositions.forEach { yPos ->
-            drawRect(
-                color = color,
-                topLeft = Offset(startIndentPx, yPos.toFloat()),
-                size = Size(size.width - startIndentPx - endIndentPx, thickness),
-            )
-        }
-    }
-}
-
-private class DividersState {
-    var dividerPositions by mutableStateOf(emptyList<Int>())
 }

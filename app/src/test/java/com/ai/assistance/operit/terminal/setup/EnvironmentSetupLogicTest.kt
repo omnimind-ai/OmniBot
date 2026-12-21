@@ -2,7 +2,7 @@ package com.ai.assistance.operit.terminal.setup
 
 import com.rk.settings.UbuntuPackageMirror
 import com.rk.terminal.runtime.UbuntuRepositoryManager
-import com.rk.terminal.ui.screens.settings.WorkingMode
+import com.rk.settings.WorkingMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -392,7 +392,10 @@ class EnvironmentSetupLogicTest {
     fun buildSetupScript_isShellSafeForEveryPackageCombination() {
         val packageIds = EnvironmentSetupLogic.packageDefinitions.map { it.id }
         val workingModes = listOf(WorkingMode.ALPINE, WorkingMode.UBUNTU)
-        val processes = workingModes.associateWith { workingMode ->
+        val installCommands = listOf("opencode", "pi", "antigravity").associateWith { id ->
+            File("src/main/assets/acp/install/$id.sh").readText()
+        }
+        val processes = workingModes.associateWith {
             ProcessBuilder("/bin/sh", "-n")
                 .redirectErrorStream(true)
                 .start()
@@ -419,11 +422,7 @@ class EnvironmentSetupLogicTest {
                         selectedPackageIds = selectedPackageIds,
                         repositorySetupCommand = repositorySetupCommand,
                         workingMode = workingMode,
-                        harnessInstallCommands = mapOf(
-                            "opencode" to File("src/main/assets/acp/install/opencode.sh").readText(),
-                            "pi" to File("src/main/assets/acp/install/pi.sh").readText(),
-                            "antigravity" to File("src/main/assets/acp/install/antigravity.sh").readText(),
-                        ),
+                        harnessInstallCommands = installCommands,
                     )
                     val script = EnvironmentSetupLogic.buildSetupScript(
                         commands = distroCommands,

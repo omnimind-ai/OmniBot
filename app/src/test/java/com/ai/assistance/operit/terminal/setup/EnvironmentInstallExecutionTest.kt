@@ -1,6 +1,6 @@
 package com.ai.assistance.operit.terminal.setup
 
-import com.rk.terminal.ui.screens.settings.WorkingMode
+import com.rk.settings.WorkingMode
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File

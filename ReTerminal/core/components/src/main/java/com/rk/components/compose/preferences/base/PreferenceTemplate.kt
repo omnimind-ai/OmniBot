@@ -16,14 +16,16 @@ package com.rk.components.compose.preferences.base
  * limitations under the License.
  */
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -32,80 +34,55 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rk.components.compose.utils.addIf
 
-/** A template used to create most preference-related components in the Preference UI. */
-@Suppress("ktlint:compose:modifier-not-used-at-root")
+/** The row owns the click. Trailing content may expose a separate action such as reset. */
 @Composable
 fun PreferenceTemplate(
     title: @Composable () -> Unit,
     modifier: Modifier = Modifier,
-    contentModifier: Modifier = Modifier,
     enabled: Boolean = true,
-    applyPaddings: Boolean = true,
-    horizontalPadding: Dp = 4.dp,
-    verticalPadding: Dp = 14.dp,
-    verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
-    description: @Composable () -> Unit = {},
-    startWidget: (@Composable () -> Unit)? = null,
+    @DrawableRes iconRes: Int? = null,
+    description: (@Composable () -> Unit)? = null,
     endWidget: (@Composable () -> Unit)? = null,
 ) {
-    Column {
-        Row(
-            verticalAlignment = verticalAlignment,
-            modifier =
-                modifier
-                    .height(IntrinsicSize.Min)
-                    .semantics(mergeDescendants = true) {}
-                    .fillMaxWidth()
-                    .addIf(applyPaddings) {
-                        padding(horizontal = horizontalPadding, vertical = verticalPadding)
-                    },
-        ) {
-            startWidget?.let {
-                startWidget()
-                if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(10.dp))
-                }
+    Row(
+        modifier = modifier.fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 16.dp)
+            .then(if (enabled) Modifier else Modifier.alpha(0.5f)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (iconRes != null) {
+            Icon(
+                imageVector = ImageVector.vectorResource(iconRes),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(16.dp))
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+            CompositionLocalProvider(
+                LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+                LocalTextStyle provides MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp,
+                ),
+                content = title,
+            )
+            if (description != null) {
+                CompositionLocalProvider(
+                    LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                    LocalTextStyle provides MaterialTheme.typography.bodySmall.copy(lineHeight = 17.5.sp),
+                    content = description,
+                )
             }
-            Row(
-                modifier = contentModifier.weight(1f).addIf(!enabled) { alpha(0.38f) },
-                verticalAlignment = verticalAlignment,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides MaterialTheme.colorScheme.onSurface,
-                        LocalTextStyle provides
-                            MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium,
-                                lineHeight = 21.sp,
-                            ),
-                    ) {
-                        title()
-                    }
-                    CompositionLocalProvider(
-                        LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
-                        LocalTextStyle provides
-                            MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = FontWeight.Normal,
-                                lineHeight = 17.sp,
-                            ),
-                    ) {
-                        description()
-                    }
-                }
-            }
-            endWidget?.let {
-                if (applyPaddings) {
-                    Spacer(modifier = Modifier.requiredWidth(12.dp))
-                }
-                endWidget()
-            }
+        }
+        if (endWidget != null) {
+            Spacer(Modifier.width(12.dp))
+            endWidget()
         }
     }
 }

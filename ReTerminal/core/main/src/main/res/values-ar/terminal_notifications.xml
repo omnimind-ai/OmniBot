@@ -1,0 +1,14 @@
+<resources>
+    <string name="terminal_service_title">الطرفية</string>
+    <string name="terminal_service_close_all">إغلاق كل الجلسات</string>
+    <string name="terminal_channel_description">إدارة جلسات الطرفية المفتوحة</string>
+    <string name="terminal_background_session">جلسة في الخلفية</string>
+    <plurals name="terminal_session_count">
+        <item quantity="zero">لا توجد جلسات</item>
+        <item quantity="one">جلسة واحدة</item>
+        <item quantity="two">جلستان</item>
+        <item quantity="few">%1$d جلسات</item>
+        <item quantity="many">%1$d جلسة</item>
+        <item quantity="other">%1$d جلسة</item>
+    </plurals>
+</resources>

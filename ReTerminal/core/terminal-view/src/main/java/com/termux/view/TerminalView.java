@@ -521,6 +521,7 @@ public final class TerminalView extends View {
     }
 
     public void setTypeface(Typeface newTypeface) {
+        if (mRenderer.mTypeface == newTypeface) return;
         mRenderer = new TerminalRenderer(mRenderer.mTextSize, newTypeface);
         updateSize();
         invalidate();
@@ -533,7 +534,8 @@ public final class TerminalView extends View {
 
     @Override
     public boolean isOpaque() {
-        return true;
+        // Default terminal cells let the host draw the page background or wallpaper.
+        return false;
     }
 
     /**
@@ -1009,10 +1011,7 @@ public final class TerminalView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (mEmulator == null) {
-            // Match the OmnibotApp dark theme surface (#151617).
-            canvas.drawColor(0XFF151617);
-        } else {
+        if (mEmulator != null) {
             // render the terminal view and highlight any selected text
             int[] sel = mDefaultSelectors;
             if (mTextSelectionCursorController != null) {

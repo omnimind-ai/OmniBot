@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings">Configurações</string>
-    <string name="use_shizuku">Login automático no Shizuku</string>
-    <string name="use_shizuku_desc">Executar comando rish automaticamente</string>
-    <string name="default_working_mode">Modo de trabalho padrão</string>
+    <string name="default_working_mode">Terminal padrão</string>
     <string name="alpine_desc">Alpine Linux</string>
     <string name="ubuntu_desc">Ubuntu Linux</string>
-    <string name="android_desc">Shell Android do ReTerminal</string>
-    <string name="customizations">Personalizações</string>
+    <string name="android_desc">Shell do Android</string>
+    <string name="customizations">Aparência e controles</string>
     <string name="proot_mode">Modo do PRoot</string>
     <string name="proot_mode_auto">Automático</string>
     <string name="proot_mode_default">Padrão (com aceleração seccomp)</string>
@@ -20,7 +18,7 @@
     <string name="custom_font">Fonte personalizada</string>
     <string name="no_image_selected">Nenhuma imagem selecionada</string>
     <string name="custom_background">Plano de fundo personalizado</string>
-    <string name="wallpaper_alpha">Transparência do fundo</string>
+    <string name="wallpaper_alpha">Opacidade do fundo</string>
     <string name="bell">Alerta sonoro</string>
     <string name="bell_desc">Reproduzir som de alerta</string>
     <string name="vibrate">Vibração</string>
@@ -29,8 +27,6 @@
     <string name="statusbar_desc">Exibir barra de status</string>
     <string name="horizontal_statusbar">Barra de status na horizontal</string>
     <string name="horizontal_statusbar_desc">Exibir barra de status no modo paisagem</string>
-    <string name="attention">Atenção</string>
-    <string name="toolbar_warning">A gaveta de sessões só pode ser aberta pelo botão de menu da barra de ferramentas. Desativar a barra impedirá o acesso à gaveta.</string>
     <string name="titlebar">Barra de título</string>
     <string name="titlebar_desc">Exibir barra de título</string>
     <string name="horizontal_titlebar">Barra de título na horizontal</string>
@@ -42,28 +38,19 @@
     <string name="session">Sessão</string>
     <string name="apply">Aplicar</string>
     <string name="cancel">Cancelar</string>
-    <string name="installing">Instalando</string>
-    <string name="downloading">Baixando.. %1$d%%</string>
-    <string name="network_error">Erro de rede</string>
     <string name="setup_failed">Falha na instalação: %1$s</string>
     <string name="keyboard_shortcuts">Atalhos de teclado</string>
     <string name="keyboard_shortcuts_desc">Ativar atalhos de teclado</string>
     <string name="shortcut_paste">Colar</string>
-    <string name="shortcut_paste_desc">Colar conteúdo da área de transferência</string>
     <string name="shortcut_new_session">Nova sessão</string>
-    <string name="shortcut_new_session_desc">Criar uma nova sessão de terminal</string>
     <string name="shortcut_close_session">Fechar sessão</string>
-    <string name="shortcut_close_session_desc">Fechar a sessão atual do terminal</string>
     <string name="shortcut_switch_prev">Sessão anterior</string>
-    <string name="shortcut_switch_prev_desc">Alternar para a sessão anterior</string>
     <string name="shortcut_switch_next">Próxima sessão</string>
-    <string name="shortcut_switch_next_desc">Alternar para a próxima sessão</string>
     <string name="shortcut_capture_title">Pressione uma combinação de teclas</string>
     <string name="shortcut_capture_hint">Aguardando entrada…</string>
     <string name="shortcut_clear">Limpar</string>
     <string name="input_mode">Modo de entrada</string>
-    <string name="input_mode_desc">Configurar como o terminal se comunica com os métodos de entrada</string>
-    <string name="input_mode_default">Padrão (Recomendado)</string>
+    <string name="input_mode_default">Padrão</string>
     <string name="input_mode_default_desc">Compatível com todos os teclados</string>
     <string name="input_mode_type_null">Terminal estrito</string>
     <string name="input_mode_type_null_desc">Semanticamente exato, mas pode falhar em alguns teclados</string>
@@ -85,4 +72,11 @@
     <string name="ubuntu_package_mirror_applied">Espelho de pacotes do Ubuntu atualizado.</string>
     <string name="ubuntu_package_mirror_pending">Espelho salvo. Será aplicado após a inicialização do Ubuntu.</string>
     <string name="ubuntu_package_mirror_failed">Falha ao atualizar o espelho: %1$s</string>
+    <string name="terminal_back">Voltar</string>
+    <string name="terminal_remove_file">Remover %1$s</string>
+    <string name="terminal_file_error">Não foi possível atualizar %1$s</string>
+    <string name="terminal_settings_error">Não foi possível abrir as configurações do sistema</string>
+    <string name="terminal_shortcut_unset">Não definido</string>
+    <string name="terminal_shortcut_reserved">Esta tecla é reservada pelo sistema</string>
+    <string name="terminal_shortcut_conflict">Já usado para %1$s</string>
 </resources>

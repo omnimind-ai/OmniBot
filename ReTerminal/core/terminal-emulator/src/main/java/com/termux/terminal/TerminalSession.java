@@ -99,6 +99,13 @@ public final class TerminalSession extends TerminalOutput {
             mEmulator.updateTerminalSessionClient(client);
     }
 
+    /** An outgoing view must not disconnect a newer view of this session. Called on the main thread. */
+    public boolean replaceClientIfCurrent(TerminalSessionClient expected, TerminalSessionClient replacement) {
+        if (mClient != expected) return false;
+        updateTerminalSessionClient(replacement);
+        return true;
+    }
+
     /** Inform the attached pty of the new size and reflow or initialize the emulator. */
     public void updateSize(int columns, int rows, int cellWidthPixels, int cellHeightPixels) {
         if (mEmulator == null) {

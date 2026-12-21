@@ -30,7 +30,7 @@ import cn.com.omnimind.bot.update.AppUpdateManager
 import cn.com.omnimind.bot.util.NestedBackgroundStateUtil
 import cn.com.omnimind.bot.vlm.DebugOmniMindProviderBootstrap
 import cn.com.omnimind.baselib.privileged.PrivilegedCapabilityManager
-import com.rk.resources.Res
+import com.rk.terminal.TerminalHost
 import com.tencent.mmkv.MMKV
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.FlutterEngineGroup
@@ -39,7 +39,15 @@ import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-class App : BaseApplication() {
+class App : BaseApplication(), TerminalHost {
+    override fun terminalContext(base: android.content.Context) = AppLocaleManager.localizedContext(base)
+
+    override fun terminalDarkTheme(): Boolean? = when (StartupThemeResolver.readStoredThemeMode(this)) {
+        StartupThemeResolver.StartupThemeMode.DARK -> true
+        StartupThemeResolver.StartupThemeMode.LIGHT -> false
+        StartupThemeResolver.StartupThemeMode.SYSTEM -> null
+    }
+
     companion object {
         lateinit var instance: App
 
@@ -95,7 +103,6 @@ class App : BaseApplication() {
             AppLocaleManager.applyAppLocale(this)
         }
         com.rk.libcommons.application = this
-        Res.application = this
 
         measureStartupStep("Credentials and providers") {
             MMKV.initialize(this)

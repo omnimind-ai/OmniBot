@@ -4,26 +4,20 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.util.Log
-import cn.com.omnimind.bot.agent.AgentWorkspaceManager
 import com.ai.assistance.operit.terminal.data.CommandHistoryItem
 import com.ai.assistance.operit.terminal.data.SessionInitState
 import com.ai.assistance.operit.terminal.data.TerminalSessionData
 import com.ai.assistance.operit.terminal.data.TerminalState
 import com.ai.assistance.operit.terminal.provider.type.HiddenExecResult
 import com.ai.assistance.operit.terminal.provider.type.TerminalType
-import com.rk.libcommons.OmnibotTerminalEnvironment
 import com.rk.libcommons.ShellArgv
 import com.rk.libcommons.ShellAssetWriter
-import com.rk.libcommons.localBinDir
-import com.rk.libcommons.localLibDir
 import com.rk.settings.Settings
-import com.rk.terminal.App
 import com.rk.terminal.runtime.EmbeddedRuntimeInstaller
 import com.rk.terminal.runtime.EmbeddedRuntimeInstaller.RuntimeInstallProgress
-import com.rk.terminal.runtime.AlpineRepositoryManager
 import com.rk.terminal.runtime.ProotSeccompCompatibility
 import com.rk.terminal.runtime.TerminalDistribution
-import com.rk.terminal.runtime.UbuntuRepositoryManager
+import com.rk.terminal.runtime.TerminalProcessEnvironment
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
@@ -170,15 +164,17 @@ class TerminalManager private constructor(
             handleSessionChanged(handle)
         }
 
+        val (args, environment) = withContext(Dispatchers.IO) {
+            val argv = ShellArgv.buildShellScriptArgv(ensureShellScripts().absolutePath)
+            val env = TerminalProcessEnvironment.build(context, sessionId, TerminalDistribution.selected())
+            argv to env.map { (key, value) -> "$key=$value" }.toTypedArray()
+        }
         val terminalSession = withContext(Dispatchers.Main) {
-            val shell = ShellArgv.SYSTEM_SH
-            val args = ShellArgv.buildShellScriptArgv(ensureShellScripts().absolutePath)
-            Log.d(TAG, "Creating local session ${ShellArgv.formatExecSpec(shell, args, "/")}")
             TerminalSession(
-                shell,
+                ShellArgv.SYSTEM_SH,
                 "/",
                 args,
-                buildSessionEnvironment(sessionId),
+                environment,
                 TerminalEmulator.DEFAULT_TERMINAL_TRANSCRIPT_ROWS,
                 client
             ).also { session ->
@@ -494,61 +490,13 @@ class TerminalManager private constructor(
         )
         processBuilder.redirectErrorStream(redirectErrorStream)
         val env = processBuilder.environment()
-        buildEnvironmentMap(sessionId = executorKey, distribution = distribution).forEach { (key, value) ->
-            env[key] = value
-        }
+        env.putAll(TerminalProcessEnvironment.build(context, executorKey, distribution))
         extraEnvironment.forEach { (key, value) ->
             if (key.isNotBlank()) {
                 env[key] = value
             }
         }
         return processBuilder
-    }
-
-    private fun buildSessionEnvironment(sessionId: String): Array<String> {
-        return buildEnvironmentMap(sessionId).map { "${it.key}=${it.value}" }.toTypedArray()
-    }
-
-    private fun buildEnvironmentMap(
-        sessionId: String,
-        distribution: TerminalDistribution.Spec = TerminalDistribution.selected()
-    ): Map<String, String> {
-        val filesParent = context.filesDir.parentFile ?: context.filesDir
-        val linker = if (File("/system/bin/linker64").exists()) "/system/bin/linker64" else "/system/bin/linker"
-        val hostWorkspaceDir = AgentWorkspaceManager.rootDirectory(context).apply { mkdirs() }
-        val env = linkedMapOf(
-            "PATH" to "${System.getenv("PATH") ?: ""}:/sbin:${localBinDir().absolutePath}",
-            "HOME" to "/root",
-            "COLORTERM" to "truecolor",
-            "TERM" to "xterm-256color",
-            "LANG" to "C.UTF-8",
-            "BIN" to localBinDir().absolutePath,
-            "PREFIX" to filesParent.absolutePath,
-            "LD_LIBRARY_PATH" to localLibDir().absolutePath,
-            "LINKER" to linker,
-            "NATIVE_LIB_DIR" to context.applicationInfo.nativeLibraryDir,
-            "PKG" to context.packageName,
-            "PKG_PATH" to context.applicationInfo.sourceDir,
-            "OMNIBOT_HOST_WORKSPACE" to hostWorkspaceDir.absolutePath,
-            "OMNIBOT_TERMINAL_DISTRIBUTION" to distribution.id,
-            "OMNIBOT_ALPINE_APK_REPOSITORY_BASE" to AlpineRepositoryManager.selectedBaseUrl(),
-            "OMNIBOT_UBUNTU_APT_REPOSITORY_BASE" to UbuntuRepositoryManager.selectedBaseUrl(),
-            "PROOT_TMP_DIR" to App.getTempDir().resolve(sessionId).apply { mkdirs() }.absolutePath,
-            "TMPDIR" to App.getTempDir().absolutePath
-        )
-        if (File(context.applicationInfo.nativeLibraryDir).resolve("libproot-loader32.so").exists()) {
-            env["PROOT_LOADER32"] = "${context.applicationInfo.nativeLibraryDir}/libproot-loader32.so"
-            env["PROOT_LOADER_32"] = "${context.applicationInfo.nativeLibraryDir}/libproot-loader32.so"
-        }
-        if (File(context.applicationInfo.nativeLibraryDir).resolve("libproot-loader.so").exists()) {
-            env["PROOT_LOADER"] = "${context.applicationInfo.nativeLibraryDir}/libproot-loader.so"
-        }
-        env.putAll(OmnibotTerminalEnvironment.buildTerminalEnvironment(context))
-        ProotSeccompCompatibility.applyEnvironment(
-            env,
-            ProotSeccompCompatibility.isSeccompCompatEnabled(context, distribution)
-        )
-        return env
     }
 
     private fun ensureShellScripts(): File {

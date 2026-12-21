@@ -17,57 +17,71 @@ package com.rk.components.compose.appbars
  */
 
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
-import com.rk.components.compose.icons.ClickableIcon
+import androidx.compose.ui.unit.dp
+import com.rk.components.compose.icons.OmniCircleButton
 import com.rk.resources.drawables
+import com.rk.resources.strings
 
-/**
- * App bar styled after the main OmnibotApp: small centered title
- * (17sp semi-bold) on the page background, Lucide back chevron.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopBar(
-    backArrowVisible: Boolean,
     label: String,
-    isExpandedScreen: Boolean,
     modifier: Modifier = Modifier,
-    scrollBehavior: TopAppBarScrollBehavior? = null,
+    subtitle: String? = null,
+    backArrowVisible: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
-
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     CenterAlignedTopAppBar(
         modifier = modifier,
-        title = { Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        actions = actions,
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
+        actions = { Row(Modifier.padding(end = 8.dp), content = actions) },
         navigationIcon = {
             if (backArrowVisible) {
-                ClickableIcon(
-                    imageVector = ImageVector.vectorResource(drawables.ic_lucide_arrow_left),
-                    onClick = { backDispatcher?.onBackPressed() },
-                    tint = MaterialTheme.colorScheme.onSurface,
+                OmniCircleButton(
+                    iconRes = drawables.ic_lucide_chevron_left,
+                    contentDescription = stringResource(strings.terminal_back),
+                    onClick = { dispatcher?.onBackPressed() },
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
         },
-        colors =
-            TopAppBarDefaults.centerAlignedTopAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background,
-                scrolledContainerColor = MaterialTheme.colorScheme.background,
-                titleContentColor = MaterialTheme.colorScheme.onSurface,
-                actionIconContentColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        scrollBehavior = scrollBehavior,
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = MaterialTheme.colorScheme.background,
+            scrolledContainerColor = MaterialTheme.colorScheme.background,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+        ),
     )
 }

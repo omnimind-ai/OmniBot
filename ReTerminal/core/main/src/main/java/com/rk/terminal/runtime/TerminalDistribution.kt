@@ -1,7 +1,7 @@
 package com.rk.terminal.runtime
 
 import com.rk.settings.Settings
-import com.rk.terminal.ui.screens.settings.WorkingMode
+import com.rk.settings.WorkingMode
 
 object TerminalDistribution {
     data class Spec(

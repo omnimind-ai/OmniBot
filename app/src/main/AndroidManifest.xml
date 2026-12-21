@@ -246,12 +246,6 @@
             android:theme="@style/Theme.OmnibotApp"
             android:windowSoftInputMode="adjustResize" />
 
-        <activity
-            android:name=".activity.TerminalActivity"
-            android:exported="false"
-            android:theme="@style/Theme.OmnibotApp"
-            android:windowSoftInputMode="adjustResize" />
-
         <receiver
             android:name="cn.com.omnimind.bot.agent.AgentAlarmReceiver"
             android:enabled="true"

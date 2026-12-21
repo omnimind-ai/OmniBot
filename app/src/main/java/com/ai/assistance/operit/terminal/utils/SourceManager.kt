@@ -4,7 +4,7 @@ import android.content.Context
 import com.rk.terminal.runtime.AlpineRepositoryManager
 import com.rk.terminal.runtime.UbuntuRepositoryManager
 import com.rk.settings.Settings
-import com.rk.terminal.ui.screens.settings.WorkingMode
+import com.rk.settings.WorkingMode
 
 class SourceManager(
     @Suppress("unused") private val context: Context

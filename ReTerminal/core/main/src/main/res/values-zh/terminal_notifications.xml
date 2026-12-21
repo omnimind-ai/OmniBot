@@ -1,0 +1,9 @@
+<resources>
+    <string name="terminal_service_title">终端</string>
+    <string name="terminal_service_close_all">关闭全部会话</string>
+    <string name="terminal_channel_description">管理已打开的终端会话</string>
+    <string name="terminal_background_session">后台会话</string>
+    <plurals name="terminal_session_count">
+        <item quantity="other">%1$d 个会话</item>
+    </plurals>
+</resources>

@@ -1,773 +1,298 @@
 package com.rk.terminal.ui.screens.terminal
 
-import android.app.Activity
 import android.content.res.Configuration
-import android.graphics.BitmapFactory
-import android.graphics.Color
-import android.graphics.Typeface
-import android.view.KeyEvent
-import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberDrawerState
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.zIndex
-import androidx.core.view.WindowCompat
-import androidx.core.widget.doOnTextChanged
 import androidx.navigation.NavHostController
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
+import com.rk.components.compose.appbars.TopBar
+import com.rk.components.compose.icons.OmniCircleButton
+import com.rk.components.compose.preferences.base.LocalOmniPaletteExtras
 import com.rk.components.compose.preferences.base.PreferenceGroup
-import com.rk.libcommons.application
+import com.rk.libcommons.dpToPx
+import com.rk.terminal.runtime.isOmnibotSetupSessionId
 import com.rk.resources.drawables
 import com.rk.resources.strings
-import com.rk.libcommons.child
-import com.rk.libcommons.dpToPx
-import com.rk.libcommons.localDir
-import com.rk.libcommons.pendingCommand
-import com.rk.libcommons.isOmnibotSetupSessionId
 import com.rk.settings.Settings
+import com.rk.terminal.service.HeadlessTerminalSessionClient
+import com.rk.settings.WorkingMode
+import com.rk.terminal.runtime.TerminalDistribution
+import com.rk.terminal.service.SessionService
 import com.rk.terminal.ui.activities.terminal.MainActivity
 import com.rk.terminal.ui.components.OmniModalSheet
 import com.rk.terminal.ui.routes.MainActivityRoutes
-import com.rk.terminal.ui.screens.settings.SettingsCard
-import com.rk.terminal.ui.screens.settings.WorkingMode
-import com.rk.terminal.ui.screens.terminal.virtualkeys.VirtualKeysConstants
-import com.rk.terminal.ui.screens.terminal.virtualkeys.VirtualKeysInfo
-import com.rk.terminal.ui.screens.terminal.virtualkeys.VirtualKeysListener
-import com.rk.terminal.ui.screens.terminal.virtualkeys.VirtualKeysView
-import com.termux.terminal.TerminalColors
+import com.rk.terminal.ui.components.SettingsLink
+import com.termux.terminal.TerminalSession
 import com.termux.view.TerminalView
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.FileInputStream
-import java.lang.ref.WeakReference
-import java.util.Properties
 
-var terminalView = WeakReference<TerminalView?>(null)
-var virtualKeysView = WeakReference<VirtualKeysView?>(null)
-
-
-var darkText = mutableStateOf(Settings.blackTextColor)
-var bitmap = mutableStateOf<ImageBitmap?>(null)
-
-private val file = application!!.filesDir.child("font.ttf")
-private var font = (if (file.exists() && file.canRead()){
-    Typeface.createFromFile(file)
-}else{
-    Typeface.MONOSPACE
-})
-
-suspend fun setFont(typeface: Typeface) = withContext(Dispatchers.Main){
-    font = typeface
-    terminalView.get()?.apply {
-        setTypeface(typeface)
-        onScreenUpdated()
-    }
-}
-
-inline fun getViewColor(): Int{
-    return if (darkText.value){
-        Color.BLACK
-    }else{
-        Color.WHITE
-    }
-}
-
-inline fun getComposeColor():androidx.compose.ui.graphics.Color{
-    return if (darkText.value){
-        androidx.compose.ui.graphics.Color.Black
-    }else{
-        androidx.compose.ui.graphics.Color.White
-    }
-}
-
-private fun applyTerminalPalette(targetView: TerminalView) {
-    val foregroundColor = getViewColor()
-    // Terminal surface follows the app palette: light surface (#F4F7FB) when
-    // darkText (light theme / light wallpaper), dark surface (#151617) otherwise.
-    val backgroundColor = if (darkText.value) 0xFFF4F7FB.toInt() else 0xFF151617.toInt()
-    targetView.mEmulator?.mColors?.mCurrentColors?.apply {
-        set(256, foregroundColor)
-        set(257, backgroundColor)
-        set(258, foregroundColor)
-    }
-}
-
-var showToolbar = mutableStateOf(Settings.toolbar)
-var showVirtualKeys = mutableStateOf(Settings.virtualKeys)
-var showHorizontalToolbar = mutableStateOf(Settings.toolbar)
-
-
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TerminalScreen(
-    modifier: Modifier = Modifier,
-    mainActivityActivity: MainActivity,
-    navController: NavHostController
+internal fun TerminalScreen(
+    activity: MainActivity,
+    navController: NavHostController,
+    binder: SessionService.SessionBinder,
+    state: SessionService.SessionState,
 ) {
-    val context = LocalContext.current
-    val isDarkMode = isSystemInDarkTheme()
+    val currentId = state.selectedId ?: return
+    val current = state.sessions[currentId] ?: return
+    val session = current.terminal
     val scope = rememberCoroutineScope()
-
-
-    LaunchedEffect(Unit){
-        withContext(Dispatchers.IO){
-            if (context.filesDir.child("background").exists().not()){
-                darkText.value = !isDarkMode
-            }else if (bitmap.value == null){
-                val fullBitmap = BitmapFactory.decodeFile(context.filesDir.child("background").absolutePath)?.asImageBitmap()
-                if (fullBitmap != null) bitmap.value = fullBitmap
-            }
-        }
-
-
-        scope.launch(Dispatchers.Main){
-            virtualKeysView.get()?.apply {
-                virtualKeysViewClient =
-                    terminalView.get()?.mTermSession?.let {
-                        VirtualKeysListener(
-                            it
-                        )
-                    }
-
-                buttonTextColor = getViewColor()
-
-
-                reload(
-                    VirtualKeysInfo(
-                        VIRTUAL_KEYS,
-                        "",
-                        VirtualKeysConstants.CONTROL_CHARS_ALIASES
-                    )
-                )
-            }
-
-            terminalView.get()?.apply {
-                onScreenUpdated()
-
-                applyTerminalPalette(this)
-            }
-        }
-
-
+    val keyboard = LocalSoftwareKeyboardController.current
+    val drawer = rememberDrawerState(DrawerValue.Closed)
+    val config = LocalConfiguration.current
+    val toolbar = Settings.toolbar &&
+        (config.orientation != Configuration.ORIENTATION_LANDSCAPE || Settings.toolbar_in_horizontal)
+    val palette = LocalOmniPaletteExtras.current
+    var showNew by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf<TerminalSession?>(null) }
+    val title = stringResource(strings.terminal_title)
+    val newLabel = stringResource(strings.shortcut_new_session)
+    val sessionLabel = stringResource(strings.session)
+    val openDrawer: () -> Unit = {
+        keyboard?.hide()
+        scope.launch { drawer.open() }
+    }
+    val add: () -> Unit = {
+        keyboard?.hide()
+        showNew = true
     }
 
-    Box {
-        val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
-        val scope = rememberCoroutineScope()
-        val configuration = LocalConfiguration.current
-        val screenWidthDp = configuration.screenWidthDp
-        val drawerWidth = (screenWidthDp * 0.84).dp
-        var showAddDialog by remember { mutableStateOf(false) }
-
-        BackHandler(enabled = drawerState.isOpen) {
-            scope.launch {
-                drawerState.close()
-            }
-        }
-
-        if (drawerState.isClosed){
-            SetStatusBarTextColor(isDarkIcons = darkText.value)
-        }else{
-            SetStatusBarTextColor(isDarkIcons = !isDarkMode)
-        }
-
-        if (showAddDialog){
-            OmniModalSheet(
-                onDismissRequest = {
-                    showAddDialog = false
-                }
+    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        gesturesEnabled = drawer.isOpen,
+        scrimColor = palette.overlayScrim,
+        drawerContent = {
+            ModalDrawerSheet(
+                modifier = Modifier.width((config.screenWidthDp * 0.8f).dp.coerceAtMost(400.dp)),
+                drawerContainerColor = MaterialTheme.colorScheme.background,
+                drawerTonalElevation = 0.dp,
             ) {
-
-                fun createSession(workingMode:Int){
-                    fun generateUniqueString(existingStrings: List<String>): String {
-                        var index = 1
-                        var newString: String
-
-                        do {
-                            newString = "main$index"
-                            index++
-                        } while (newString in existingStrings)
-
-                        return newString
-                    }
-
-                    val sessionId = generateUniqueString(mainActivityActivity.sessionBinder!!.getService().sessionList.keys.toList())
-                    mainActivityActivity.sessionBinder!!.createSession(
-                        sessionId,
-                        mainActivityActivity,
-                        workingMode = workingMode
-                    )
-
-                    changeSession(mainActivityActivity, session_id = sessionId)
+                if (drawer.isClosed && drawer.targetValue == DrawerValue.Closed) return@ModalDrawerSheet
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(sessionLabel, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    OmniCircleButton(drawables.ic_lucide_settings, stringResource(strings.settings), {
+                        scope.launch {
+                            drawer.close()
+                            navController.navigate(MainActivityRoutes.Settings) { launchSingleTop = true }
+                        }
+                    })
+                    OmniCircleButton(drawables.ic_lucide_plus, newLabel, add)
                 }
-
-
-                PreferenceGroup(modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
-                    SettingsCard(
-                        title = { Text("Alpine") },
-                        description = {Text(stringResource(strings.alpine_desc))},
-                        onClick = {
-                           createSession(workingMode = WorkingMode.ALPINE)
-                            showAddDialog = false
-                        })
-
-                    SettingsCard(
-                        title = { Text("Ubuntu") },
-                        description = { Text(stringResource(strings.ubuntu_desc)) },
-                        onClick = {
-                            createSession(workingMode = WorkingMode.UBUNTU)
-                            showAddDialog = false
-                        })
-
-                    SettingsCard(
-                        title = { Text("Android") },
-                        description = {Text(stringResource(strings.android_desc))},
-                        onClick = {
-                            createSession(workingMode = WorkingMode.ANDROID)
-                            showAddDialog = false
-                        })
-                }
-            }
-        }
-
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            // Keep edge-swipe opening disabled while still allowing the open
-            // drawer's scrim (and close swipe) to dismiss the session panel.
-            gesturesEnabled = drawerState.isOpen,
-            drawerContent = {
-                ModalDrawerSheet(modifier = Modifier.width(drawerWidth)) {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                val sessions = state.sessions
+                LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                    items(sessions.keys.toList(), key = { it }) { id ->
+                        val selected = currentId == id
+                        val item = sessions[id] ?: return@items
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier.fillMaxWidth()
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.surfaceVariant else Color.Transparent,
+                                    RoundedCornerShape(16.dp),
+                                )
+                                .selectable(selected = selected, onClick = {
+                                    binder.selectSession(id)
+                                    scope.launch { drawer.close() }
+                                })
+                                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = stringResource(strings.session),
-                                style = MaterialTheme.typography.titleLarge
-                            )
-
-                            Row {
-                                val keyboardController = LocalSoftwareKeyboardController.current
-                                IconButton(onClick = {
-                                    navController.navigate(MainActivityRoutes.Settings) {
-                                        launchSingleTop = true
-                                    }
-                                    keyboardController?.hide()
-                                }) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(drawables.ic_lucide_settings),
-                                        contentDescription = null
-                                    )
-                                }
-
-                                IconButton(onClick = {
-                                    showAddDialog = true
-                                }) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(drawables.ic_lucide_plus),
-                                        contentDescription = null
-                                    )
-                                }
-
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    sessionName(id, item.terminal), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                                Text(
+                                    modeName(item.workingMode), style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-
-
-                        }
-
-                        mainActivityActivity.sessionBinder?.getService()?.sessionList?.keys?.toList()?.let {
-                            LazyColumn {
-                                items(it) { session_id ->
-                                    SelectableCard(
-                                        selected = session_id == mainActivityActivity.sessionBinder?.getService()?.currentSession?.value?.first,
-                                        onSelect = {
-                                            changeSession(
-                                                mainActivityActivity,
-                                                session_id
-                                            )
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(8.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = session_id,
-                                                style = MaterialTheme.typography.bodyLarge
-                                            )
-
-                                            if (session_id != mainActivityActivity.sessionBinder?.getService()?.currentSession?.value?.first) {
-                                                Spacer(modifier = Modifier.weight(1f))
-
-                                                IconButton(
-                                                    onClick = {
-                                                        println(session_id)
-                                                        mainActivityActivity.sessionBinder?.terminateSession(
-                                                            session_id
-                                                        )
-                                                    },
-                                                    modifier = Modifier.size(24.dp)
-                                                ) {
-                                                    
-                                                    Icon(
-                                                        imageVector = ImageVector.vectorResource(drawables.ic_lucide_trash_2),
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                            }
-
-                                        }
-                                    }
-                                }
+                            IconButton(onClick = { closing = item.terminal }) {
+                                Icon(
+                                    androidx.compose.ui.res.painterResource(drawables.ic_lucide_trash_2),
+                                    stringResource(strings.terminal_end_session),
+                                    tint = palette.textTertiary, modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
-
                     }
                 }
-
-            },
-            content = {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        BackgroundImage()
-                        val color = getComposeColor()
-                        Column {
-
-                            fun getNameOfWorkingMode(workingMode:Int?):String{
-                                return when(workingMode){
-                                    0 -> "ALPINE".lowercase()
-                                    1 -> "ANDROID".lowercase()
-                                    2 -> "UBUNTU".lowercase()
-                                    null -> "null"
-                                    else -> "unknown"
-                                }
-                            }
-
-
-                            if (showToolbar.value && (LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE || showHorizontalToolbar.value)){
-                                TopAppBar(
-                                    colors = TopAppBarDefaults.topAppBarColors(
-                                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                                        scrolledContainerColor = androidx.compose.ui.graphics.Color.Transparent
-                                    ),
-                                    title = {
-                                        Column {
-                                            Text(text = "Terminal", color = color)
-                                            Text(style = MaterialTheme.typography.bodySmall,text = mainActivityActivity.sessionBinder?.getService()?.currentSession?.value?.first + " (${getNameOfWorkingMode(mainActivityActivity.sessionBinder?.getService()?.currentSession?.value?.second)})",color = color)
-                                        }
-                                    },
-                                    navigationIcon = {
-                                        IconButton(onClick = {
-                                            mainActivityActivity.onBackPressedDispatcher.onBackPressed()
-                                        }) {
-                                            Icon(ImageVector.vectorResource(drawables.ic_lucide_arrow_left), null, tint = color)
-                                        }
-                                    },
-                                    actions = {
-                                        IconButton(onClick = {
-                                            scope.launch { drawerState.open() }
-                                        }) {
-                                            Icon(ImageVector.vectorResource(drawables.ic_lucide_menu), null, tint = color)
-                                        }
-                                        IconButton(onClick = {
-                                            showAddDialog = true
-                                        }) {
-                                            Icon(ImageVector.vectorResource(drawables.ic_lucide_plus),null, tint = color)
-                                        }
-                                    }
-                                )
-                            }
-
-                            val density = LocalDensity.current
-                            Column(modifier = Modifier.imePadding().navigationBarsPadding().padding(top = if (showToolbar.value){0.dp}else{
-                                with(density){
-                                    TopAppBarDefaults.windowInsets.getTop(density).toDp()
-                                }
-                            })) {
-                                AndroidView(
-                                    factory = { context ->
-                                        TerminalView(context, null).apply {
-                                            terminalView = WeakReference(this)
-                                            setTextSize(
-                                                dpToPx(
-                                                    Settings.terminal_font_size.toFloat(),
-                                                    context
-                                                )
-                                            )
-                                            val client = TerminalBackEnd(this, mainActivityActivity)
-
-                                            val launchCommand = pendingCommand
-                                            if (pendingCommand === launchCommand) {
-                                                pendingCommand = null
-                                            }
-                                            val session = if (launchCommand != null) {
-                                                if (
-                                                    launchCommand.terminatePreviousSession &&
-                                                    isOmnibotSetupSessionId(launchCommand.id)
-                                                ) {
-                                                    mainActivityActivity.sessionBinder!!.terminateSession(
-                                                        launchCommand.id
-                                                    )
-                                                }
-                                                mainActivityActivity.sessionBinder!!.getService().currentSession.value = Pair(
-                                                    launchCommand.id,
-                                                    launchCommand.workingMode
-                                                )
-                                                val resolvedSession =
-                                                    mainActivityActivity.sessionBinder!!.getSession(
-                                                        launchCommand.id
-                                                    )
-                                                        ?: mainActivityActivity.sessionBinder!!.createSession(
-                                                            launchCommand.id,
-                                                            mainActivityActivity,
-                                                            workingMode = launchCommand.workingMode,
-                                                            launchCommand = launchCommand
-                                                        )
-                                                resolvedSession
-                                            } else {
-                                                mainActivityActivity.sessionBinder!!.getSession(
-                                                    mainActivityActivity.sessionBinder!!.getService().currentSession.value.first
-                                                )
-                                                    ?: mainActivityActivity.sessionBinder!!.createSession(
-                                                        mainActivityActivity.sessionBinder!!.getService().currentSession.value.first,
-                                                        mainActivityActivity,
-                                                        workingMode = mainActivityActivity.sessionBinder!!.getService().currentSession.value.second
-                                                    )
-                                            }
-
-                                            attachSessionToTerminalView(
-                                                mainActivity = mainActivityActivity,
-                                                sessionId = session.mSessionName ?: mainActivityActivity.sessionBinder!!.getService().currentSession.value.first,
-                                                targetView = this
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .weight(1f),
-                                    update = { terminalView ->
-                                        terminalView.onScreenUpdated()
-                                        applyTerminalPalette(terminalView)
-                                    },
-                                )
-
-                                if (showVirtualKeys.value){
-                                    val pagerState = rememberPagerState(pageCount = { 2 })
-                                    val onSurfaceColor = MaterialTheme.colorScheme.onSurface.toArgb()
-                                    HorizontalPager(
-                                        state = pagerState,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(75.dp)
-                                    ) { page ->
-                                        when (page) {
-                                            0 -> {
-                                                terminalView.get()?.requestFocus()
-                                                //terminalView.get()?.requestFocusFromTouch()
-                                                AndroidView(
-                                                    factory = { context ->
-                                                        VirtualKeysView(context, null).apply {
-                                                            virtualKeysView = WeakReference(this)
-                                                            virtualKeysViewClient =
-                                                                terminalView.get()?.mTermSession?.let {
-                                                                    VirtualKeysListener(
-                                                                        it
-                                                                    )
-                                                                }
-
-                                                            buttonTextColor = onSurfaceColor!!
-
-                                                            reload(
-                                                                VirtualKeysInfo(
-                                                                    VIRTUAL_KEYS,
-                                                                    "",
-                                                                    VirtualKeysConstants.CONTROL_CHARS_ALIASES
-                                                                )
-                                                            )
-                                                        }
-                                                    },
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(75.dp)
-                                                )
-                                            }
-
-                                            1 -> {
-                                                var text by rememberSaveable { mutableStateOf("") }
-
-                                                AndroidView(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(75.dp),
-                                                    factory = { ctx ->
-                                                        EditText(ctx).apply {
-                                                            maxLines = 1
-                                                            isSingleLine = true
-                                                            imeOptions = EditorInfo.IME_ACTION_DONE
-
-                                                            // Listen for text changes to update Compose state
-                                                            doOnTextChanged { textInput, _, _, _ ->
-                                                                text = textInput.toString()
-                                                            }
-
-                                                            setOnEditorActionListener { v, actionId, event ->
-                                                                if (actionId == EditorInfo.IME_ACTION_DONE) {
-                                                                    if (text.isEmpty()) {
-                                                                        // Dispatch enter key events if text is empty
-                                                                        val eventDown = KeyEvent(
-                                                                            KeyEvent.ACTION_DOWN,
-                                                                            KeyEvent.KEYCODE_ENTER
-                                                                        )
-                                                                        val eventUp = KeyEvent(
-                                                                            KeyEvent.ACTION_UP,
-                                                                            KeyEvent.KEYCODE_ENTER
-                                                                        )
-                                                                        terminalView.get()
-                                                                            ?.dispatchKeyEvent(eventDown)
-                                                                        terminalView.get()
-                                                                            ?.dispatchKeyEvent(eventUp)
-                                                                    } else {
-                                                                        terminalView.get()?.currentSession?.write(
-                                                                            text
-                                                                        )
-                                                                        setText("")
-                                                                    }
-                                                                    true
-                                                                } else {
-                                                                    false
-                                                                }
-                                                            }
-                                                        }
-                                                    },
-                                                    update = { editText ->
-                                                        // Keep EditText's text in sync with Compose state, avoid infinite loop by only updating if different
-                                                        if (editText.text.toString() != text) {
-                                                            editText.setText(text)
-                                                            editText.setSelection(text.length)
-                                                        }
-                                                    }
-                                                )
-                                            }
-                                        }
-
-                                    }
-                                }else{
-                                    virtualKeysView = WeakReference(null)
-                                }
-
-                            }
-                        }
-
-
-
-                }
-
-            })
-    }
-}
-
-var wallAlpha by mutableFloatStateOf(Settings.wallTransparency)
-
-@Composable
-fun BackgroundImage() {
-    bitmap.value?.let {
-        Image(
-            bitmap = it,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(wallAlpha)
-                .zIndex(-1f)
-        )
-    }
-}
-
-@Composable
-fun SetStatusBarTextColor(isDarkIcons: Boolean) {
-    val view = LocalView.current
-    val window = (view.context as? Activity)?.window ?: return
-
-    SideEffect {
-        WindowCompat.getInsetsController(window, view)?.isAppearanceLightStatusBars = isDarkIcons
-    }
-}
-
-
-
-@Composable
-fun SelectableCard(
-    selected: Boolean,
-    onSelect: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val containerColor by animateColorAsState(
-        targetValue = when {
-            selected -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surface
-        },
-        label = "containerColor"
-    )
-
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(
-            containerColor = containerColor,
-            contentColor = if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
             }
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = if (selected) 8.dp else 2.dp
-        ),
-        enabled = enabled,
-        onClick = onSelect
+        },
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .imePadding().navigationBarsPadding()
         ) {
-            content()
-        }
-    }
-}
-
-
-fun changeSession(mainActivityActivity: MainActivity, session_id: String) {
-    terminalView.get()?.let { activeView ->
-        attachSessionToTerminalView(
-            mainActivity = mainActivityActivity,
-            sessionId = session_id,
-            targetView = activeView
-        )
-    }
-}
-
-private fun attachSessionToTerminalView(
-    mainActivity: MainActivity,
-    sessionId: String,
-    targetView: TerminalView
-) {
-    val binder = mainActivity.sessionBinder ?: return
-    val service = binder.getService()
-    val requestedWorkingMode = service.sessionList[sessionId]
-        ?: service.currentSession.value.takeIf { it.first == sessionId }?.second
-        ?: Settings.working_Mode
-
-    val currentAttachedSessionId = service.currentSession.value.first
-    if (currentAttachedSessionId != sessionId) {
-        binder.getSession(currentAttachedSessionId)?.updateTerminalSessionClient(HeadlessTerminalSessionClient)
-    }
-
-    val session = binder.getSession(sessionId)
-        ?: binder.createSession(
-            sessionId,
-            mainActivity,
-            workingMode = requestedWorkingMode
-        )
-    val client = TerminalBackEnd(targetView, mainActivity)
-    session.updateTerminalSessionClient(client)
-    targetView.attachSession(session)
-    targetView.setTerminalViewClient(client)
-    targetView.setTypeface(font)
-    targetView.post {
-        targetView.keepScreenOn = true
-        targetView.isFocusableInTouchMode = true
-        targetView.requestFocus()
-        mainActivity.restoreTerminalKeyboard(targetView)
-
-        applyTerminalPalette(targetView)
-
-        val colorsFile = localDir().child("colors.properties")
-        if (colorsFile.exists() && colorsFile.isFile){
-            val props = Properties()
-            FileInputStream(colorsFile).use { input ->
-                props.load(input)
+            if (toolbar) {
+                TopBar(title, subtitle = "${modeName(current.workingMode)} · ${sessionName(currentId, session)}") {
+                    OmniCircleButton(drawables.ic_lucide_menu, sessionLabel, openDrawer)
+                    Spacer(Modifier.width(8.dp))
+                    OmniCircleButton(drawables.ic_lucide_plus, newLabel, add)
+                }
+            } else {
+                Spacer(Modifier.statusBarsPadding())
             }
-            TerminalColors.COLOR_SCHEME.updateWith(props)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                val appearance = activity.appearance
+                appearance.bitmap?.let {
+                    Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = appearance.wallAlpha)
+                }
+                TerminalSurface(activity, session) {
+                    keyboard?.hide()
+                    closing = it
+                }
+                if (!toolbar) {
+                    OmniCircleButton(
+                        drawables.ic_lucide_menu, sessionLabel, openDrawer,
+                        Modifier.align(Alignment.TopEnd).padding(6.dp),
+                    )
+                }
+            }
+            if (Settings.virtualKeys) TerminalKeyboard(activity, currentId)
         }
-        targetView.onScreenUpdated()
     }
 
-    virtualKeysView.get()?.apply {
-        virtualKeysViewClient = targetView.mTermSession?.let { VirtualKeysListener(it) }
+    if (showNew) {
+        OmniModalSheet(onDismissRequest = { showNew = false }, title = newLabel) {
+            PreferenceGroup(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
+                listOf(
+                    WorkingMode.ALPINE to strings.alpine_desc,
+                    WorkingMode.UBUNTU to strings.ubuntu_desc,
+                    WorkingMode.ANDROID to strings.android_desc,
+                ).forEach { (mode, description) ->
+                    SettingsLink(
+                        title = modeName(mode),
+                        description = stringResource(description),
+                    ) {
+                        showNew = false
+                        activity.requestSession(mode)
+                    }
+                }
+            }
+        }
     }
-    service.currentSession.value = Pair(sessionId, requestedWorkingMode)
+    closing?.let { target ->
+        val id = state.sessions.entries.firstOrNull { it.value.terminal === target }?.key
+        if (id == null) {
+            LaunchedEffect(target) { closing = null }
+            return@let
+        }
+        val name = sessionName(id, target)
+        OmniModalSheet(onDismissRequest = { closing = null }, title = stringResource(strings.terminal_confirm_close, name)) {
+            Text(
+                stringResource(strings.terminal_close_warning), Modifier.padding(horizontal = 22.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = { closing = null }, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(strings.cancel))
+                }
+                Button(
+                    onClick = {
+                        closing = null
+                        if (binder.getSession(id) === target) binder.terminateSession(id)
+                        if (currentId == id) scope.launch { drawer.close() }
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(strings.terminal_end_session)) }
+            }
+        }
+    }
 }
 
+private fun modeName(mode: Int) = if (mode == WorkingMode.ANDROID) "Android"
+    else TerminalDistribution.fromWorkingMode(mode).displayName
 
-const val VIRTUAL_KEYS =
-    ("[" + "\n  [" + "\n    \"ESC\"," + "\n    {" + "\n      \"key\": \"/\"," + "\n      \"popup\": \"\\\\\"" + "\n    }," + "\n    {" + "\n      \"key\": \"-\"," + "\n      \"popup\": \"|\"" + "\n    }," + "\n    \"HOME\"," + "\n    \"UP\"," + "\n    \"END\"," + "\n    \"PGUP\"" + "\n  ]," + "\n  [" + "\n    \"TAB\"," + "\n    \"CTRL\"," + "\n    \"ALT\"," + "\n    \"LEFT\"," + "\n    \"DOWN\"," + "\n    \"RIGHT\"," + "\n    \"PGDN\"" + "\n  ]" + "\n]")
+@Composable
+private fun sessionName(id: String, session: TerminalSession?): String {
+    val context = LocalContext.current
+    return when {
+        isOmnibotSetupSessionId(id) -> context.getString(strings.terminal_setup_session)
+        id == "main" || id.startsWith("main-") -> context.getString(strings.terminal_main_session)
+        id.startsWith("main") && id.drop(4).toIntOrNull() != null ->
+            context.getString(strings.terminal_numbered_session, id.drop(4))
+        else -> session?.mSessionName?.takeIf { it.isNotBlank() } ?: id
+    }
+}
+
+@Composable
+private fun TerminalSurface(
+    activity: MainActivity,
+    session: TerminalSession,
+    confirmClose: (TerminalSession) -> Unit,
+) {
+    val appearance = activity.appearance
+    val dark = LocalOmniPaletteExtras.current.isDark
+    val face = appearance.font
+    AndroidView(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 4.dp),
+        factory = { context ->
+            TerminalView(context, null).apply {
+                setTerminalViewClient(TerminalBackEnd(this, activity, confirmClose))
+                setTextSize(dpToPx(Settings.terminal_font_size.toFloat(), context))
+                keepScreenOn = true
+                isFocusableInTouchMode = true
+            }
+        },
+        onRelease = { releaseTerminalView(activity, it) },
+        update = { view ->
+            if (activity.sessionBinder == null) return@AndroidView
+            view.setTypeface(face)
+            if (activity.terminalView !== view || view.mTermSession !== session) {
+                releaseTerminalView(activity, view)
+                activity.terminalView = view
+                session.updateTerminalSessionClient(view.mClient as TerminalBackEnd)
+                if (!view.attachSession(session)) view.setTerminalCursorBlinkerState(true, true)
+                view.post {
+                    if (activity.terminalView === view && view.mTermSession === session && view.isAttachedToWindow) {
+                        view.requestFocus()
+                        activity.restoreTerminalKeyboard(view)
+                        view.onScreenUpdated()
+                    }
+                }
+            }
+            appearance.setPalette(view, dark)
+        },
+    )
+}
+
+internal fun releaseTerminalView(activity: MainActivity, view: TerminalView) {
+    val client = view.mClient as? TerminalBackEnd ?: return
+    view.setTerminalCursorBlinkerState(false, false)
+    val session = view.mTermSession
+    if (session != null && session.replaceClientIfCurrent(client, HeadlessTerminalSessionClient) &&
+        !session.isRunning
+    ) {
+        activity.sessionBinder?.onDetachedSessionFinished(session)
+    }
+    if (activity.terminalView === view) {
+        activity.modifiers.reset()
+        activity.terminalView = null
+    }
+}

@@ -8,7 +8,7 @@ import cn.com.omnimind.bot.agent.runtime.KIMI_CODE_NPM_INSTALL_COMMAND
 import cn.com.omnimind.bot.agent.runtime.PI_RUNTIME_HEALTH_COMMAND
 import com.ai.assistance.operit.terminal.utils.SourceManager
 import com.rk.terminal.runtime.UbuntuRepositoryManager
-import com.rk.terminal.ui.screens.settings.WorkingMode
+import com.rk.settings.WorkingMode
 
 object EnvironmentSetupLogic {
     data class PackageDefinition(

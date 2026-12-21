@@ -6,7 +6,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.rk.libcommons.localBinDir
 import com.rk.libcommons.localLibDir
-import com.rk.terminal.App
+import com.rk.libcommons.terminalTempDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -60,8 +60,7 @@ object ProotSeccompCompatibility {
         return Mode.entries.firstOrNull { it.name == result.substringBefore(':') }
     }
 
-    @VisibleForTesting
-    fun applyEnvironment(
+    internal fun applyEnvironment(
         env: MutableMap<String, String>,
         seccompCompatEnabled: Boolean
     ) {
@@ -74,35 +73,6 @@ object ProotSeccompCompatibility {
             env["PROOT_NO_SECCOMP"] = explicitNoSeccomp
         } else {
             env.remove("PROOT_NO_SECCOMP")
-        }
-    }
-
-    @VisibleForTesting
-    fun applyEnvironmentList(
-        env: MutableList<String>,
-        seccompCompatEnabled: Boolean
-    ) {
-        var explicitNoSeccomp: String? = null
-        val iterator = env.iterator()
-        while (iterator.hasNext()) {
-            val entry = iterator.next()
-            val sep = entry.indexOf('=')
-            val key = if (sep >= 0) entry.substring(0, sep) else entry
-            if (key == "PROOT_NO_SECCOMP") {
-                val rawVal = if (sep >= 0) entry.substring(sep + 1).trim() else ""
-                if (rawVal.isNotEmpty()) {
-                    explicitNoSeccomp = rawVal
-                }
-                iterator.remove()
-            } else if (key == "SECCOMP") {
-                iterator.remove()
-            }
-        }
-        if (seccompCompatEnabled) {
-            env.add("SECCOMP=1")
-            env.add("PROOT_NO_SECCOMP=1")
-        } else if (explicitNoSeccomp != null) {
-            env.add("PROOT_NO_SECCOMP=$explicitNoSeccomp")
         }
     }
 
@@ -150,7 +120,7 @@ object ProotSeccompCompatibility {
         }
 
         val probeTmpDir = runCatching {
-            App.getTempDir().resolve("proot-seccomp-probe").apply { mkdirs() }
+            terminalTempDir(context).resolve("proot-seccomp-probe").apply { mkdirs() }
         }.getOrElse {
             File(context.cacheDir, "proot-seccomp-probe").apply { mkdirs() }
         }
