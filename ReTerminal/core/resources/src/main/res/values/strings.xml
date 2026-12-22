@@ -79,4 +79,11 @@
     <string name="terminal_shortcut_unset">Not set</string>
     <string name="terminal_shortcut_reserved">This key is reserved by the system</string>
     <string name="terminal_shortcut_conflict">Already used for %1$s</string>
+    <string name="section_terminal_general">General</string>
+    <string name="section_terminal_environment">Environment &amp; Permissions</string>
+    <string name="section_terminal_typography">Typography</string>
+    <string name="section_terminal_background">Background</string>
+    <string name="section_terminal_feedback">Feedback</string>
+    <string name="section_terminal_interface">Interface &amp; Input</string>
+    <string name="section_terminal_shortcuts">Keyboard Shortcuts</string>
 </resources>

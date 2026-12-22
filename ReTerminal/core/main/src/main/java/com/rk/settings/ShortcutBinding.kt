@@ -36,9 +36,9 @@ data class ShortcutBinding(
         return parts.joinToString("|")
     }
 
-    /** Human-readable display string */
+    /** Human-readable display string. Empty for a binding without a key; callers label that state. */
     fun toDisplayString(): String {
-        if (isEmpty) return "Not set"
+        if (isEmpty) return ""
         val parts = mutableListOf<String>()
         if (ctrl) parts.add("Ctrl")
         if (shift) parts.add("Shift")

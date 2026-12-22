@@ -22,7 +22,9 @@ object TerminalProcessEnvironment {
         val workspace = File(app.dataDir, "workspace").apply { mkdirs() }
         val env = linkedMapOf(
             "PATH" to "${System.getenv("PATH").orEmpty()}:/sbin:$bin",
-            "HOME" to "/root",
+            // A distribution maps /root onto its own home directory. The Android shell has no
+            // such directory and starts in shared storage instead.
+            "HOME" to if (distribution != null) "/root" else "/sdcard",
             "COLORTERM" to "truecolor",
             "TERM" to "xterm-256color",
             "LANG" to "C.UTF-8",

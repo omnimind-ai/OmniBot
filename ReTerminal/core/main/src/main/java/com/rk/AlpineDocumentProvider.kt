@@ -1,9 +1,7 @@
 package com.rk
 
-import android.content.ComponentName
 import android.app.Application
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -23,6 +21,7 @@ import java.util.Collections
 import java.util.LinkedList
 import java.util.Locale
 
+/** Exposes a Linux home directory to system pickers. Disabled in the manifest unless a host opts in. */
 class AlpineDocumentProvider : DocumentsProvider() {
     override fun queryRoots(projection: Array<String>?): Cursor {
         val result = MatrixCursor(
@@ -33,7 +32,7 @@ class AlpineDocumentProvider : DocumentsProvider() {
         val applicationName = host.packageManager.getApplicationLabel(host.applicationInfo)
 
         val row = result.newRow()
-        val baseDir = selectedTerminalHomeDir()
+        val baseDir = terminalRoot()
         row.add(DocumentsContract.Root.COLUMN_ROOT_ID, getDocIdForFile(baseDir))
         row.add(DocumentsContract.Root.COLUMN_DOCUMENT_ID, getDocIdForFile(baseDir))
         row.add(DocumentsContract.Root.COLUMN_SUMMARY, null)
@@ -117,11 +116,18 @@ class AlpineDocumentProvider : DocumentsProvider() {
         displayName: String
     ): String {
         val parent = getFileForDocId(parentDocumentId)
+        // A name is a single path segment. Separators and dot segments would write elsewhere.
+        if (displayName.isEmpty() || displayName == "." || displayName == ".." ||
+            '/' in displayName || '\\' in displayName
+        ) {
+            throw SecurityException(ESCAPES_ROOT)
+        }
         var newFile = File(parent, displayName)
         var noConflictId = 2
         while (newFile.exists()) {
             newFile = File(parent, displayName + " (" + noConflictId++ + ")")
         }
+        resolveContained(terminalRoot(), newFile.path)
         try {
             val succeeded = if (DocumentsContract.Document.MIME_TYPE_DIR == mimeType) {
                 newFile.mkdir()
@@ -161,12 +167,14 @@ class AlpineDocumentProvider : DocumentsProvider() {
             projection
                 ?: DEFAULT_DOCUMENT_PROJECTION
         )
+        val root = terminalRoot()
         val parent = getFileForDocId(rootId)
 
         // This example implementation searches file names for the query and doesn't rank search
         // results, so we can stop as soon as we find a sufficient number of matches.  Other
         // implementations might rank results and use other data about files, rather than the file
         // name, to produce a match.
+
         val pending = LinkedList<File>()
         pending.add(parent)
 
@@ -174,12 +182,11 @@ class AlpineDocumentProvider : DocumentsProvider() {
         while (!pending.isEmpty() && result.count < MAX_SEARCH_RESULTS) {
             val file = pending.removeFirst()
             // Avoid directories outside the $HOME directory linked with symlinks (to avoid e.g. search
-            // through the whole SD card).
-            var isInsideHome: Boolean
-            try {
-                isInsideHome = file.canonicalPath.startsWith(selectedTerminalHomeDir().canonicalPath)
+            // through the whole SD card). A path that cannot be resolved counts as outside.
+            val isInsideHome = try {
+                isInside(root, file.canonicalFile)
             } catch (e: IOException) {
-                isInsideHome = true
+                false
             }
             if (isInsideHome) {
                 if (file.isDirectory) {
@@ -196,7 +203,11 @@ class AlpineDocumentProvider : DocumentsProvider() {
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {
-        return documentId.startsWith(parentDocumentId)
+        // Both ids must resolve inside the home directory before one can contain the other.
+        val root = terminalRoot()
+        val parent = containedOrNull(root, parentDocumentId) ?: return false
+        val child = containedOrNull(root, documentId) ?: return false
+        return isInside(parent, child)
     }
 
     /**
@@ -241,32 +252,8 @@ class AlpineDocumentProvider : DocumentsProvider() {
     }
 
     companion object {
-        fun isDocumentProviderEnabled(context: Context): Boolean {
-            val componentName = ComponentName(context, AlpineDocumentProvider::class.java)
-            val state = context.packageManager.getComponentEnabledSetting(componentName)
-            return state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
-                    state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT
-        }
-
-        fun setDocumentProviderEnabled(context: Context, enabled: Boolean) {
-            if (isDocumentProviderEnabled(context) == enabled) {
-                return
-            }
-            val componentName = ComponentName(context, AlpineDocumentProvider::class.java)
-            val newState = if (enabled)
-                PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-            else
-                PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-
-            context.packageManager.setComponentEnabledSetting(
-                componentName,
-                newState,
-                PackageManager.DONT_KILL_APP
-            )
-        }
-
-
         private const val ALL_MIME_TYPES = "*/*"
+        private const val ESCAPES_ROOT = "Path escapes terminal root"
 
         // The default columns to return information about a root if no specific
         // columns are requested in a query.
@@ -292,6 +279,18 @@ class AlpineDocumentProvider : DocumentsProvider() {
             DocumentsContract.Document.COLUMN_SIZE
         )
 
+        /** The only directory this provider serves, with every alias resolved. */
+        private fun terminalRoot(): File = selectedTerminalHomeDir().canonicalFile
+
+        private fun containedOrNull(root: File, docId: String): File? =
+            try {
+                resolveContained(root, docId)
+            } catch (_: FileNotFoundException) {
+                null
+            } catch (_: SecurityException) {
+                null
+            }
+
         /**
          * Get the document id given a file. This document id must be consistent across time as other
          * applications may save the ID and use it to reference documents later.
@@ -307,10 +306,30 @@ class AlpineDocumentProvider : DocumentsProvider() {
          */
         @Throws(FileNotFoundException::class)
         private fun getFileForDocId(docId: String): File {
-            val f = File(docId)
+            val f = resolveContained(terminalRoot(), docId)
             if (!f.exists()) throw FileNotFoundException(f.absolutePath + " not found")
             return f
         }
+
+        /**
+         * Resolves [docId] to a real path and keeps it inside the canonical [root]. Symbolic links
+         * and `..` segments are followed first, so a link to private storage is rejected like an
+         * explicit traversal.
+         */
+        @Throws(FileNotFoundException::class)
+        internal fun resolveContained(root: File, docId: String): File {
+            val file = try {
+                File(docId).canonicalFile
+            } catch (_: IOException) {
+                throw FileNotFoundException("Unable to resolve $docId")
+            }
+            if (!isInside(root, file)) throw SecurityException(ESCAPES_ROOT)
+            return file
+        }
+
+        /** The root itself is inside; a sibling that merely shares its prefix is not. */
+        internal fun isInside(root: File, file: File): Boolean =
+            file == root || file.path.startsWith(root.path + File.separator)
 
         private fun getMimeType(file: File): String {
             if (file.isDirectory) {

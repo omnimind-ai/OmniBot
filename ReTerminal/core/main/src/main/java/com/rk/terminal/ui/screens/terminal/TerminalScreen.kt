@@ -3,6 +3,7 @@ package com.rk.terminal.ui.screens.terminal
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,15 +16,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavHostController
 import com.rk.components.compose.appbars.TopBar
 import com.rk.components.compose.glass.*
@@ -55,8 +62,9 @@ internal fun TerminalScreen(
     binder: SessionService.SessionBinder,
     state: SessionService.SessionState,
 ) {
-    val currentId = state.selectedId ?: return
-    val current = state.sessions[currentId] ?: return
+    val interactive = state.interactiveSessions
+    val currentId = state.selectedId?.takeIf { it in interactive } ?: interactive.keys.firstOrNull() ?: return
+    val current = interactive[currentId] ?: return
     val session = current.terminal
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -87,7 +95,7 @@ internal fun TerminalScreen(
     ModalNavigationDrawer(
         drawerState = drawer,
         gesturesEnabled = drawer.isOpen,
-        scrimColor = palette.overlayScrim,
+        scrimColor = if (glass) Color.Black.copy(alpha = 0.32f) else palette.overlayScrim,
         drawerContent = {
             val shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
             val surface = if (glass && drawerVisible) {
@@ -116,10 +124,12 @@ internal fun TerminalScreen(
                         })
                         OmniCircleButton(drawables.ic_lucide_plus, newLabel, add)
                     }
-                    val sessions = state.sessions
-                    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
-                        items(sessions.keys.toList(), key = { it }) { id ->
-                            val item = sessions[id] ?: return@items
+                    LazyColumn(
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        items(interactive.keys.toList(), key = { it }) { id ->
+                            val item = interactive[id] ?: return@items
                             SessionRow(
                                 name = sessionName(id, item.terminal),
                                 mode = modeName(item.workingMode),
@@ -142,7 +152,12 @@ internal fun TerminalScreen(
                 .imePadding().navigationBarsPadding()
         ) {
             if (toolbar) {
-                TopBar(title, subtitle = "${modeName(current.workingMode)} · ${sessionName(currentId, session)}") {
+                TopBar(
+                    label = title,
+                    modifier = Modifier.zIndex(1f),
+                    subtitle = "${modeName(current.workingMode)} · ${sessionName(currentId, session)}",
+                    blur = false,
+                ) {
                     OmniCircleButton(drawables.ic_lucide_menu, sessionLabel, openDrawer)
                     Spacer(Modifier.width(8.dp))
                     OmniCircleButton(drawables.ic_lucide_plus, newLabel, add)
@@ -170,10 +185,17 @@ internal fun TerminalScreen(
         }
     }
 
-    CompositionLocalProvider(LocalGlassBackdrop provides (shell ?: LocalGlassBackdrop.current)) {
+    val overlayBackdrop = shell ?: LocalGlassBackdrop.current
+    CompositionLocalProvider(
+        LocalGlassBackdrop provides overlayBackdrop,
+        LocalOverlayBackdrop provides overlayBackdrop,
+    ) {
         if (showNew) {
             OmniModalSheet(onDismissRequest = { showNew = false }, title = newLabel) {
-                PreferenceGroup(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 24.dp)) {
+                PreferenceGroup(
+                    modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 24.dp),
+                    dividerStartIndent = 18.dp,
+                ) {
                     listOf(
                         WorkingMode.ALPINE to strings.alpine_desc,
                         WorkingMode.UBUNTU to strings.ubuntu_desc,
@@ -191,7 +213,7 @@ internal fun TerminalScreen(
             }
         }
         closing?.let { target ->
-            val id = state.sessions.entries.firstOrNull { it.value.terminal === target }?.key
+            val id = interactive.entries.firstOrNull { it.value.terminal === target }?.key
             if (id == null) {
                 LaunchedEffect(target) { closing = null }
                 return@let
@@ -227,21 +249,20 @@ private fun SessionRow(
     onClose: () -> Unit,
 ) {
     val glass = LocalOmniGlass.current.enabled
+    val colors = MaterialTheme.colorScheme
     val interactions = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(16.dp)
-    val surface = if (selected) {
-        Modifier.omniGlass(shape, GlassStyle.Key, MaterialTheme.colorScheme.surfaceVariant)
-    } else Modifier.clip(shape)
+    val shape = RoundedCornerShape(12.dp)
+    val indication = if (glass) OmniRowIndication(colors.primary) else ripple()
     Row(
         modifier = Modifier.fillMaxWidth()
+            .clip(shape)
+            .background(if (selected) colors.primary.copy(alpha = 0.08f) else Color.Transparent)
             .selectable(
                 selected = selected,
                 interactionSource = interactions,
-                indication = if (glass) null else ripple(),
+                indication = indication,
                 onClick = onSelect,
             )
-            .omniGlassPress(interactions)
-            .then(surface)
             .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -249,23 +270,26 @@ private fun SessionRow(
             Text(
                 name, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge,
+                color = if (selected) colors.primary else colors.onSurface,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
             Text(
                 mode, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.onSurfaceVariant,
             )
         }
-        if (selected && glass) {
+        if (selected) {
             Icon(
-                androidx.compose.ui.res.painterResource(drawables.ic_lucide_check),
-                null, modifier = Modifier.size(18.dp),
+                imageVector = ImageVector.vectorResource(drawables.ic_lucide_check),
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.padding(end = 4.dp).size(18.dp),
             )
         }
         OmniCircleButton(
             drawables.ic_lucide_trash_2, stringResource(strings.terminal_end_session),
             onClick = onClose, diameter = 34.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = colors.onSurfaceVariant,
         )
     }
 }
@@ -294,6 +318,41 @@ private fun TerminalSurface(
     val appearance = activity.appearance
     val dark = LocalOmniPaletteExtras.current.isDark
     val face = appearance.font
+    // Reading attachGeneration forces AndroidView.update to run after any stop/start reconnect,
+    // even when Compose paused framing while stopped and the same binder returns immediately.
+    val generation = activity.attachGeneration
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var viewRef by remember { mutableStateOf<TerminalView?>(null) }
+
+    fun attachIfNeeded(view: TerminalView) {
+        if (activity.sessionBinder == null) return
+        view.setTypeface(face)
+        if (activity.terminalView !== view || view.mTermSession !== session) {
+            releaseTerminalView(activity, view)
+            activity.terminalView = view
+            session.updateTerminalSessionClient(view.mClient as TerminalBackEnd)
+            if (!view.attachSession(session)) view.setTerminalCursorBlinkerState(true, true)
+            view.post {
+                if (activity.terminalView === view && view.mTermSession === session && view.isAttachedToWindow) {
+                    view.requestFocus()
+                    activity.restoreTerminalKeyboard(view)
+                    view.onScreenUpdated()
+                }
+            }
+        }
+        appearance.setPalette(view, dark)
+    }
+
+    DisposableEffect(lifecycleOwner, activity, session) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                viewRef?.let(::attachIfNeeded)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     AndroidView(
         modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 4.dp),
         factory = { context ->
@@ -302,26 +361,18 @@ private fun TerminalSurface(
                 setTextSize(dpToPx(Settings.terminal_font_size.toFloat(), context))
                 keepScreenOn = true
                 isFocusableInTouchMode = true
+                viewRef = this
             }
         },
-        onRelease = { releaseTerminalView(activity, it) },
+        onRelease = {
+            if (viewRef === it) viewRef = null
+            releaseTerminalView(activity, it)
+        },
         update = { view ->
-            if (activity.sessionBinder == null) return@AndroidView
-            view.setTypeface(face)
-            if (activity.terminalView !== view || view.mTermSession !== session) {
-                releaseTerminalView(activity, view)
-                activity.terminalView = view
-                session.updateTerminalSessionClient(view.mClient as TerminalBackEnd)
-                if (!view.attachSession(session)) view.setTerminalCursorBlinkerState(true, true)
-                view.post {
-                    if (activity.terminalView === view && view.mTermSession === session && view.isAttachedToWindow) {
-                        view.requestFocus()
-                        activity.restoreTerminalKeyboard(view)
-                        view.onScreenUpdated()
-                    }
-                }
-            }
-            appearance.setPalette(view, dark)
+            @Suppress("UNUSED_EXPRESSION")
+            generation
+            viewRef = view
+            attachIfNeeded(view)
         },
     )
 }

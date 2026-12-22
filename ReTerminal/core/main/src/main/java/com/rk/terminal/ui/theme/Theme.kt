@@ -137,11 +137,14 @@ fun KarbonTheme(
     val extras =
         if (darkTheme) {
             OmniPaletteExtras(
-                textTertiary = Color(0xFF8E8E8E),
-                rowDivider = Color(0x8C383838),
                 isDark = true,
                 brandPrimary = Color(0xFF98AD90),
                 overlayScrim = Color(0xA6000000),
+                textTertiary = Color(0xFF8E8E8E),
+                rowDivider = Color(0x8C383838),
+                surfaceSecondary = Color(0xFF292929),
+                surfaceElevated = Color(0xFF333333),
+                borderStrong = Color(0xFF4A4A4A),
             )
         } else {
             OmniPaletteExtras()

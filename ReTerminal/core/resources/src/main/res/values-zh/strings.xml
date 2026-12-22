@@ -79,4 +79,11 @@
     <string name="terminal_shortcut_unset">未设置</string>
     <string name="terminal_shortcut_reserved">系统已保留此按键</string>
     <string name="terminal_shortcut_conflict">“%1$s”已使用这个快捷键</string>
+    <string name="section_terminal_general">常规</string>
+    <string name="section_terminal_environment">环境与权限</string>
+    <string name="section_terminal_typography">字体与排版</string>
+    <string name="section_terminal_background">背景</string>
+    <string name="section_terminal_feedback">交互反馈</string>
+    <string name="section_terminal_interface">界面与输入</string>
+    <string name="section_terminal_shortcuts">键盘快捷键</string>
 </resources>

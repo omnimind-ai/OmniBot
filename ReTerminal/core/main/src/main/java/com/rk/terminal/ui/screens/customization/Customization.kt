@@ -8,27 +8,16 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,21 +29,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rk.components.compose.glass.GlassStyle
 import com.rk.components.compose.glass.LocalOmniGlass
-import com.rk.components.compose.glass.omniGlass
 import com.rk.components.compose.icons.OmniCircleButton
 import com.rk.components.compose.preferences.base.LocalOmniPaletteExtras
 import com.rk.components.compose.preferences.base.PreferenceGroup
@@ -65,6 +47,7 @@ import com.rk.resources.drawables
 import com.rk.resources.strings
 import com.rk.settings.Settings
 import com.rk.settings.ShortcutAction
+import com.rk.terminal.ui.components.OmniSlider
 import com.rk.terminal.ui.components.SettingsChevron
 import com.rk.terminal.ui.components.SettingsLink
 import com.rk.terminal.ui.components.settingsAction
@@ -125,9 +108,28 @@ fun Customization(appearance: TerminalAppearance) {
         }
     }
 
-    PreferenceLayout(label = stringResource(strings.customizations)) {
+    PreferenceLayout(
+        label = stringResource(strings.customizations),
+        // Compose the sheet inside the page's backdrop capture so it frosts the scrolled list.
+        overlay = {
+            editing?.let { action ->
+                ShortcutCaptureDialog(
+                    action = action,
+                    onDismiss = { editing = null },
+                    onConfirm = { binding ->
+                        Settings.setShortcutBinding(action, binding)
+                        bindings = bindings + (action to binding)
+                        editing = null
+                    },
+                )
+            }
+        },
+    ) {
         item {
-            PreferenceGroup {
+            PreferenceGroup(
+                heading = stringResource(strings.section_terminal_typography),
+                dividerStartIndent = 18.dp,
+            ) {
                 SettingSlider(
                     label = stringResource(strings.text_size),
                     initialValue = Settings.terminal_font_size.toFloat(),
@@ -140,7 +142,10 @@ fun Customization(appearance: TerminalAppearance) {
             }
         }
         item {
-            PreferenceGroup {
+            PreferenceGroup(
+                heading = stringResource(strings.section_terminal_background),
+                dividerStartIndent = 18.dp,
+            ) {
                 FileRow(wallpaper, stringResource(strings.no_image_selected))
                 SettingSlider(
                     label = stringResource(strings.wallpaper_alpha),
@@ -154,13 +159,19 @@ fun Customization(appearance: TerminalAppearance) {
             }
         }
         item {
-            PreferenceGroup {
+            PreferenceGroup(
+                heading = stringResource(strings.section_terminal_feedback),
+                dividerStartIndent = 18.dp,
+            ) {
                 SettingToggle(strings.bell, strings.bell_desc, Settings.bell) { Settings.bell = it }
                 SettingToggle(strings.vibrate, strings.vibrate_desc, Settings.vibrate) { Settings.vibrate = it }
             }
         }
         item {
-            PreferenceGroup {
+            PreferenceGroup(
+                heading = stringResource(strings.section_terminal_interface),
+                dividerStartIndent = 18.dp,
+            ) {
                 SettingToggle(strings.statusbar, strings.statusbar_desc, Settings.statusBar) { Settings.statusBar = it }
                 SettingToggle(
                     strings.horizontal_statusbar, strings.horizontal_statusbar_desc, Settings.horizontal_statusBar,
@@ -182,7 +193,10 @@ fun Customization(appearance: TerminalAppearance) {
             }
         }
         item {
-            PreferenceGroup {
+            PreferenceGroup(
+                heading = stringResource(strings.section_terminal_shortcuts),
+                dividerStartIndent = 18.dp,
+            ) {
                 SettingToggle(strings.keyboard_shortcuts, strings.keyboard_shortcuts_desc, shortcuts) {
                     Settings.shortcuts_enabled = it
                     shortcuts = it
@@ -198,17 +212,6 @@ fun Customization(appearance: TerminalAppearance) {
                 }
             }
         }
-    }
-    editing?.let { action ->
-        ShortcutCaptureDialog(
-            action = action,
-            onDismiss = { editing = null },
-            onConfirm = { binding ->
-                Settings.setShortcutBinding(action, binding)
-                bindings = bindings + (action to binding)
-                editing = null
-            },
-        )
     }
 }
 
@@ -232,7 +235,6 @@ private fun SettingToggle(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SettingSlider(
     label: String,
@@ -243,71 +245,32 @@ private fun SettingSlider(
     onCommit: (Float) -> Unit,
 ) {
     var value by remember(initialValue) { mutableFloatStateOf(initialValue.coerceIn(range)) }
-    val glass = LocalOmniGlass.current.enabled
-    val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
-    val dragging by source.collectIsDraggedAsState()
-    val activation by animateFloatAsState(
-        targetValue = if (glass && (pressed || dragging)) 1f else 0f,
-        animationSpec = tween(100),
-        label = "Slider press",
-    )
     val display = format(value)
-    Column(Modifier.fillMaxWidth().padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 18.dp, top = 16.dp, end = 18.dp, bottom = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), fontSize = 15.sp)
-            val readout = if (glass) {
-                Modifier.graphicsLayer {
-                    scaleX = 1f + 0.08f * activation
-                    scaleY = scaleX
-                }.omniGlass(CircleShape, GlassStyle.Control)
-                    .widthIn(min = 64.dp).padding(horizontal = 12.dp, vertical = 6.dp)
-            } else Modifier
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f),
+                fontSize = 15.sp,
+                lineHeight = 20.7.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             Text(
                 text = display,
-                modifier = readout,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
             )
         }
-        Slider(
-            modifier = Modifier.semantics {
-                contentDescription = label
-                stateDescription = display
-            },
+        Spacer(Modifier.height(6.dp))
+        OmniSlider(
             value = value,
             valueRange = range,
             steps = steps,
-            interactionSource = source,
+            label = if (steps > 0) display else null,
+            semanticLabel = label,
+            semanticValue = display,
             onValueChange = { value = it },
             onValueChangeFinished = { onCommit(value) },
-            thumb = {
-                if (glass) {
-                    // Keep the travel fixed as the bar narrows during a press.
-                    Box(Modifier.size(4.dp, 44.dp), contentAlignment = Alignment.Center) {
-                        Box(
-                            Modifier.size((4f - 2f * activation).dp, 44.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
-                        )
-                    }
-                } else {
-                    SliderDefaults.Thumb(interactionSource = source)
-                }
-            },
-            track = { state ->
-                if (glass) {
-                    SliderDefaults.Track(
-                        sliderState = state,
-                        modifier = Modifier.height(16.dp),
-                        thumbTrackGapSize = 6.dp,
-                        trackInsideCornerSize = 2.dp,
-                        drawStopIndicator = null,
-                    )
-                } else {
-                    SliderDefaults.Track(sliderState = state)
-                }
-            },
         )
     }
 }
@@ -396,6 +359,7 @@ private fun FileRow(file: FileSetting, empty: String, hint: String? = null) {
             Text(file.selectedName ?: empty, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (hint != null) Text(hint)
         },
+        trailingGap = if (file.selectedName == null) 10.dp else 12.dp,
         endWidget = {
             if (file.selectedName == null) {
                 SettingsChevron()

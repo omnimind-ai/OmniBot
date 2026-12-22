@@ -12,7 +12,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.rk.libcommons.dpToPx
-import com.rk.terminal.runtime.isOmnibotSetupSessionId
 import com.rk.settings.InputMode
 import com.rk.settings.Settings
 import com.rk.terminal.service.HeadlessTerminalSessionClient
@@ -50,10 +49,9 @@ internal class TerminalBackEnd(
         if (terminal.mTermSession === changedSession) terminal.onScreenUpdated()
     }
 
-    override fun onSessionFinished(finishedSession: TerminalSession) {
-        val id = activity.sessionBinder?.sessionState?.value?.selectedId
-        if (isOmnibotSetupSessionId(id)) closeFinishedSession(finishedSession)
-    }
+    // A finished shell stays readable until Enter is pressed or the screen releases it. Closing a
+    // setup session here would remove its final summary in the same frame the process exits.
+    override fun onSessionFinished(finishedSession: TerminalSession) = Unit
 
     private fun closeFinishedSession(session: TerminalSession) {
         val binder = activity.sessionBinder ?: return

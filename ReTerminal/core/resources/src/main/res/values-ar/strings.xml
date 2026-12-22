@@ -79,4 +79,11 @@
     <string name="terminal_shortcut_unset">غير مضبوط</string>
     <string name="terminal_shortcut_reserved">هذا المفتاح محجوز للنظام</string>
     <string name="terminal_shortcut_conflict">مستخدم بالفعل في %1$s</string>
+    <string name="section_terminal_general">عام</string>
+    <string name="section_terminal_environment">البيئة والأذونات</string>
+    <string name="section_terminal_typography">الخطوط والنص</string>
+    <string name="section_terminal_background">الخلفية</string>
+    <string name="section_terminal_feedback">التنبيهات والاهتزاز</string>
+    <string name="section_terminal_interface">الواجهة والإدخال</string>
+    <string name="section_terminal_shortcuts">اختصارات لوحة المفاتيح</string>
 </resources>

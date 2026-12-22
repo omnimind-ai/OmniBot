@@ -5,7 +5,6 @@ import com.rk.libcommons.ShellArgv
 import com.rk.libcommons.ShellAssetWriter
 import com.rk.libcommons.localDir
 import com.rk.libcommons.terminalHomeDir
-import com.rk.terminal.BuildConfig
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
@@ -28,10 +27,7 @@ internal object TerminalSessionFactory {
         val distribution = TerminalDistribution.supported.firstOrNull { it.workingMode == workingMode }
         val workingDir = if (launchCommand == null && distribution != null) terminalHomeDir(workingMode).path else "/"
         val defaults = buildMap {
-            put("HOME", "/sdcard")
             context.getExternalFilesDir(null)?.let { put("PUBLIC_HOME", it.absolutePath) }
-            put("DEBUG", BuildConfig.DEBUG.toString())
-            put("RISH_APPLICATION_ID", context.packageName)
             for (name in androidEnvironment) System.getenv(name)?.let { put(name, it) }
         }
         val env = TerminalProcessEnvironment.build(context, sessionId, distribution, defaults, extraEnv)

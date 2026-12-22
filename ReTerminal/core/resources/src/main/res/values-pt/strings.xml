@@ -79,4 +79,11 @@
     <string name="terminal_shortcut_unset">Não definido</string>
     <string name="terminal_shortcut_reserved">Esta tecla é reservada pelo sistema</string>
     <string name="terminal_shortcut_conflict">Já usado para %1$s</string>
+    <string name="section_terminal_general">Geral</string>
+    <string name="section_terminal_environment">Ambiente e permissões</string>
+    <string name="section_terminal_typography">Tipografia</string>
+    <string name="section_terminal_background">Plano de fundo</string>
+    <string name="section_terminal_feedback">Feedback</string>
+    <string name="section_terminal_interface">Interface e entrada</string>
+    <string name="section_terminal_shortcuts">Atalhos de teclado</string>
 </resources>

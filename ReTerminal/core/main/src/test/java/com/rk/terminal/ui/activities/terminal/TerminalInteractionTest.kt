@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.res.Configuration
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
@@ -13,6 +14,7 @@ import com.rk.settings.WorkingMode
 import com.rk.terminal.TerminalGlass
 import com.rk.terminal.TerminalHost
 import com.rk.terminal.service.HeadlessTerminalSessionClient
+import com.rk.terminal.service.SessionKind
 import com.rk.terminal.service.SessionService
 import com.termux.terminal.TerminalEmulator
 import com.termux.terminal.TerminalSession
@@ -305,6 +307,88 @@ class TerminalInteractionTest {
             Assert.assertFalse(activity.isFinishing)
             Assert.assertNull(activity.pendingOpen)
             verify(binder).createSession("main2", activity, WorkingMode.ANDROID, null)
+        }
+    }
+
+    @Test
+    fun stopAndRestartWithoutIntermediateFramesStillReattachesSession() {
+        val activity = open()
+        val session = requireNotNull(binder.getSession("main-android"))
+        compose.mainClock.autoAdvance = false
+        try {
+            val host = requireNotNull(controller)
+            host.pause().stop()
+            Assert.assertNull(activity.terminalView)
+            host.restart().start().resume().visible()
+            compose.mainClock.advanceTimeByFrame()
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        compose.runOnIdle { Assert.assertSame(session, activity.terminalView?.currentSession) }
+        compose.onNodeWithText("/").performClick()
+        verify(session).write("/")
+    }
+
+    @Test
+    fun settingsRowsDoNotScaleElasticallyOnPressAndShowSectionHeadings() {
+        open()
+        compose.onNodeWithContentDescription("Session").performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
+        compose.onNodeWithText("General").assertIsDisplayed()
+        compose.onNodeWithText("Environment & Permissions").assertIsDisplayed()
+
+        val row = compose.onNodeWithText("Appearance and controls")
+        val restingBounds = row.fetchSemanticsNode().boundsInRoot
+        row.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(240)
+        val pressedBounds = row.fetchSemanticsNode().boundsInRoot
+        Assert.assertEquals(restingBounds.width, pressedBounds.width, 0.5f)
+        Assert.assertEquals(restingBounds.left, pressedBounds.left, 0.5f)
+        Assert.assertEquals(restingBounds.top, pressedBounds.top, 0.5f)
+        row.performTouchInput { cancel() }
+        compose.waitForIdle()
+
+        row.performClick()
+        compose.onNodeWithText("Typography").assertIsDisplayed()
+        compose.onNodeWithText("Background").assertIsDisplayed()
+        compose.onNodeWithText("Feedback").assertIsDisplayed()
+    }
+
+    @Test
+    fun drawerExcludesHeadlessAgentSessions() {
+        val agent = mock(TerminalSession::class.java)
+        val emulator = TerminalEmulator(agent, 40, 24, 10, 20, 100, HeadlessTerminalSessionClient)
+        `when`(agent.emulator).thenReturn(emulator)
+        `when`(agent.isRunning).thenReturn(true)
+        val stateFlow = binder.sessionState as MutableStateFlow<SessionService.SessionState>
+        stateFlow.value = stateFlow.value.copy(
+            sessions = stateFlow.value.sessions +
+                ("agent_worker" to SessionService.Session(agent, WorkingMode.ALPINE, kind = SessionKind.HEADLESS)),
+        )
+
+        open()
+        compose.onNodeWithContentDescription("Session").performClick()
+        compose.onNodeWithText("Main session").assertIsDisplayed()
+        compose.onNodeWithText("Session 1").assertIsDisplayed()
+        compose.onNodeWithText("agent_worker").assertDoesNotExist()
+    }
+
+    @Test
+    fun omniSliderAdjustsFontSizeAndCommits() {
+        val previousSize = Settings.terminal_font_size
+        try {
+            Settings.terminal_font_size = 12
+            open()
+            compose.onNodeWithContentDescription("Session").performClick()
+            compose.onNodeWithContentDescription("Settings").performClick()
+            compose.onNodeWithText("Appearance and controls").performClick()
+            compose.onNodeWithContentDescription("Text size")
+                .performSemanticsAction(SemanticsActions.SetProgress) { it(16f) }
+            compose.waitForIdle()
+            Assert.assertEquals(16, Settings.terminal_font_size)
+        } finally {
+            Settings.terminal_font_size = previousSize
         }
     }
 }

@@ -22,7 +22,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
@@ -33,6 +33,7 @@ import com.rk.terminal.TerminalGlass
 import com.rk.terminal.TerminalHost
 import com.rk.terminal.runtime.OMNIBOT_SETUP_SESSION_ID
 import com.rk.terminal.runtime.TerminalCommand
+import com.rk.terminal.service.SessionKind
 import com.rk.terminal.service.SessionService
 import com.rk.terminal.ui.navHosts.MainActivityNavHost
 import com.rk.terminal.ui.routes.MainActivityRoutes
@@ -41,7 +42,6 @@ import com.rk.terminal.ui.screens.terminal.TerminalModifiers
 import com.rk.terminal.ui.screens.terminal.releaseTerminalView
 import com.rk.terminal.ui.theme.KarbonTheme
 import com.termux.view.TerminalView
-import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -50,6 +50,9 @@ class MainActivity : ComponentActivity() {
         private const val SETUP = "terminal_setup"
         private const val SETUP_HANDLE = "terminal_setup_handle"
         private const val OPENED = "terminal_opened"
+        private const val PENDING_MODE = "terminal_pending_mode"
+        private const val PENDING_SETUP = "terminal_pending_setup"
+        private const val PENDING_NEW_SESSION = "terminal_pending_new_session"
 
         fun launchIntent(context: Context, workingMode: Int, setup: Boolean): Intent =
             Intent(context, MainActivity::class.java)
@@ -57,14 +60,29 @@ class MainActivity : ComponentActivity() {
                 .putExtra(SETUP, setup)
     }
 
-    internal var sessionBinder by mutableStateOf<SessionService.SessionBinder?>(null)
+    private val viewModel by lazy { ViewModelProvider(this)[TerminalActivityViewModel::class.java] }
+    internal val appearance: TerminalAppearance get() = viewModel.appearance
+    internal val installController: TerminalActivityViewModel.TerminalInstallController
+        get() = viewModel.installController
+
+    /** Advances on every binder connection, including a reconnect that composes no frame. */
+    internal var attachGeneration by mutableIntStateOf(0)
         private set
+
+    // Snapshot states skip equal values. Republishing the same binder after onStop() is invisible
+    // to a reader that saw it before, so every connection publishes a fresh holder instead.
+    private class Attachment(val binder: SessionService.SessionBinder)
+    private var attachment by mutableStateOf<Attachment?>(null)
+    internal var sessionBinder: SessionService.SessionBinder?
+        get() = attachment?.binder
+        private set(binder) {
+            attachment = binder?.let(::Attachment)
+        }
     private var binding = false
     private var opened = false
     private var setupHandle: String? = null
     // A stop/start can return the same binder before Compose has disposed the old view.
     internal var terminalView by mutableStateOf<TerminalView?>(null)
-    internal val appearance by lazy { TerminalAppearance() }
     internal val modifiers = TerminalModifiers()
     internal var pendingOpen by mutableStateOf<TerminalCommand?>(null)
         private set
@@ -75,7 +93,9 @@ class MainActivity : ComponentActivity() {
         override fun onServiceConnected(name: ComponentName, service: IBinder) {
             if (!binding || isFinishing) return
             val binder = service as SessionService.SessionBinder
-            if (pendingOpen == null && binder.sessionState.value.sessions.isEmpty()) {
+            // Only interactive shells belong to this screen. A background agent's headless PTY
+            // must not be shown in place of a shell the user can type into.
+            if (pendingOpen == null && binder.sessionState.value.interactiveSessions.isEmpty()) {
                 if (opened) {
                     finish()
                     return
@@ -83,6 +103,7 @@ class MainActivity : ComponentActivity() {
                 pendingOpen = TerminalCommand(Settings.working_Mode)
             }
             if (pendingOpen == null) opened = true
+            attachGeneration++
             sessionBinder = binder
         }
 
@@ -103,8 +124,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         wasKeyboardOpen = savedInstanceState?.getBoolean(KEYBOARD_OPEN) == true
         setupHandle = savedInstanceState?.getString(SETUP_HANDLE)
-        // A restored screen reconnects to the running PTY. Never replay package installation.
-        if (savedInstanceState?.getBoolean(OPENED) != true && intent.hasExtra(MODE)) {
+        viewModel.ensureAppearanceLoaded(applicationContext)
+        val restored = savedInstanceState?.let(::restorePendingOpen)
+        if (restored != null) {
+            // A request that had not opened its shell yet survives the recreation.
+            pendingOpen = restored
+        } else if (savedInstanceState?.getBoolean(OPENED) != true && intent.hasExtra(MODE)) {
+            // A restored screen reconnects to the running PTY. Never replay package installation.
             pendingOpen = TerminalCommand(
                 intent.getIntExtra(MODE, Settings.working_Mode),
                 setup = intent.getBooleanExtra(SETUP, false),
@@ -121,7 +147,6 @@ class MainActivity : ComponentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         refreshAppearancePreferences()
-        lifecycleScope.launch { appearance.load(this@MainActivity) }
 
         setContent {
             KarbonTheme(darkTheme = darkOverride ?: isSystemInDarkTheme()) {
@@ -142,8 +167,49 @@ class MainActivity : ComponentActivity() {
                             keyboard?.hide()
                         }
                     }
+                    // Closing the last interactive shell ends this screen, even when a background
+                    // agent still owns a headless session.
+                    val binder = sessionBinder
+                    val sessionState = binder?.sessionState?.collectAsState()?.value
+                    if (binder != null && sessionState != null && pendingOpen == null &&
+                        sessionState.interactiveSessions.isEmpty()
+                    ) {
+                        LaunchedEffect(binder) {
+                            if (binder.sessionState.value.interactiveSessions.isEmpty() && pendingOpen == null) finish()
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    private fun restorePendingOpen(state: Bundle): TerminalCommand? {
+        if (!state.containsKey(PENDING_MODE)) return null
+        return TerminalCommand(
+            state.getInt(PENDING_MODE),
+            setup = state.getBoolean(PENDING_SETUP),
+            newSession = state.getBoolean(PENDING_NEW_SESSION),
+        )
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        refreshAppearancePreferences()
+        // The notification opens the terminal without requesting a shell.
+        if (!intent.hasExtra(MODE)) return
+        val command = TerminalCommand(
+            intent.getIntExtra(MODE, Settings.working_Mode),
+            setup = intent.getBooleanExtra(SETUP, false),
+        )
+        val binder = sessionBinder
+        val running = binder?.sessionState?.value?.sessions?.get(command.id)
+        when {
+            // Every request rewrites the package script, so it always replaces what is pending.
+            command.setup -> pendingOpen = command
+            // The shell for this distribution is open: show it instead of preparing another.
+            pendingOpen == null && running?.kind == SessionKind.INTERACTIVE -> binder.selectSession(command.id)
+            pendingOpen == null -> pendingOpen = command
         }
     }
 
@@ -158,6 +224,7 @@ class MainActivity : ComponentActivity() {
         if (request.setup) setupHandle = session.mHandle
         opened = true
         pendingOpen = null
+        installController.clearIfMatches(request)
     }
 
     internal fun cancelRequest() {
@@ -194,6 +261,12 @@ class MainActivity : ComponentActivity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        // A configuration change hands the installation to the next screen. Leaving does not.
+        if (isFinishing && !isChangingConfigurations) installController.cancel()
+        super.onDestroy()
+    }
+
     internal var wasKeyboardOpen = false
 
     private var keyboardVisible = false
@@ -211,6 +284,11 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(KEYBOARD_OPEN, wasKeyboardOpen || (keyboardVisible && hasFocusedTerminal()))
         outState.putBoolean(OPENED, opened)
         outState.putString(SETUP_HANDLE, setupHandle)
+        pendingOpen?.let { request ->
+            outState.putInt(PENDING_MODE, request.workingMode)
+            outState.putBoolean(PENDING_SETUP, request.setup)
+            outState.putBoolean(PENDING_NEW_SESSION, request.newSession)
+        }
         super.onSaveInstanceState(outState)
     }
 

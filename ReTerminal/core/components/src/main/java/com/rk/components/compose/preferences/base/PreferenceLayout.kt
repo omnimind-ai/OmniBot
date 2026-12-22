@@ -19,6 +19,7 @@ package com.rk.components.compose.preferences.base
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -48,11 +49,20 @@ import com.rk.components.compose.appbars.TopBar
 import com.rk.components.compose.glass.LocalOmniGlass
 import com.rk.components.compose.glass.OmniGlassBackdrop
 
-/** Only visible groups are composed. The page and the terminal share the same back action. */
+/**
+ * Only visible groups are composed. The page and the terminal share the same back action.
+ *
+ * [overlay] takes a sheet or a dialog raised from the page. Composed inside the page's capture,
+ * over the bar, it frosts the scrolled list behind it; composed outside, it would inherit only
+ * the shell's wallpaper.
+ */
 @Composable
 fun PreferenceLayout(
     label: String,
     modifier: Modifier = Modifier,
+    frostedBackdrop: Boolean = true,
+    blur: Boolean = true,
+    overlay: @Composable BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -61,13 +71,14 @@ fun PreferenceLayout(
         LazyColumn(
             modifier = listModifier.fillMaxSize(),
             state = listState,
+            // The main app's settings pages.
             contentPadding = PaddingValues(
-                start = 18.dp,
-                end = 18.dp,
-                top = insets.calculateTopPadding() + 12.dp,
+                start = 22.dp,
+                end = 22.dp,
+                top = insets.calculateTopPadding() + 10.dp,
                 bottom = insets.calculateBottomPadding() + 32.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(26.dp),
             content = content,
         )
     }
@@ -92,11 +103,17 @@ fun PreferenceLayout(
                         PaddingValues(top = top, bottom = safe.calculateBottomPadding()),
                     )
                 },
-                content = { TopBar(label, Modifier.onSizeChanged { barHeight = it.height }) },
+                content = {
+                    TopBar(label, Modifier.onSizeChanged { barHeight = it.height }, frostedBackdrop = frostedBackdrop, blur = blur)
+                    overlay()
+                },
             )
         } else {
             Scaffold(modifier = page, topBar = { TopBar(label) }) { insets ->
-                list(Modifier.padding(insets), PaddingValues(0.dp))
+                Box {
+                    list(Modifier.padding(insets), PaddingValues(0.dp))
+                    overlay()
+                }
             }
         }
     }

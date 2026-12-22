@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "org.robok.engine.core.components"
+    namespace = "com.rk.components"
     compileSdk = 37
 
     defaultConfig {

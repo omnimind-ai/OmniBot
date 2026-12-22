@@ -2,6 +2,13 @@ package com.rk.terminal.ui.screens.terminal
 
 import android.view.KeyEvent
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,20 +92,21 @@ fun ShortcutCaptureDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             val shape = RoundedCornerShape(16.dp)
+            val borderColor by animateColorAsState(
+                targetValue = when {
+                    error != null -> colors.error
+                    keyPressed -> colors.primary.copy(alpha = 0.65f)
+                    else -> Color.Transparent
+                },
+                animationSpec = tween(180),
+                label = "Shortcut capture border",
+            )
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                     .omniGlassPress(keyPressed, enabled = LocalOmniGlass.current.enabled)
-                    .omniGlass(shape, GlassStyle.Control, fallback = colors.surfaceVariant)
-                    .border(
-                        1.dp,
-                        when {
-                            error != null -> colors.error
-                            keyPressed -> colors.primary.copy(alpha = 0.65f)
-                            else -> Color.Transparent
-                        },
-                        shape,
-                    )
+                    .omniGlass(shape, GlassStyle.Regular, fallback = colors.surfaceVariant)
+                    .border(1.dp, borderColor, shape)
                     .focusRequester(focusRequester)
                     .onPreviewKeyEvent { event ->
                         val native = event.nativeKeyEvent
@@ -137,8 +145,16 @@ fun ShortcutCaptureDialog(
                         else MaterialTheme.colorScheme.onSurface,
                 )
             }
-            if (error != null) {
-                Text(text = error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            AnimatedVisibility(
+                visible = error != null,
+                enter = fadeIn(tween(150)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(120)) + shrinkVertically(tween(150)),
+            ) {
+                Text(
+                    text = error.orEmpty(),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OmniActionButton(

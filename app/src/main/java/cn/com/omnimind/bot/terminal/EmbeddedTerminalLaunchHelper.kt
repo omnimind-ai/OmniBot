@@ -16,9 +16,12 @@ object EmbeddedTerminalLaunchHelper {
         setupPackageIds: List<String> = emptyList()
     ) {
         val setup = openSetup && prepareSetup(context, setupPackageIds)
-        val mode = if (setup) Settings.terminal_distribution else Settings.working_Mode
+        // The host entry point is the Linux environment. The terminal's own default shell may
+        // have been switched to Android, which has no package script to offer.
+        val mode = Settings.terminal_distribution
         context.startActivity(
-            MainActivity.launchIntent(context, mode, setup).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            MainActivity.launchIntent(context, mode, setup)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         )
     }
 

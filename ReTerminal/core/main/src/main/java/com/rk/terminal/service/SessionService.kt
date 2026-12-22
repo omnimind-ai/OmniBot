@@ -30,6 +30,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.lang.ref.WeakReference
 
+/** A shell owned by the visible screen, or a PTY that a background agent reads and writes. */
+enum class SessionKind { INTERACTIVE, HEADLESS }
+
 class SessionService : Service() {
     companion object {
         private const val TAG = "SessionService"
@@ -60,14 +63,19 @@ class SessionService : Service() {
     data class Session(
         val terminal: TerminalSession,
         val workingMode: Int,
-        val closeOnDetachedExit: Boolean = false
+        val closeOnDetachedExit: Boolean = false,
+        val kind: SessionKind = SessionKind.INTERACTIVE,
     )
 
     // Publish selection and insertion order together. Headless sessions need no UI runtime.
     data class SessionState(
         val sessions: Map<String, Session> = emptyMap(),
         val selectedId: String? = null,
-    )
+    ) {
+        /** The sessions the terminal screen may show. It never selects a background agent PTY. */
+        val interactiveSessions: Map<String, Session>
+            get() = sessions.filterValues { it.kind == SessionKind.INTERACTIVE }
+    }
 
     private val state = MutableStateFlow(SessionState())
     private val sessions get() = state.value.sessions
@@ -80,7 +88,8 @@ class SessionService : Service() {
         val sessionState = state.asStateFlow()
 
         fun selectSession(id: String) {
-            if (id in sessions) state.value = state.value.copy(selectedId = id)
+            if (sessions[id]?.kind != SessionKind.INTERACTIVE) return
+            state.value = state.value.copy(selectedId = id)
         }
 
         fun createSession(
@@ -91,19 +100,28 @@ class SessionService : Service() {
         ): TerminalSession {
             val setup = launchCommand?.setup == true
             val existing = sessions[id]
-            if (existing != null && !setup) {
+            if (existing != null && !setup && existing.kind == SessionKind.INTERACTIVE) {
                 selectSession(id)
                 return existing.terminal
             }
+            // An agent PTY that reused a shell id is neither shown nor replaced by the new shell.
+            val registered = if (setup) id else freeInteractiveId(id)
             val session = TerminalSessionFactory.createSession(
                 context,
                 HeadlessTerminalSessionClient,
-                id,
+                registered,
                 workingMode = workingMode,
                 launchCommand = launchCommand
             )
-            register(id, Session(session, workingMode, closeOnDetachedExit = setup), select = true)
+            register(registered, Session(session, workingMode, closeOnDetachedExit = setup), select = true)
             return session
+        }
+
+        private fun freeInteractiveId(id: String): String {
+            if (sessions[id]?.kind != SessionKind.HEADLESS) return id
+            var suffix = 2
+            while ("$id-$suffix" in sessions) suffix++
+            return "$id-$suffix"
         }
 
         fun createHeadlessSession(
@@ -139,7 +157,11 @@ class SessionService : Service() {
                 ?: getString(R.string.terminal_background_session)
             // The PTY is created synchronously on the first size update.
             session.updateSize(DEFAULT_COLUMNS, DEFAULT_ROWS, DEFAULT_CELL_WIDTH, DEFAULT_CELL_HEIGHT)
-            register(id, Session(session, workingMode, closeOnDetachedExit), select = false)
+            register(
+                id,
+                Session(session, workingMode, closeOnDetachedExit, kind = SessionKind.HEADLESS),
+                select = false,
+            )
             return HeadlessSessionAccess(
                 id, session, true, HeadlessTerminalSessionClient.observe(session)
             )
@@ -156,10 +178,13 @@ class SessionService : Service() {
 
         fun terminateSession(id: String) {
             val removed = sessions[id] ?: return
-            val previousIndex = sessions.keys.indexOf(id)
+            val previousIndex = sessions.filterValues { it.kind == SessionKind.INTERACTIVE }.keys
+                .indexOf(id).coerceAtLeast(0)
             val remaining = sessions - id
+            // The neighbour that takes over is always an interactive shell, never a headless PTY.
+            val otherShells = remaining.filterValues { it.kind == SessionKind.INTERACTIVE }.keys
             val selected = if (state.value.selectedId != id) state.value.selectedId
-                else remaining.keys.elementAtOrNull(previousIndex) ?: remaining.keys.lastOrNull()
+                else otherShells.elementAtOrNull(previousIndex) ?: otherShells.lastOrNull()
             state.value = SessionState(remaining, selected)
             release(removed.terminal)
             if (remaining.isEmpty()) stopEmptyService() else updateNotification()
@@ -174,7 +199,10 @@ class SessionService : Service() {
     private fun register(id: String, session: Session, select: Boolean) {
         val first = sessions.isEmpty()
         val previous = sessions[id]
-        val selected = if (first || select) id else state.value.selectedId
+        // A headless agent PTY is registered without becoming the session the screen displays.
+        val selected = if (session.kind == SessionKind.INTERACTIVE &&
+            (select || state.value.selectedId !in state.value.interactiveSessions)
+        ) id else state.value.selectedId
         state.value = SessionState(sessions + (id to session), selected)
         if (previous != null) {
             // Replace a dead or incompatible shell without transiently stopping

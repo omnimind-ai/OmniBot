@@ -2,6 +2,7 @@
 package com.rk.components.compose.preferences.switch
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -29,9 +30,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -40,9 +44,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.sqrt
 import com.rk.components.compose.glass.GlassStyle
 import com.rk.components.compose.glass.LocalOmniGlass
 import com.rk.components.compose.glass.OmniGlassBackdrop
+import com.rk.components.compose.glass.drawGlassShadow
 import com.rk.components.compose.glass.omniGlass
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,6 +73,8 @@ internal fun OmniSwitch(
     val currentEnabled by rememberUpdatedState(enabled)
     val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
     var dragging by remember { mutableStateOf(false) }
+    // A drag hands its flip over mid-travel: the rest of the way settles without overshooting.
+    var dragSettle by remember { mutableStateOf(false) }
     var dragPosition by remember { mutableFloatStateOf(position.value) }
     var tapLift by remember { mutableStateOf(false) }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -79,7 +87,12 @@ internal fun OmniSwitch(
     // Compose's animation clock observes the system duration scale, including zero.
     LaunchedEffect(checked, dragging, enabled) {
         if (!dragging || !enabled) {
-            position.animateTo(if (checked) 1f else 0f, tween(300, easing = toggleEasing))
+            val linear = dragSettle
+            dragSettle = false
+            position.animateTo(
+                if (checked) 1f else 0f,
+                if (linear) tween(200, easing = LinearEasing) else tween(300, easing = toggleEasing),
+            )
         }
     }
     LaunchedEffect(checked, enabled) {
@@ -114,6 +127,7 @@ internal fun OmniSwitch(
                     onDragStart = {
                         dragPosition = position.value.coerceIn(0f, 1f)
                         dragging = true
+                        dragSettle = true
                         scope.launch { position.stop() }
                     },
                     onDragEnd = {
@@ -172,7 +186,9 @@ private fun SwitchFace(along: Float, lift: Float, enabled: Boolean, focused: Boo
     } else {
         lerp(colors.onSurface.copy(alpha = 0.38f), colors.surface, on)
     }
-    val lens = LocalOmniGlass.current.enabled && enabled && lift > 0f
+    // The lens's backdrop stays mounted while the thumb rests, so lifting it bends what is
+    // under it on the first frame instead of capturing a layer mid-flight.
+    val lens = LocalOmniGlass.current.enabled && enabled
     val drawTrack: @Composable () -> Unit = {
         Canvas(Modifier.fillMaxSize()) {
             val trackSize = Size(52.dp.toPx(), 32.dp.toPx())
@@ -182,15 +198,14 @@ private fun SwitchFace(along: Float, lift: Float, enabled: Boolean, focused: Boo
             val thumbX = center.x + (if (rtl) -offset else offset).toPx()
             val thumbOrigin = Offset(thumbX - thumbSize.width / 2, center.y - thumbSize.height / 2)
             if (lift > 0f) {
-                for (band in 3 downTo 1) {
-                    val spread = band.dp.toPx()
-                    drawRoundRect(
-                        Color.Black.copy(alpha = 0.035f * lift),
-                        thumbOrigin + Offset(-spread, 2.dp.toPx() - spread),
-                        Size(thumbSize.width + spread * 2, thumbSize.height + spread * 2),
-                        CornerRadius(thumbSize.height / 2 + spread),
-                    )
-                }
+                drawGlassShadow(
+                    Outline.Rounded(
+                        RoundRect(Rect(thumbOrigin, thumbSize), CornerRadius(thumbSize.height / 2)),
+                    ),
+                    alpha = 0.2f * lift,
+                    blurRadius = 6.dp,
+                    offsetY = 2.dp,
+                )
             }
             if (!lens) {
                 drawRoundRect(
@@ -219,9 +234,12 @@ private fun SwitchFace(along: Float, lift: Float, enabled: Boolean, focused: Boo
             background = drawTrack,
             content = {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    val material = Modifier.omniGlass(CircleShape, GlassStyle.Lens, fallback = Color.White)
+                    // The thumb turns into a lens as it lifts: refraction, rim and light follow it.
+                    val material = Modifier.omniGlass(
+                        CircleShape, GlassStyle.Lens, fallback = Color.White, opticalScale = lift,
+                    )
                     Box(
-                        // Keep the filtered layer stable while the thumb stretches under a finger.
+                        // Keep the pane's layer stable while the thumb stretches under a finger.
                         Modifier.offset(x = offset).size(40.dp)
                             .graphicsLayer {
                                 scaleX = width / 40.dp

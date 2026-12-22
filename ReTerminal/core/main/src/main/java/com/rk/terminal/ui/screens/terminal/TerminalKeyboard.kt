@@ -2,6 +2,8 @@ package com.rk.terminal.ui.screens.terminal
 
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -109,7 +111,7 @@ internal fun TerminalKeyboard(activity: MainActivity, sessionId: String) {
     }
     val tray = if (LocalOmniGlass.current.enabled) {
         Modifier.padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
-            .omniGlass(RoundedCornerShape(22.dp))
+            .omniGlass(RoundedCornerShape(22.dp), GlassStyle.Pill)
             .padding(4.dp)
     } else Modifier.padding(horizontal = 4.dp)
     HorizontalPager(
@@ -250,15 +252,15 @@ private fun CommandEditor(activity: MainActivity, sessionId: String) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val extras = LocalOmniPaletteExtras.current
+    val borderColor by animateColorAsState(
+        targetValue = if (focused) colors.primary.copy(alpha = 0.65f) else extras.rowDivider,
+        animationSpec = tween(180),
+        label = "Command editor border",
+    )
     Row(
         modifier = Modifier.padding(horizontal = 8.dp).fillMaxWidth()
-            .omniGlassPress(interactions, enabled = LocalOmniGlass.current.enabled)
-            .omniGlass(CircleShape, GlassStyle.Key, fallback = colors.surface)
-            .border(
-                1.dp,
-                if (focused) colors.primary.copy(alpha = 0.65f) else extras.rowDivider,
-                CircleShape,
-            )
+            .omniGlass(CircleShape, GlassStyle.Regular, fallback = colors.surface)
+            .border(if (focused) 1.dp else 0.75.dp, borderColor, CircleShape)
             .padding(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

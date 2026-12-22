@@ -5,9 +5,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application>
+        <!-- A second launch while the terminal is in front delivers onNewIntent, not another screen. -->
         <activity
             android:name="com.rk.terminal.ui.activities.terminal.MainActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.OmniTerminal"
             android:windowSoftInputMode="adjustResize" />
 
@@ -20,9 +22,11 @@
                 android:value="interactive_terminal_sessions_and_alpine_environment_setup" />
         </service>
 
+        <!-- Serves the Linux $HOME, including ~/.ssh. Only a host that opts in enables it. -->
         <provider
             android:name="com.rk.AlpineDocumentProvider"
             android:authorities="${applicationId}.documents"
+            android:enabled="false"
             android:exported="true"
             android:grantUriPermissions="true"
             android:permission="android.permission.MANAGE_DOCUMENTS">

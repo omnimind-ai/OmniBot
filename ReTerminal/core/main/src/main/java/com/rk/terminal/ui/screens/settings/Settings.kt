@@ -50,7 +50,10 @@ fun Settings(navController: NavHostController) {
 
     PreferenceLayout(label = stringResource(strings.settings)) {
         item {
-            PreferenceGroup(dividerStartIndent = 54.dp) {
+            PreferenceGroup(
+                heading = stringResource(strings.section_terminal_general),
+                dividerStartIndent = 54.dp,
+            ) {
                 SettingsDropdown(
                     title = stringResource(strings.default_working_mode),
                     iconRes = drawables.ic_lucide_terminal,
@@ -103,7 +106,10 @@ fun Settings(navController: NavHostController) {
             }
         }
         item {
-            PreferenceGroup(dividerStartIndent = 54.dp) {
+            PreferenceGroup(
+                heading = stringResource(strings.section_terminal_environment),
+                dividerStartIndent = 54.dp,
+            ) {
                 PackageMirror(distribution)
                 SettingsDropdown(
                     title = stringResource(strings.proot_mode),

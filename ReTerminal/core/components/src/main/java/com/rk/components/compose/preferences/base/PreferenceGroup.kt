@@ -28,19 +28,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rk.components.compose.glass.GlassStyle
 import com.rk.components.compose.glass.LocalOmniGlass
 import com.rk.components.compose.glass.LocalOmniGlassPanel
 import com.rk.components.compose.glass.omniGlass
 
-/** One inset surface per section, with dividers aligned to the row titles. */
+/**
+ * One inset surface per section, with dividers aligned to the row titles, which start 54dp in
+ * beside a leading icon. A group whose rows have no icons passes an indent of 18dp.
+ *
+ * [glassCard] opts out of the glass card for a plain surface. Inside a modal sheet no card is
+ * drawn at all: the sheet already owns the glass behind all of its options.
+ */
 @Composable
 fun PreferenceGroup(
     modifier: Modifier = Modifier,
     heading: String? = null,
-    dividerStartIndent: Dp = 18.dp,
+    dividerStartIndent: Dp = 54.dp,
+    glassCard: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val extras = LocalOmniPaletteExtras.current
@@ -50,16 +59,22 @@ fun PreferenceGroup(
                 text = heading,
                 modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 16.dp)
                     .semantics { this.heading() },
-                style = MaterialTheme.typography.bodyMedium,
-                lineHeight = 19.sp,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.W400,
+                    lineHeight = 19.sp,
+                ),
                 color = extras.textTertiary,
             )
         }
         val shape = RoundedCornerShape(22.dp)
-        if (LocalOmniGlass.current.enabled) {
-            // A modal sheet already owns the glass behind all of its options.
-            val background = if (LocalOmniGlassPanel.current) Modifier else Modifier.omniGlass(shape)
-            Column(background) {
+        val card = when {
+            LocalOmniGlassPanel.current -> Modifier
+            LocalOmniGlass.current.enabled && glassCard -> Modifier.omniGlass(shape, GlassStyle.Regular)
+            else -> null
+        }
+        if (card != null) {
+            Column(card) {
                 DividerColumn(startIndent = dividerStartIndent, content = content)
             }
         } else {
