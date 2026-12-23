@@ -5,8 +5,8 @@ runs in the existing Android terminal environment (Node **22.19+**, bash and
 ripgrep). The ACP TypeScript SDK is pinned to **2.0.0**, using its v1 entrypoint;
 the package version does not select ACP v2.
 
-The adapter follows the repository's segmented dual license, included in
-`LICENSE`. Its official Pi and ACP dependencies retain their own licenses.
+The adapter is licensed under the [GNU Affero General Public License v3.0 only](LICENSE)
+(`AGPL-3.0-only`). Its official Pi and ACP dependencies retain their own licenses.
 
 ## Development and packaging
 

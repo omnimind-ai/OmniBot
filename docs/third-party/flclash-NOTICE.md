@@ -4,9 +4,7 @@ The Flutter components below contain code adapted from
 [chen08209/FlClash](https://github.com/chen08209/FlClash), pinned to commit
 `7fd417fb9a9a277c6a9339a8ac87f907df7c25f7` (retrieved 2026-10-28).
 Copyright belongs to the respective FlClash authors. The copied portions are
-licensed under GNU GPL version 3; the complete upstream license is preserved in
-[flclash-LICENSE.txt](flclash-LICENSE.txt). These portions are not covered by
-OmnibotApp's separate commercial license.
+licensed under [GNU GPL version 3](flclash-LICENSE.txt) (`GPL-3.0-only`).
 
 | OmnibotApp component | Upstream source |
 | --- | --- |

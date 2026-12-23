@@ -230,6 +230,10 @@ OpenOmniBot/
 └── ReTerminal/core/            # 内嵌终端体验相关模块
 ```
 
+<h2 id="license">许可证</h2>
+
+OpenOmniBot 采用 [GNU Affero General Public License 第 3 版](LICENSE)（`AGPL-3.0-only`）。第三方代码保留原许可证，详见[第三方声明](docs/third-party/)。
+
 <h2 id="community">其他</h2>
 
 感谢 [LINUX.DO](linux.do) 等社区开发者对 OpenOmniBot 的支持。

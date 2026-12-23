@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "OmniBot ACP adapter for the official Pi SDK",
-  "license": "SEE LICENSE IN LICENSE",
+  "license": "AGPL-3.0-only",
   "engines": {
     "node": ">=22.19.0"
   },

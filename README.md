@@ -234,6 +234,10 @@ OpenOmniBot/
 └── ReTerminal/core/            # Embedded terminal experience modules
 ```
 
+<h2 id="license">License</h2>
+
+OpenOmniBot is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`). Third-party code retains its original licenses. See [third-party notices](docs/third-party/).
+
 <h2 id="community">More</h2>
 
 Thanks to developers from [LINUX.DO](https://linux.do) and other communities for supporting OpenOmniBot.
