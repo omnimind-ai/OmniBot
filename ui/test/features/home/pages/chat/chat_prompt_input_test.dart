@@ -651,6 +651,73 @@ void main() {
       );
     },
   );
+
+  Future<bool> steerQueued(int id, String name) =>
+      coordinator.steerQueuedPrompt(
+        conversationId: id,
+        mode: kChatRuntimeModeNormal,
+        promptId: name,
+      );
+  Iterable<String> queued(ChatConversationRuntimeState runtime) =>
+      runtime.pendingPrompts.map((item) => item.text);
+
+  test('a queued draft can join the running turn ahead of the queue', () async {
+    final runtime = start(6116);
+    await enqueue(6116, 'first');
+    await enqueue(6116, 'second');
+    final request = steerQueued(6116, 'second');
+    await flush();
+    expect(calls.single.method, '_session/steering');
+    expect(runtime.isQueuedPromptClaimed('second'), isTrue);
+    echoSteering(6116, 'second', 'second');
+    replies.single.complete({'outcome': 'injected'});
+    expect(await request, isTrue);
+    await flush();
+    expect(queued(runtime), ['first']);
+    expect(
+      StorageService.getJson<List<dynamic>>(
+        'chat.pending_prompts.v1.6116.normal',
+      ),
+      hasLength(1),
+    );
+    expect(runtime.activeAcpTurnId, 'original-6116-ai');
+    expect(calls, hasLength(1));
+  });
+
+  test('a turn that ends first sends the queued draft exactly once', () async {
+    final runtime = start(6117);
+    await enqueue(6117, 'late');
+    final request = steerQueued(6117, 'late');
+    await flush();
+    finish(6117, 'end_turn');
+    await flush();
+    expect(calls.map((call) => call.method), ['_session/steering']);
+    replies.single.complete({'outcome': 'promptRequired'});
+    expect(await request, isFalse);
+    await flush();
+    expect(calls.map((call) => call.method), [
+      '_session/steering',
+      'session/prompt',
+    ]);
+    expect(runtime.pendingPrompts, isEmpty);
+  });
+
+  test('an unanswered queued draft is kept as a receipt, not resent', () async {
+    final runtime = start(6118);
+    await enqueue(6118, 'uncertain');
+    final failure = expectLater(
+      steerQueued(6118, 'uncertain'),
+      throwsA(isA<PlatformException>()),
+    );
+    await flush();
+    replies.single.completeError(PlatformException(code: 'TRANSPORT_TIMEOUT'));
+    await failure;
+    finish(6118, 'end_turn');
+    await flush();
+    expect(runtime.pendingPrompts, isEmpty);
+    expect(runtime.unconfirmedSteeringText, 'uncertain');
+    expect(calls, hasLength(1));
+  });
 }
 
 class _BlockingFirstQueueWrite extends InMemorySharedPreferencesStore {

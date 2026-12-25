@@ -75,6 +75,11 @@ class ChatConversationRuntimeState {
   ({String id, String text, String sessionId, String turnId})?
   _unconfirmedSteeringInput;
 
+  /// Whether [promptId] is being stored or handed to the running turn. It must
+  /// not be dispatched or removed until that settles.
+  bool isQueuedPromptClaimed(String promptId) =>
+      _pendingPromptAdmissions.contains(promptId);
+
   String? get unconfirmedSteeringText => _unconfirmedSteeringInput?.text;
   String? get unconfirmedSteeringId => _unconfirmedSteeringInput?.id;
 

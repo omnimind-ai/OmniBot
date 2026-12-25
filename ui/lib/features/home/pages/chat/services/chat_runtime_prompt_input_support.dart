@@ -318,6 +318,57 @@ extension ChatRuntimePromptInputSupport on ChatConversationRuntimeCoordinator {
     _notifyRuntimeListeners();
   }
 
+  /// Hands a queued draft to the running turn instead of waiting for its end.
+  /// Returns false, and keeps the draft in place, when the turn did not take it.
+  Future<bool> steerQueuedPrompt({
+    required int conversationId,
+    required String mode,
+    required String promptId,
+  }) async {
+    final runtime = runtimeFor(conversationId: conversationId, mode: mode);
+    final prompt = runtime?.pendingPrompts
+        .where((item) => item.id == promptId)
+        .firstOrNull;
+    if (runtime == null ||
+        prompt == null ||
+        prompt.attachments.isNotEmpty ||
+        prompt.sessionId != runtime.activeAcpSessionId ||
+        runtime.isSteeringInputPending ||
+        runtime._unconfirmedSteeringInput != null) {
+      return false;
+    }
+    // The turn may end during the request. The claim keeps the draft from
+    // being dispatched as its own prompt while the turn may still take it.
+    if (!runtime._pendingPromptAdmissions.add(promptId)) return false;
+    final generation = runtime._promptInputGeneration;
+    var injected = false;
+    try {
+      injected = await steerActivePrompt(
+        conversationId: conversationId,
+        mode: mode,
+        agentId: prompt.agentId,
+        text: prompt.text,
+        requestId: promptId,
+      );
+      return injected;
+    } finally {
+      // Without an answer the receipt owns the text, so the queue must not
+      // send it a second time.
+      final receipted = runtime._unconfirmedSteeringInput?.id == promptId;
+      if ((injected || receipted) &&
+          generation == runtime._promptInputGeneration) {
+        removeQueuedPrompt(
+          conversationId: conversationId,
+          mode: mode,
+          promptId: promptId,
+        );
+      }
+      runtime._pendingPromptAdmissions.remove(promptId);
+      _notifyRuntimeListeners();
+      unawaited(_drainQueuedPrompts(runtime));
+    }
+  }
+
   void resumePromptQueue({required int conversationId, required String mode}) {
     final runtime = runtimeFor(conversationId: conversationId, mode: mode);
     if (runtime == null) return;
