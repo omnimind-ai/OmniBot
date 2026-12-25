@@ -35,7 +35,20 @@ internal object SpeechProviders {
     }
 
     private val deepSeek = DeepSeekSpeechProvider(::deepSeekKey)
+    private val system = SystemSpeechProvider()
     private val providers = listOf(
+        SpeechProviderRegistration(
+            id = "system_free",
+            label = "系统语音(免费)",
+            isReady = { SystemSpeechProvider.isSystemAsrAvailable() },
+            recognition = system,
+            synthesis = system,
+            voices = listOf(
+                SpeechVoice("system-zh", "系统女声", "System Chinese"),
+                SpeechVoice("system-zh-fast", "系统女声·快", "System Chinese Fast"),
+                SpeechVoice("system-en", "System English", "System English"),
+            ),
+        ),
         SpeechProviderRegistration(
             id = DeepSeekProvider.PROTOCOL_TYPE,
             label = DeepSeekProvider.OFFICIAL_PROFILE_NAME,
