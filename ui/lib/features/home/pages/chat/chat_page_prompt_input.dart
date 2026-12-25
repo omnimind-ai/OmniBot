@@ -85,6 +85,43 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
     }
   }
 
+  bool _canSteerQueuedPrompt(
+    ChatConversationRuntimeState runtime,
+    ChatQueuedPrompt prompt,
+  ) =>
+      _canAcceptActivePromptInput &&
+      _agentRuntimeStatus.acpCapabilities.steering &&
+      prompt.sessionId == runtime.activeAcpSessionId &&
+      prompt.attachments.isEmpty &&
+      runtime.unconfirmedSteeringId == null;
+
+  Future<void> _steerQueuedPrompt(
+    ChatConversationRuntimeState runtime,
+    ChatQueuedPrompt prompt,
+  ) async {
+    final targetGeneration = _conversationTargetRequestId;
+    bool isCurrent() =>
+        mounted && targetGeneration == _conversationTargetRequestId;
+    try {
+      final injected = await _runtimeCoordinator.steerQueuedPrompt(
+        conversationId: runtime.conversationId,
+        mode: runtime.mode,
+        promptId: prompt.id,
+      );
+      if (!injected && isCurrent()) {
+        showToast(
+          LegacyTextLocalizer.isEnglish
+              ? 'The task did not take the message. It stays queued.'
+              : '当前任务未接收，消息仍在队列中',
+        );
+      }
+    } catch (error) {
+      if (isCurrent()) {
+        showToast(formatAgentRuntimeErrorForUser(error), type: ToastType.error);
+      }
+    }
+  }
+
   Widget? _buildPendingPromptQueue() {
     final runtime = _activeRuntime;
     if (runtime == null) return null;
@@ -192,6 +229,7 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
               itemCount: runtime.pendingPrompts.length,
               itemBuilder: (context, index) {
                 final prompt = runtime.pendingPrompts[index];
+                final claimed = runtime.isQueuedPromptClaimed(prompt.id);
                 return Row(
                   key: ValueKey('queued-prompt-${prompt.id}'),
                   children: [
@@ -208,15 +246,29 @@ extension _ChatPagePromptInput on _ChatPageStateBase {
                         ),
                       ),
                     ),
+                    if (_canSteerQueuedPrompt(runtime, prompt))
+                      IconButton(
+                        key: ValueKey('queued-prompt-send-${prompt.id}'),
+                        visualDensity: VisualDensity.compact,
+                        tooltip: english ? 'Send now' : '立即发送',
+                        icon: const Icon(LucideIcons.arrowUp, size: 15),
+                        onPressed: claimed || runtime.isSteeringInputPending
+                            ? null
+                            : () => unawaited(
+                                _steerQueuedPrompt(runtime, prompt),
+                              ),
+                      ),
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       tooltip: english ? 'Remove from queue' : '移出队列',
                       icon: const Icon(LucideIcons.x, size: 15),
-                      onPressed: () => _runtimeCoordinator.removeQueuedPrompt(
-                        conversationId: runtime.conversationId,
-                        mode: runtime.mode,
-                        promptId: prompt.id,
-                      ),
+                      onPressed: claimed
+                          ? null
+                          : () => _runtimeCoordinator.removeQueuedPrompt(
+                              conversationId: runtime.conversationId,
+                              mode: runtime.mode,
+                              promptId: prompt.id,
+                            ),
                     ),
                   ],
                 );
