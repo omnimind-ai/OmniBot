@@ -185,9 +185,6 @@
       ],
       "settingsSchema": {},
       "adapter": "sandbox_bundle",
-      "profiles": [
-        "investor"
-      ],
       "runtimeSkill": {
         "id": "vibe-project-builder",
         "packagedAssetPath": "vibe-project/runtime-skill/vibe-project-builder",

@@ -49,7 +49,7 @@ class VlmPluginBoundaryTest {
         assertTrue(appBuild.contains("omnibotProfile == \"investor\""))
         assertTrue(
             appBuild.contains(
-                "exclude(\"omni-vlm-lite/**\", \"vibe-project/**\", \"omnilink-agent/**\")",
+                "exclude(\"omni-vlm-lite/**\", \"omnilink-agent/**\")",
             ),
         )
         assertFalse(appBuild.contains("DEFAULT_INSTALL_GUI_PLUGIN"))
