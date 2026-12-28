@@ -3845,6 +3845,7 @@ internal class LocalAcpRuntime(
         // live stream — otherwise every replayed message becomes its own
         // pseudo turn in the UI and gets persisted back over the real history.
         if (threadId in replaySuppressedThreads) return
+        TaskRuntimeSettings.onTaskActivity()
         val isReplay = threadId in replayingThreads
         if (!isReplay && update is SessionUpdate.ConfigOptionUpdate) {
             sessions[threadId]?.let { session ->

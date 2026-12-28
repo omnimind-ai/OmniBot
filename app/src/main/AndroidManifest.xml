@@ -41,6 +41,7 @@
         tools:ignore="QueryAllPackagesPermission" /><!--查询安装包权限-->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" /><!--后台服务权限-->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" /><!--后台服务数据更新权限-->
     <!-- 悬浮窗权限 -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -324,7 +325,12 @@
             android:name="cn.com.omnimind.bot.task.runtime.TaskRuntimeService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:foregroundServiceType="specialUse">
+            <!-- Not dataSync: Android 15 ends that type after 6 hours a day and kills the app. -->
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="user_started_agent_tasks_that_run_until_they_end" />
+        </service>
         <service
             android:name="cn.com.omnimind.bot.terminal.EmbeddedTerminalInstallService"
             android:exported="false"

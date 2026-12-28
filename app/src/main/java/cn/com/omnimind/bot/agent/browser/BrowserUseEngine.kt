@@ -348,6 +348,8 @@ object BrowserUseSupport {
     }
 }
 
+internal fun isBlankBrowserPage(url: String?): Boolean = url.isNullOrBlank() || url == "about:blank"
+
 class BrowserUseEngine(
     private val context: Context,
     private val workspaceManager: AgentWorkspaceManager,
@@ -625,6 +627,17 @@ class BrowserUseEngine(
 
     override val workspaceId: String
         get() = currentWorkspace.id
+
+    override val isIdle: Boolean
+        get() = !actionMutex.isLocked && attachedContainer == null &&
+            pendingExternalOpen == null && pendingDialog == null && pendingPermissionPrompt == null &&
+            downloadManager.activeCount() == 0 &&
+            tabs.values.all { tab ->
+                !tab.isLoading && tab.pendingFileChooserCallback == null &&
+                    tab.userAgentProfile == defaultUserAgentProfile &&
+                    isBlankBrowserPage(tab.webView.url) && isBlankBrowserPage(tab.currentUrl) &&
+                    !tab.webView.canGoBack() && !tab.webView.canGoForward()
+            }
 
     suspend fun handleHostCall(
         method: String,

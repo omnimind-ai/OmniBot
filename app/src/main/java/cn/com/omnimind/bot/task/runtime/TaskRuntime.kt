@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import cn.com.omnimind.baselib.util.OmniLog
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Stable entry point for long-running task lifecycle.
@@ -15,6 +16,15 @@ import java.util.concurrent.ConcurrentHashMap
 object TaskRuntime {
     private const val TAG = "TaskRuntime"
     private val activeTaskIds = ConcurrentHashMap.newKeySet<String>()
+    private val taskStartedListeners = CopyOnWriteArraySet<() -> Unit>()
+
+    internal fun addTaskStartedListener(listener: () -> Unit) {
+        taskStartedListeners += listener
+    }
+
+    internal fun removeTaskStartedListener(listener: () -> Unit) {
+        taskStartedListeners -= listener
+    }
 
     fun start(context: Context, taskId: String): Boolean {
         val normalizedTaskId = taskId.trim()
@@ -25,6 +35,7 @@ object TaskRuntime {
         val newlyActive = activeTaskIds.add(normalizedTaskId)
         return sendStartCommand(context).also { started ->
             if (!started && newlyActive) activeTaskIds.remove(normalizedTaskId)
+            if (started && newlyActive) taskStartedListeners.forEach { it() }
         }
     }
 
@@ -35,20 +46,11 @@ object TaskRuntime {
             return false
         }
         activeTaskIds.remove(normalizedTaskId)
-        if (activeTaskIds.isNotEmpty()) return true
-
-        return runCatching {
-            context.applicationContext.stopService(
-                Intent(context.applicationContext, TaskRuntimeService::class.java),
-            )
-            true
-        }.onFailure { error ->
-            OmniLog.w(
-                TAG,
-                "Unable to stop task runtime taskId=$normalizedTaskId: ${error.message}",
-            )
-        }.getOrDefault(false)
+        TaskRuntimeService.stopIfIdle()
+        return true
     }
+
+    internal fun isIdle(): Boolean = activeTaskIds.isEmpty()
 
     private fun sendStartCommand(context: Context): Boolean {
         val intent = Intent(context.applicationContext, TaskRuntimeService::class.java).apply {

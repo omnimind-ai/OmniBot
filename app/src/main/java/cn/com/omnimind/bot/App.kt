@@ -11,6 +11,8 @@ import cn.com.omnimind.baselib.llm.PlatformAiProvisioner
 import cn.com.omnimind.baselib.util.AppSecretStore
 import cn.com.omnimind.baselib.util.CredentialEndpointSecurity
 import cn.com.omnimind.baselib.util.OmniLog
+import cn.com.omnimind.bot.agent.LiveAgentBrowserSessionManager
+import cn.com.omnimind.bot.util.TaskRuntimeSettings
 import cn.com.omnimind.bot.agent.AgentPromptSettingsStore
 import cn.com.omnimind.bot.agent.AgentConversationHistoryRepository
 import cn.com.omnimind.bot.agent.AgentRuntimeFeatureFlags
@@ -88,6 +90,14 @@ class App : BaseApplication(), TerminalHost {
             return checkNotNull(cachedMainPlatformChannel)
         }
 
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Flutter clears its own image cache on the same signal, through the Activity.
+        if (level >= TRIM_MEMORY_UI_HIDDEN && !TaskRuntimeSettings.hasActiveTasks()) {
+            LiveAgentBrowserSessionManager.closeIdleSessions()
+        }
     }
 
     @OptIn(DelicateCoroutinesApi::class)

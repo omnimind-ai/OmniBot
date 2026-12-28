@@ -1,5 +1,7 @@
 package cn.com.omnimind.bot.plugin.official
 
+import cn.com.omnimind.baselib.i18n.AppLocaleManager
+import android.app.Application
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
@@ -22,6 +24,8 @@ import cn.com.omnimind.bot.plugin.runtime.RuntimeBundleAdapter
 import cn.com.omnimind.bot.plugin.runtime.RuntimeBundleDefinition
 import cn.com.omnimind.bot.plugin.runtime.RuntimeBundlePrepareMode
 import cn.com.omnimind.bot.plugin.runtime.RuntimeSkillBundleManager
+import cn.com.omnimind.bot.task.runtime.TaskRuntime
+import cn.com.omnimind.bot.util.NestedBackgroundStateUtil
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
@@ -30,11 +34,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonArray
@@ -83,13 +84,13 @@ class OmniLinkAgentProvider(
     override suspend fun remove() = skillManager.reclaim()
 
     override fun open(): OmniPlugin = object : OmniPlugin {
-        private var poller: OmniLinkAgentEventPoller? = null
+        @Volatile private var poller: OmniLinkAgentEventPoller? = null
 
         override fun contribution(): OmniPluginContribution = OmniPluginContribution(
             toolGroups = listOf(
                 OmniPluginToolGroup(
                     definitions = OmniLinkAgentTools.definitions(),
-                    handlerFactory = { OmniLinkAgentToolHandler(appContext) },
+                    handlerFactory = { OmniLinkAgentToolHandler(appContext) { poller?.wake() } },
                 ),
             ),
         )
@@ -112,7 +113,10 @@ class OmniLinkAgentProvider(
     }
 }
 
-private class OmniLinkAgentToolHandler(context: Context) : ToolHandler {
+private class OmniLinkAgentToolHandler(
+    context: Context,
+    private val wakePoller: () -> Unit,
+) : ToolHandler {
     private val appContext = context.applicationContext
     private val gateway = OmniLinkLocalMcpClient(context.applicationContext)
     private val eventSubscriptionStore = OmniLinkEventSubscriptionStore(appContext)
@@ -227,6 +231,8 @@ private class OmniLinkAgentToolHandler(context: Context) : ToolHandler {
             throw cancelled
         } catch (error: Exception) {
             ToolExecutionResult.Error(toolName, error.message ?: "OmniLink tool failed")
+        } finally {
+            wakePoller()
         }
     }
 
@@ -345,108 +351,124 @@ private class OmniLinkEventSubscriptionStore(context: Context) {
 private class OmniLinkAgentEventPoller(context: Context) {
     private val gateway = OmniLinkLocalMcpClient(context.applicationContext)
     private val eventSubscriptionStore = OmniLinkEventSubscriptionStore(context.applicationContext)
+    private val packageManager = context.packageManager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var job: Job? = null
+    private val loop = OmniLinkEventPollLoop(
+        scope = scope,
+        poll = ::pollOnce,
+        isInUse = {
+            NestedBackgroundStateUtil.getInstance().hasVisibleActivity() || !TaskRuntime.isIdle()
+        },
+        onFailure = { error -> logPollFailure(error) },
+    )
+    private val wakeSources = OmniLinkWakeSources(context.applicationContext as Application, loop::wake)
 
     fun start() {
-        if (job?.isActive == true) return
-        job = scope.launch {
-            while (isActive) {
-                val waitMillis = runCatching { pollOnce() }
-                    .onFailure { error ->
-                        Log.w(TAG, "poll failed: ${error.message ?: error.javaClass.simpleName}")
-                    }
-                    .getOrDefault(2_000L)
-                delay(waitMillis.coerceIn(250L, 3_000L))
-            }
-        }
+        wakeSources.register()
+        loop.start()
     }
 
     fun stop() {
-        job?.cancel()
-        job = null
+        wakeSources.unregister()
+        loop.stop()
+        scope.cancel()
     }
 
-    private suspend fun pollOnce(): Long {
-        val localDeviceId = gateway.localDeviceId()
-        val deviceIds = localDeviceId
-            ?.takeIf { it.matches(DEVICE_ID) }
-            ?.let { localId ->
-                linkedSetOf<String>().apply {
-                    add(localId)
-                    addAll(eventSubscriptionStore.deviceIds())
-                }.toList().take(MAX_DEVICES)
-            }
-            .orEmpty()
-        if (deviceIds.isEmpty()) return 2_000L
+    fun wake() = loop.wake()
 
-        deviceIds.forEach { deviceId ->
-            val cursor = eventSubscriptionStore.cursor(deviceId).orEmpty()
-            val isLocalDevice = deviceId == localDeviceId
-            val eventTypes = linkedSetOf<String>().apply {
-                if (isLocalDevice) add("AGENT_MESSAGE_RECEIVED")
-                addAll(eventSubscriptionStore.eventTypes(deviceId))
-            }
-            if (eventTypes.isEmpty()) return@forEach
-            val arguments = buildMap<String, Any?> {
-                put("deviceIds", listOf(deviceId))
-                put("eventTypes", eventTypes.toList())
-                put("limitPerDevice", if (cursor.isBlank()) 1 else EVENT_LIMIT)
-                put("waitMs", POLL_WAIT_MILLIS)
-                if (cursor.isNotBlank()) put("after", mapOf(deviceId to cursor))
-            }
-            val result = gateway.call("omnilink_events", arguments)
-            if (!result.success) {
-                Log.w(TAG, "event read failed device=$deviceId: ${result.summaryText}")
-                return@forEach
-            }
-            val payload = result.payload()
-            val failures = (payload["failures"] as? List<*>)
-                .orEmpty()
-                .mapNotNull { rawFailure ->
-                    val failure = rawFailure as? Map<*, *> ?: return@mapNotNull null
-                    val failureBody = failure["failure"] as? Map<*, *> ?: return@mapNotNull null
-                    val code = failureBody["code"]?.toString()?.take(96).orEmpty()
-                    val category = failureBody["category"]?.toString()?.take(48).orEmpty()
-                    if (code.isBlank() && category.isBlank()) null
-                    else "${category.ifBlank { "UNKNOWN" }}:${code.ifBlank { "UNKNOWN" }}"
+    private suspend fun pollOnce(): OmniLinkPollOutcome {
+        if (packageManager.resolveContentProvider(OmniLinkLocalMcpClient.AUTHORITY, 0) == null) {
+            return OmniLinkPollOutcome.PROVIDER_MISSING
+        }
+        val localDeviceId = gateway.localDeviceId()
+            ?.takeIf { it.matches(DEVICE_ID) }
+            ?: return OmniLinkPollOutcome.FAILED
+        val deviceIds = (linkedSetOf(localDeviceId) + eventSubscriptionStore.deviceIds()).take(MAX_DEVICES)
+        return combineDeviceOutcomes(
+            deviceIds.map { deviceId ->
+                try {
+                    pollDevice(deviceId, isLocalDevice = deviceId == localDeviceId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    logPollFailure(error)
+                    OmniLinkPollOutcome.FAILED
                 }
-            if (failures.isNotEmpty()) {
-                Log.w(
-                    TAG,
-                    "event partition failed device=$deviceId failures=${failures.joinToString(",")}",
-                )
+            },
+        )
+    }
+
+    private fun logPollFailure(error: Exception) {
+        Log.w(TAG, "poll failed: ${error.message ?: error.javaClass.simpleName}")
+    }
+
+    private suspend fun pollDevice(deviceId: String, isLocalDevice: Boolean): OmniLinkPollOutcome {
+        val cursor = eventSubscriptionStore.cursor(deviceId).orEmpty()
+        val eventTypes = linkedSetOf<String>().apply {
+            if (isLocalDevice) add("AGENT_MESSAGE_RECEIVED")
+            addAll(eventSubscriptionStore.eventTypes(deviceId))
+        }
+        if (eventTypes.isEmpty()) return OmniLinkPollOutcome.EMPTY
+        val arguments = buildMap<String, Any?> {
+            put("deviceIds", listOf(deviceId))
+            put("eventTypes", eventTypes.toList())
+            put("limitPerDevice", if (cursor.isBlank()) 1 else EVENT_LIMIT)
+            put("waitMs", POLL_WAIT_MILLIS)
+            if (cursor.isNotBlank()) put("after", mapOf(deviceId to cursor))
+        }
+        val result = gateway.call("omnilink_events", arguments)
+        if (!result.success) {
+            Log.w(TAG, "event read failed device=$deviceId: ${result.summaryText}")
+            return OmniLinkPollOutcome.FAILED
+        }
+        val payload = result.payload()
+        val failures = (payload["failures"] as? List<*>)
+            .orEmpty()
+            .mapNotNull { rawFailure ->
+                val failure = rawFailure as? Map<*, *> ?: return@mapNotNull null
+                val failureBody = failure["failure"] as? Map<*, *> ?: return@mapNotNull null
+                val code = failureBody["code"]?.toString()?.take(96).orEmpty()
+                val category = failureBody["category"]?.toString()?.take(48).orEmpty()
+                if (code.isBlank() && category.isBlank()) null
+                else "${category.ifBlank { "UNKNOWN" }}:${code.ifBlank { "UNKNOWN" }}"
             }
-            val rawEvents = (payload["events"] as? List<*>).orEmpty()
-            var deliveredEvents = 0
-            rawEvents.forEach { rawEvent ->
-                val incoming = toIncomingEvent(
-                    rawEvent,
-                    expectedRecipientAgentId = OMNILINK_AGENT_ID,
-                )
-                if (incoming == null) {
-                    Log.w(TAG, "event dropped: sanitized payload shape unavailable")
-                } else {
-                    deliveredEvents += 1
-                    OmniLinkAgentEventBus.publish(incoming)
-                }
-            }
-            if (rawEvents.isNotEmpty()) {
-                Log.i(
-                    TAG,
-                    "event page device=$deviceId received=${rawEvents.size} " +
-                        "delivered=$deliveredEvents",
-                )
-            }
-            val nextCursor = (payload["cursors"] as? Map<*, *>)
-                ?.get(deviceId)
-                ?.toString()
-                ?.takeIf { it.isNotBlank() }
-            if (failures.isEmpty() && nextCursor != null) {
-                eventSubscriptionStore.setCursor(deviceId, nextCursor)
+        if (failures.isNotEmpty()) {
+            Log.w(
+                TAG,
+                "event partition failed device=$deviceId failures=${failures.joinToString(",")}",
+            )
+        }
+        val rawEvents = (payload["events"] as? List<*>).orEmpty()
+        var deliveredEvents = 0
+        rawEvents.forEach { rawEvent ->
+            val incoming = toIncomingEvent(
+                rawEvent,
+                expectedRecipientAgentId = OMNILINK_AGENT_ID,
+            )
+            if (incoming == null) {
+                Log.w(TAG, "event dropped: sanitized payload shape unavailable")
+            } else {
+                deliveredEvents += 1
+                OmniLinkAgentEventBus.publish(incoming)
             }
         }
-        return 250L
+        if (rawEvents.isNotEmpty()) {
+            Log.i(
+                TAG,
+                "event page device=$deviceId received=${rawEvents.size} " +
+                    "delivered=$deliveredEvents",
+            )
+        }
+        val nextCursor = (payload["cursors"] as? Map<*, *>)
+            ?.get(deviceId)
+            ?.toString()
+            ?.takeIf { it.isNotBlank() }
+        if (failures.isNotEmpty()) return OmniLinkPollOutcome.FAILED
+        nextCursor?.let { eventSubscriptionStore.setCursor(deviceId, it) }
+        // Without a new cursor the next read returns the same page, which must not
+        // keep the loop prompt.
+        val advanced = nextCursor != null && nextCursor != cursor
+        return if (rawEvents.isNotEmpty() && advanced) OmniLinkPollOutcome.EVENTS else OmniLinkPollOutcome.EMPTY
     }
 
     private companion object {
@@ -633,7 +655,7 @@ private class OmniLinkLocalMcpClient(private val context: Context) {
     )
 
     companion object {
-        private const val AUTHORITY = "com.omni.omnilink.mcp-gateway"
+        const val AUTHORITY = "com.omni.omnilink.mcp-gateway"
         private const val SERVER_ID = "omnilink-local"
         private const val IDEMPOTENCY_META_KEY = "io.omnilink/idempotencyKey"
         private val DEVICE_ID = Regex("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
