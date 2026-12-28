@@ -597,15 +597,14 @@ object McpServerManager {
         }
     }
 
-    private fun isLanRequest(call: io.ktor.server.application.ApplicationCall): Boolean {
-        val remoteHost = call.request.headers["X-Forwarded-For"]
-            ?.split(",")
-            ?.firstOrNull()
-            ?.trim()
-            ?: call.request.headers["X-Real-IP"]
-            ?: call.request.host()
-        return McpNetworkUtils.isLanAddress(remoteHost)
-    }
+    /**
+     * Trust the socket peer only. Forwarding headers are client-controlled and
+     * no supported setup puts a proxy in front of this server. The Host check
+     * is not proof of origin; it stays as a DNS-rebinding guard for browsers.
+     */
+    private fun isLanRequest(call: io.ktor.server.application.ApplicationCall): Boolean =
+        McpNetworkUtils.isLanAddress(call.request.local.remoteAddress) &&
+            McpNetworkUtils.isLanAddress(call.request.host())
 
     // ==================== Token 管理 ====================
 

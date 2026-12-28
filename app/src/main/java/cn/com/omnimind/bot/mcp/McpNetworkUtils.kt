@@ -69,6 +69,8 @@ object McpNetworkUtils {
         if (normalizedHost == "localhost") return true
         if (normalizedHost == "127.0.0.1") return true
         if (normalizedHost == "::1" || normalizedHost == "[::1]") return true
+        // InetAddress.getHostAddress() never compresses the IPv6 loopback.
+        if (normalizedHost == "0:0:0:0:0:0:0:1") return true
 
         // RFC1918 私网网段
         if (normalizedHost.startsWith("192.168.")) return true

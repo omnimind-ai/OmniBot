@@ -8,8 +8,10 @@ import cn.com.omnimind.bot.webchat.WebChatAvatarService
 import cn.com.omnimind.bot.webchat.WorkspaceFileService
 import com.tencent.mmkv.MMKV
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.RequestConnectionPoint
 import io.ktor.serialization.gson.gson
 import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.application.install
 import io.ktor.server.cio.CIO
@@ -17,6 +19,7 @@ import io.ktor.server.cio.CIOApplicationEngine
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.request.ApplicationRequest
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -59,6 +62,9 @@ class WebChatAuthenticationTest {
     private val conversations = mock(ConversationDomainService::class.java)
     private val runs = mock(AgentRunService::class.java)
     private var previousToken: Any? = null
+    /** Replaces the socket peer seen by the auth checks; tests can only connect from loopback. */
+    @Volatile
+    private var peerAddress: String? = null
     private val tokenField = McpServerManager::class.java.getDeclaredField("cachedToken").apply {
         isAccessible = true
     }
@@ -79,7 +85,12 @@ class WebChatAuthenticationTest {
             }
             routing {
                 post("/webchat/api/session/bootstrap") {
-                    McpServerManager.handleWebChatSessionBootstrap(call)
+                    McpServerManager.handleWebChatSessionBootstrap(call.withPeer(peerAddress))
+                }
+                get("/guarded") {
+                    if (McpServerManager.requireWebChatAuth(call.withPeer(peerAddress))) {
+                        call.respond(HttpStatusCode.NoContent)
+                    }
                 }
                 with(WebChatRoutes) {
                     registerWebChatRoutes(
@@ -274,6 +285,48 @@ class WebChatAuthenticationTest {
     }
 
     @Test
+    fun `public peer cannot pass as LAN through client supplied headers`() {
+        val accepted = mutableListOf<String>()
+        for (peer in listOf("203.0.113.7", "2001:db8:0:0:0:0:0:7", "unknown")) {
+            peerAddress = peer
+            for (spoofed in listOf(
+                emptyMap(), // The LAN Host header alone must not grant access either.
+                mapOf("X-Forwarded-For" to "192.168.1.20"),
+                mapOf("X-Forwarded-For" to "127.0.0.1, 203.0.113.7"),
+                mapOf("X-Real-IP" to "10.0.0.2"),
+                mapOf("Forwarded" to "for=192.168.1.20"),
+            )) {
+                request("/guarded", bearer = TOKEN, headers = spoofed).use {
+                    if (it.code != 403) accepted += "guarded $peer $spoofed"
+                }
+                bootstrap("""{"token":"$TOKEN"}""", headers = spoofed).use {
+                    if (it.code != 403) accepted += "bootstrap $peer $spoofed"
+                }
+            }
+        }
+        assertEquals(emptyList<String>(), accepted)
+        assertTrue(sessions().isEmpty())
+    }
+
+    @Test
+    fun `LAN VPN and loopback peers keep access`() {
+        for (peer in listOf("192.168.1.23", "10.0.0.5", "172.16.4.2", "100.100.1.2", "127.0.0.1", "0:0:0:0:0:0:0:1")) {
+            peerAddress = peer
+            bootstrap("""{"token":"$TOKEN"}""").use { assertEquals(peer, 200, it.code) }
+            request("/guarded", bearer = TOKEN).use { assertEquals(peer, 204, it.code) }
+            request("/guarded").use { assertEquals(peer, 401, it.code) }
+        }
+    }
+
+    @Test
+    fun `LAN peer with a public Host header is still rejected`() {
+        peerAddress = "192.168.1.23"
+        request("/guarded", bearer = TOKEN, headers = mapOf("Host" to "rebind.example")).use {
+            assertEquals(403, it.code)
+        }
+    }
+
+    @Test
     fun `expired cookie is rejected`() {
         sessions()["expired"] = System.currentTimeMillis() - 1
         request("/webchat/api/conversations", cookie = "omnibot_webchat_session=expired").use {
@@ -292,8 +345,24 @@ class WebChatAuthenticationTest {
         }
     }
 
-    private fun bootstrap(body: String, bearer: String? = null): Response =
-        request("/webchat/api/session/bootstrap", body = body, bearer = bearer)
+    private fun ApplicationCall.withPeer(address: String?): ApplicationCall {
+        if (address == null) return this
+        val original = this
+        return object : ApplicationCall by original {
+            override val request = object : ApplicationRequest by original.request {
+                override val local = object : RequestConnectionPoint by original.request.local {
+                    override val remoteAddress: String = address
+                }
+            }
+        }
+    }
+
+    private fun bootstrap(
+        body: String,
+        bearer: String? = null,
+        headers: Map<String, String> = emptyMap(),
+    ): Response =
+        request("/webchat/api/session/bootstrap", body = body, bearer = bearer, headers = headers)
 
     private fun request(
         path: String,
@@ -301,11 +370,13 @@ class WebChatAuthenticationTest {
         cookie: String? = null,
         bearer: String? = null,
         contentType: String = "application/json",
+        headers: Map<String, String> = emptyMap(),
     ): Response = client.newCall(Request.Builder().url(baseUrl + path).apply {
         header("Accept", "application/json")
         if (body != null) post(body.toRequestBody(contentType.toMediaType()))
         if (cookie != null) header("Cookie", cookie)
         if (bearer != null) header("Authorization", "Bearer $bearer")
+        headers.forEach { (name, value) -> header(name, value) }
     }.build()).execute()
 
     @Suppress("UNCHECKED_CAST")
