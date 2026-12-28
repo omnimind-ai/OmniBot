@@ -1,8 +1,11 @@
 package cn.com.omnimind.bot.agent
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiveAgentBrowserSessionStoreTest {
@@ -12,6 +15,7 @@ class LiveAgentBrowserSessionStoreTest {
         var closeCount: Int = 0
             private set
         var pageTitle: String = "Initial"
+        override var isIdle: Boolean = false
 
         override fun closeSession() {
             closeCount += 1
@@ -64,5 +68,28 @@ class LiveAgentBrowserSessionStoreTest {
 
         assertSame(first, reused)
         assertEquals("Logged In", reused.pageTitle)
+    }
+
+    @Test
+    fun `closing idle sessions keeps the ones in use`() {
+        val store = LiveAgentBrowserSessionStore<FakeSession>()
+        val open = store.acquire("open") { FakeSession("open") }
+        val idle = store.acquire("idle") { FakeSession("idle").apply { isIdle = true } }
+
+        store.closeIdle()
+
+        assertEquals(0, open.closeCount)
+        assertEquals(1, idle.closeCount)
+        assertNull(store.current())
+        assertSame(open, store.acquire("open") { FakeSession("open") })
+        assertNotSame(idle, store.acquire("idle") { FakeSession("idle") })
+    }
+
+    @Test
+    fun `only a tab without a page is blank`() {
+        assertTrue(isBlankBrowserPage(null))
+        assertTrue(isBlankBrowserPage("about:blank"))
+        assertFalse(isBlankBrowserPage("https://example.com/form"))
+        assertFalse(isBlankBrowserPage("data:text/html,x"))
     }
 }

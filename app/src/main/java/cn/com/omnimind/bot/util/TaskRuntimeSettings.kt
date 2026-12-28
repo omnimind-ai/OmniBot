@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -46,6 +47,33 @@ object TaskRuntimeSettings {
 
     @Volatile
     private var wakeLock: PowerManager.WakeLock? = null
+
+    /** The user's choice for the screen. The CPU stays awake for a task in any case. */
+    @Volatile
+    private var keepScreenOn = true
+
+    private val lease = TaskWakeLease(
+        activeTasks = activeTaskCount,
+        lock = object : TaskWakeLease.Lock {
+            override fun acquire(timeoutMs: Long) {
+                acquireWakeLock(timeoutMs)
+                setKeepScreenOnFlag(keepScreenOn)
+            }
+
+            override fun release() {
+                releaseWakeLock()
+                setKeepScreenOnFlag(false)
+            }
+        },
+        timer = object : TaskWakeLease.Timer {
+            override fun schedule(delayMs: Long, task: Runnable) {
+                mainHandler.postDelayed(task, delayMs)
+            }
+
+            override fun cancel(task: Runnable) = mainHandler.removeCallbacks(task)
+        },
+        now = SystemClock::elapsedRealtime,
+    )
 
     @Volatile
     private var currentActivityRef: WeakReference<Activity>? = null
@@ -93,13 +121,8 @@ object TaskRuntimeSettings {
 
     fun setPreventSleepEnabled(context: Context, enabled: Boolean): Boolean =
         writeBoolean(context, KEY_PREVENT_SLEEP, enabled).also {
-            if (enabled && activeTaskCount.get() > 0) {
-                acquireWakeLock(context.applicationContext)
-                setKeepScreenOnFlag(true)
-            } else if (!enabled) {
-                releaseWakeLock()
-                setKeepScreenOnFlag(false)
-            }
+            keepScreenOn = enabled
+            setKeepScreenOnFlag(enabled && lease.isHeld)
         }
 
     fun isTaskCompletionNotificationEnabled(context: Context): Boolean =
@@ -109,24 +132,23 @@ object TaskRuntimeSettings {
         writeBoolean(context, KEY_NOTIFY, enabled)
 
     fun onTaskStarted(context: Context) {
-        if (activeTaskCount.incrementAndGet() == 1 && isPreventSleepEnabled(context)) {
-            acquireWakeLock(context.applicationContext)
-            setKeepScreenOnFlag(true)
-        }
+        ensureWakeLock(context.applicationContext)
+        keepScreenOn = isPreventSleepEnabled(context)
+        lease.taskStarted()
     }
 
+    /** An event of a running task, see [TaskWakeLease]. Cheap enough for every streamed token. */
+    fun onTaskActivity() = lease.heartbeat()
+
+    fun hasActiveTasks(): Boolean = activeTaskCount.get() > 0
+
     fun onTaskFinished(context: Context) {
-        val remaining = activeTaskCount.decrementAndGet().coerceAtLeast(0)
-        if (remaining == 0) {
-            activeTaskCount.set(0)
-            releaseWakeLock()
-            setKeepScreenOnFlag(false)
-        }
+        lease.taskFinished()
     }
 
     fun attachActivity(activity: Activity) {
         currentActivityRef = WeakReference(activity)
-        if (activeTaskCount.get() > 0 && isPreventSleepEnabled(activity)) {
+        if (lease.isHeld && keepScreenOn) {
             setKeepScreenOnFlag(true)
         }
     }
@@ -329,10 +351,10 @@ object TaskRuntimeSettings {
         }
     }
 
-    private fun acquireWakeLock(context: Context) {
+    @Synchronized
+    private fun ensureWakeLock(context: Context) {
+        if (wakeLock != null) return
         runCatching {
-            val current = wakeLock
-            if (current?.isHeld == true) return
             val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = powerManager.newWakeLock(
                 // Keep only the CPU available for non-GUI Agent work. The
@@ -342,8 +364,15 @@ object TaskRuntimeSettings {
                 "Omnibot:TaskRuntime"
             ).apply {
                 setReferenceCounted(false)
-                acquire()
             }
+        }.onFailure {
+            OmniLog.e(TAG, "create wake lock failed: ${it.message}")
+        }
+    }
+
+    private fun acquireWakeLock(timeoutMs: Long) {
+        runCatching {
+            wakeLock?.acquire(timeoutMs)
         }.onFailure {
             OmniLog.e(TAG, "acquire wake lock failed: ${it.message}")
         }
@@ -352,7 +381,6 @@ object TaskRuntimeSettings {
     private fun releaseWakeLock() {
         runCatching {
             wakeLock?.takeIf { it.isHeld }?.release()
-            wakeLock = null
         }.onFailure {
             OmniLog.e(TAG, "release wake lock failed: ${it.message}")
         }

@@ -6,6 +6,9 @@ import android.view.ViewGroup
 interface AgentBrowserLiveSessionHandle {
     val workspaceId: String
 
+    /** Nothing runs in it and nothing would be lost with it. Read on the main thread. */
+    val isIdle: Boolean
+
     fun closeSession()
 }
 
@@ -22,6 +25,15 @@ class LiveAgentBrowserSessionStore<T : AgentBrowserLiveSessionHandle> {
     }
 
     fun current(): T? = currentWorkspaceId?.let(sessions::get)
+
+    @Synchronized
+    fun closeIdle() {
+        sessions.filterValues { it.isIdle }.forEach { (workspaceId, session) ->
+            session.closeSession()
+            sessions.remove(workspaceId)
+            if (currentWorkspaceId == workspaceId) currentWorkspaceId = null
+        }
+    }
 
     @Synchronized
     fun clear() {
@@ -50,6 +62,9 @@ object LiveAgentBrowserSessionManager {
         }
         return engine
     }
+
+    /** Gives the WebViews of idle sessions back; one with an open page stays. */
+    fun closeIdleSessions() = store.closeIdle()
 
     fun currentSnapshot(): Map<String, Any?> {
         return store.current()?.liveSessionSnapshot() ?: BrowserUseEngine.unavailableSnapshot()
